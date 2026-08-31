@@ -1,0 +1,41 @@
+# SRS-017 — Edit an element value by double-click
+
+| Field | Value |
+|---|---|
+| **ID** | SRS-017 |
+| **Category** | Tag editing |
+| **Verification method** | Test |
+| **Source** | `main.py:349-356`, `main.py:150-248`, `main.py:1679-1704` |
+| **Status** | Implemented |
+
+## Requirement
+
+The system shall open an editing dialog when the user double-clicks an editable
+element row, shall write the confirmed value back into the in-memory dataset,
+and shall update the affected tree rows to reflect the new value.
+
+## Rationale
+
+Correcting a value a device wrote incorrectly is the reason this viewer permits
+editing at all. The change must be visible in the tree immediately so the user
+can confirm what was applied before saving.
+
+## Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| AC-017-1 | Double-clicking an element row whose VR is neither binary nor SQ opens a dialog titled `Edit (GGGG,EEEE) — <description>`, using an em dash as the separator. |
+| AC-017-2 | The dialog displays the element's tag, VR and description as read-only fields. |
+| AC-017-3 | The dialog pre-fills the edit field with the element's current value; a multi-valued element is shown with its values joined by backslashes. |
+| AC-017-4 | Confirming with OK assigns the parsed value to the element per SRS-019. |
+| AC-017-5 | Cancelling leaves the element, the tree and the modification state unchanged. |
+| AC-017-6 | After a confirmed edit, the Value column of the edited row shows the newly formatted value per SRS-011. |
+| AC-017-7 | After a confirmed edit, the dataset is marked modified per SRS-022. |
+| AC-017-8 | Double-clicking a sequence `Item i` row does nothing, because such rows carry no element. |
+| AC-017-9 | A confirmed edit of an SQ element rebuilds that row's children from the new sequence and leaves the row expanded. |
+
+## Traceability
+
+- Implemented by `DicomTagTree._on_double_click`, the `edit_requested` signal, `TagEditDialog`, `DicomViewerApp._on_edit_requested`.
+- Related: SRS-018 (non-editable elements), SRS-019 (parsing), SRS-021 (sequence editing).
+- Limitation: an active tag filter is not re-applied after an edit. See SRS-014.

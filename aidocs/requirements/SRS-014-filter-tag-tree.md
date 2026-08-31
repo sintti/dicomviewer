@@ -1,0 +1,45 @@
+# SRS-014 — Filter the tag tree by substring
+
+| Field | Value |
+|---|---|
+| **ID** | SRS-014 |
+| **Category** | Tag browsing |
+| **Verification method** | Test |
+| **Source** | `main.py:358-381`, `main.py:1526-1533` |
+| **Status** | Implemented |
+
+## Requirement
+
+The system shall provide a filter field in the toolbar that hides every tree row
+which neither matches the entered text itself nor stands in an ancestor or
+descendant relationship to a matching row, updating as the text is typed.
+
+## Rationale
+
+Datasets routinely contain several hundred elements. Locating one by scrolling
+is impractical, and a filter that hid the parents of matches would break the
+sequence context a match depends on for meaning.
+
+## Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| AC-014-1 | The toolbar contains a filter field preceded by the label `" Filter: "`, with a leading and a trailing space, with the placeholder "Tag, name, or value…" and a clear button. |
+| AC-014-2 | A row matches when the filter text occurs, case-insensitively, in any of its four columns. |
+| AC-014-3 | Filtering by a tag fragment such as `0010` shows the matching elements. |
+| AC-014-4 | Filtering by a description fragment such as `patient` shows the matching elements. |
+| AC-014-5 | Filtering by a value fragment shows the elements holding that value. |
+| AC-014-6 | A row with a matching descendant remains visible even when it does not match itself. |
+| AC-014-7 | All descendants of a matching row remain visible even when they do not match themselves. |
+| AC-014-8 | A matching row is expanded automatically so its matching descendants are reachable. |
+| AC-014-9 | Leading and trailing whitespace in the filter text is ignored. |
+| AC-014-10 | Clearing the field restores every row to visible. |
+| AC-014-11 | Loading a new file clears the filter field without re-running the filter on the previous tree. |
+| AC-014-12 | Rows that a filter has auto-expanded per AC-014-8 are not returned to their previous expansion state when the filter is cleared. |
+
+## Traceability
+
+- Implemented by `DicomTagTree.filter`, `DicomViewerApp._on_filter_changed`.
+- The field is cleared with signals blocked during `load_file`.
+- Limitation: the filter re-walks the entire tree on every keystroke. See code review finding P4.
+- Limitation: the filter is not re-applied after a tag edit, so rows created by an SQ edit are visible even while a filter is active, and an edited value is not re-tested against it. See SRS-017.

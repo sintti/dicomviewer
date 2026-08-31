@@ -1,0 +1,118 @@
+# Software Requirements Specification — DICOM Viewer
+
+Requirements reverse-engineered from the implementation at commit `e10dfd5`.
+Each requirement lives in its own file, is phrased "The system shall...", and
+carries numbered acceptance criteria written to be executable as verification
+tests.
+
+## How to read these
+
+- **Requirement** — what the system does, in a single normative statement.
+- **Rationale** — why the behaviour exists, so a future change can tell an
+  intentional constraint from an accident of implementation.
+- **Acceptance criteria** — independently verifiable statements, identified as
+  `AC-<req>-<n>` so a test can cite exactly what it covers.
+- **Known deviation** — where the current code does not satisfy the requirement
+  as stated. The requirement records the intended behaviour and the deviation
+  records the gap, with a cross-reference to the finding in
+  [`../code-review.md`](../code-review.md). Fourteen requirements carry one.
+
+A requirement marked *Implemented with known deviation* is expected to fail the
+acceptance criteria named in its deviation section until the referenced finding
+is fixed. That is deliberate: it makes the requirement set usable as a
+regression baseline rather than a description of current bugs.
+
+## Index
+
+### File access
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-001](SRS-001-open-file-via-dialog.md) | Open a DICOM file from a file dialog | Implemented |
+| [SRS-002](SRS-002-open-file-by-drag-and-drop.md) | Open a file by drag and drop | Implemented |
+| [SRS-003](SRS-003-open-file-from-command-line.md) | Open a file supplied on the command line | Deviation |
+| [SRS-004](SRS-004-open-file-from-os-request.md) | Open a file from an operating system open request | Implemented |
+| [SRS-005](SRS-005-recent-files-list.md) | Maintain a list of recently opened files | Implemented |
+| [SRS-006](SRS-006-lenient-dicom-reading.md) | Read non-conformant DICOM files leniently | Implemented |
+| [SRS-007](SRS-007-report-unreadable-files.md) | Report unreadable files without terminating | Implemented |
+
+### Folder navigation
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-008](SRS-008-browse-sibling-files-in-folder.md) | Browse sibling DICOM files in the containing folder | Implemented |
+| [SRS-009](SRS-009-protect-unsaved-edits-on-switch.md) | Protect unsaved edits when switching files | Deviation |
+
+### Tag browsing
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-010](SRS-010-present-dataset-as-tag-tree.md) | Present the dataset as a four-column tag tree | Deviation |
+| [SRS-011](SRS-011-format-element-values-for-display.md) | Format element values for display | Implemented |
+| [SRS-012](SRS-012-represent-sequences-as-nested-items.md) | Represent sequences as nested tree items | Implemented |
+| [SRS-013](SRS-013-tolerate-undecodable-elements.md) | Continue rendering when an element cannot be decoded | Implemented |
+| [SRS-014](SRS-014-filter-tag-tree.md) | Filter the tag tree by substring | Implemented |
+| [SRS-015](SRS-015-expand-and-collapse-tree.md) | Expand and collapse the whole tag tree | Implemented |
+| [SRS-016](SRS-016-report-file-identity-in-status-bar.md) | Report file identity and size in the status bar | Implemented |
+
+### Tag editing
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-017](SRS-017-edit-element-by-double-click.md) | Edit an element value by double-click | Implemented |
+| [SRS-018](SRS-018-prevent-editing-binary-elements.md) | Prevent editing of binary and pixel data elements | Implemented |
+| [SRS-019](SRS-019-parse-edited-values-by-vr.md) | Parse edited values according to value representation | Deviation |
+| [SRS-020](SRS-020-accept-na-marker-in-numeric-tags.md) | Accept the "n/a" marker in numeric elements | Implemented |
+| [SRS-021](SRS-021-edit-sequences-as-dicom-json.md) | Edit sequence elements as DICOM JSON | Deviation |
+| [SRS-022](SRS-022-indicate-unsaved-modifications.md) | Indicate unsaved modifications | Implemented |
+
+### Image viewing
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-023](SRS-023-render-pixel-data.md) | Render pixel data as a viewable image | Deviation |
+| [SRS-024](SRS-024-apply-photometric-interpretation.md) | Apply photometric interpretation | Deviation |
+| [SRS-025](SRS-025-navigate-multi-frame-images.md) | Navigate multi-frame images | Deviation |
+| [SRS-026](SRS-026-window-centre-and-width-controls.md) | Provide window centre and width controls | Implemented |
+| [SRS-027](SRS-027-derive-default-window-settings.md) | Derive default window settings | Deviation |
+| [SRS-028](SRS-028-fit-image-to-viewport.md) | Fit the displayed image to the viewport | Implemented |
+| [SRS-029](SRS-029-render-encapsulated-pdf.md) | Render encapsulated PDF documents | Deviation |
+
+### Sector analysis
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-030](SRS-030-detect-and-display-rnfl-12-sectors.md) | Detect and display RNFL-12 sector data | Implemented |
+| [SRS-031](SRS-031-detect-and-display-macula-6-sectors.md) | Detect and display Macula-6 sector data | Implemented |
+| [SRS-032](SRS-032-edit-sector-value-by-clicking-wheel.md) | Edit a sector value by clicking the wheel | Deviation |
+| [SRS-033](SRS-033-select-initial-tab-by-content.md) | Select the initial right-hand tab by content | Implemented |
+
+### Saving
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-034](SRS-034-save-dataset-to-original-file.md) | Save the dataset to its original file | Deviation |
+| [SRS-035](SRS-035-save-dataset-to-new-location.md) | Save the dataset to a new location | Implemented |
+
+### Application behaviour
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-036](SRS-036-persist-window-geometry-and-layout.md) | Persist window geometry and layout | Deviation |
+| [SRS-037](SRS-037-macos-window-lifecycle.md) | Provide macOS window lifecycle behaviour | Implemented |
+| [SRS-038](SRS-038-keyboard-shortcuts.md) | Provide keyboard shortcuts for primary commands | Deviation |
+
+## Unreachable code
+
+`SectorConfigDialog` (`main.py:998-1115`) implements a dialog for choosing a
+numeric element or typing values to populate a sector wheel by hand. It is never
+instantiated anywhere in `main.py`, so it is unreachable and deliberately has no
+requirement. It is recorded here so its absence from the specification is not
+mistaken for an oversight; it should either be wired up or removed.
+
+## Scope
+
+These requirements describe observable behaviour of the application. They do not
+cover the build and packaging scripts (`setup.py`, `dicomviewer.spec`,
+`build_mac.sh`, `build_windows.bat`, `build_icons.py`), which are addressed in
+the B-series findings of the code review.

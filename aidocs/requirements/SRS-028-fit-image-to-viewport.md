@@ -1,0 +1,38 @@
+# SRS-028 — Fit the displayed image to the viewport
+
+| Field | Value |
+|---|---|
+| **ID** | SRS-028 |
+| **Category** | Image viewing |
+| **Verification method** | Test |
+| **Source** | `main.py:662-675`, `main.py:695-697`, `main.py:407-417` |
+| **Status** | Implemented |
+
+## Requirement
+
+The system shall scale the displayed frame to fit the available viewport while
+preserving its aspect ratio, and shall rescale it when the panel is resized.
+
+## Rationale
+
+Acquired images range from thumbnails to many thousands of pixels across. Fitting
+to the panel means the whole frame is visible without manual zooming, and
+preserving aspect ratio keeps measurements visually proportionate.
+
+## Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| AC-028-1 | The displayed frame is scaled to fit within the scroll area's viewport. |
+| AC-028-2 | The aspect ratio of the source frame is preserved; the image is never stretched. |
+| AC-028-3 | Scaling uses a smooth transformation rather than nearest-neighbour sampling. |
+| AC-028-4 | Resizing the window or moving the splitter rescales the displayed frame to the new viewport size. |
+| AC-028-5 | Changing frame or window settings redisplays at the current viewport size. |
+| AC-028-6 | The image is centred within the scroll area. |
+| AC-028-7 | When no frame is loaded, a resize does not raise. |
+| AC-028-8 | Placeholder text styling is removed when a frame is displayed, so grey helper text does not persist over the image. |
+
+## Traceability
+
+- Implemented by `DicomImagePanel._update_display` and `DicomImagePanel.resizeEvent`.
+- Scaling is applied to the rendered pixmap for display only; the underlying frame data is unmodified.

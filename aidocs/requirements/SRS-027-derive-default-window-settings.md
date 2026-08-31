@@ -1,0 +1,61 @@
+# SRS-027 — Derive default window settings
+
+| Field | Value |
+|---|---|
+| **ID** | SRS-027 |
+| **Category** | Image viewing |
+| **Verification method** | Test |
+| **Source** | `main.py:546-558`, `main.py:623-628` |
+| **Status** | Implemented with known deviations |
+
+## Requirement
+
+The system shall take the initial window centre and width from the dataset's own
+Window Center and Window Width attributes when they are present and usable, and
+shall otherwise derive them from the intensity range of the first frame.
+
+## Rationale
+
+A device records the window it considers diagnostically appropriate; honouring
+it means the image opens looking the way the acquiring system intended. When
+that guidance is absent, a full-range window is the neutral fallback that at
+least shows all the data.
+
+## Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| AC-027-1 | When both Window Center and Window Width are present and numeric, they are used as the initial values. |
+| AC-027-2 | When either attribute is multi-valued, the first value of each is used. |
+| AC-027-3 | When either attribute is absent, the values are derived from the first frame. |
+| AC-027-4 | When either attribute is present but cannot be converted to a number, the values are derived from the first frame. |
+| AC-027-5 | Derived values place the centre midway between the first frame's minimum and maximum. |
+| AC-027-6 | The derived width is the difference between the first frame's maximum and minimum, floored at 1. |
+| AC-027-7 | Defaults are computed only for grayscale datasets; colour datasets do not compute or display them. |
+
+## Known deviations
+
+1. **The dataset window is applied to inverted MONOCHROME1 data.** The
+   MONOCHROME1 inversion of SRS-024 runs before the Window Center and Window
+   Width attributes are read, so for MONOCHROME1 images the device-supplied
+   window of AC-027-1 is applied to values that have already been inverted and
+   is therefore wrong. The derived fallback of AC-027-5 is unaffected, because
+   it is computed from the inverted data. See code review finding M5.
+2. **Rescale Slope and Rescale Intercept are never applied.** The attribute
+   values of AC-027-1, which the DICOM standard defines in rescaled output
+   units, are applied to unrescaled stored values. On modalities with a
+   non-identity rescale, notably CT, the resulting display window is
+   incorrect. See code review finding M1 and SRS-024 deviation 3.
+
+## Robustness note
+
+Multi-valued attributes are detected with an iterability test. A `str` is
+iterable, so a Window Center arriving as a plain string is taken through the
+multi-value path and yields the float of its first character rather than
+triggering the AC-027-4 fallback. A value such as `"128.0"` therefore becomes
+1.0 with no error raised.
+
+## Traceability
+
+- Implemented by the window/level defaults block of `DicomImagePanel.load_dataset` and by `_auto_window`.
+- Related: SRS-026 (interactive control), SRS-024 (photometric interpretation).

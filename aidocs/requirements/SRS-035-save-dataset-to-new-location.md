@@ -1,0 +1,40 @@
+# SRS-035 — Save the dataset to a new location
+
+| Field | Value |
+|---|---|
+| **ID** | SRS-035 |
+| **Category** | Saving |
+| **Verification method** | Test |
+| **Source** | `main.py:1722-1731`, `main.py:1733-1749`, `main.py:1455-1459` |
+| **Status** | Implemented |
+
+## Requirement
+
+The system shall allow the user to write the in-memory dataset to a path of
+their choosing through a native save dialog, and shall thereafter treat that
+path as the current file.
+
+## Rationale
+
+Writing to a new path is the only way to preserve the original while keeping an
+edited copy, which is the safe workflow when the source file is clinical data.
+
+## Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| AC-035-1 | **File -> Save As...**, bound to the platform save-as shortcut, opens a save dialog titled "Save DICOM File As". |
+| AC-035-2 | The dialog offers a "DICOM Files" filter matching `*.dcm` and `*.dicom`, and an "All Files" filter. |
+| AC-035-3 | The dialog is pre-filled with the currently loaded path when one exists. |
+| AC-035-4 | The Save As command is disabled until a file has been loaded. |
+| AC-035-5 | Confirming the dialog writes the dataset, including all edits, to the chosen path. |
+| AC-035-6 | After a successful save the chosen path becomes the current file, and the window title, status bar and recent files list all reflect it. |
+| AC-035-7 | After a successful save the modification indicator is cleared. |
+| AC-035-8 | Cancelling the dialog writes nothing and leaves the current file and modification state unchanged. |
+| AC-035-9 | A failed write displays a critical message titled "Save Failed" and the current file is not changed to the target path. |
+| AC-035-10 | Invoking Save As when no dataset is loaded does nothing. |
+
+## Traceability
+
+- Implemented by `DicomViewerApp.save_file_as` and `DicomViewerApp._write_dataset`.
+- Scope note: the write itself is performed by the same routine as SRS-034, so the instance-identity deviation recorded there applies to the written copy. The atomicity deviation does not put the source at risk here, because a new target path leaves the original file untouched; choosing an existing file as the target reintroduces it for that file.

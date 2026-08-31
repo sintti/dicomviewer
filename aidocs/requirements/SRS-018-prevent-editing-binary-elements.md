@@ -1,0 +1,36 @@
+# SRS-018 — Prevent editing of binary and pixel data elements
+
+| Field | Value |
+|---|---|
+| **ID** | SRS-018 |
+| **Category** | Tag editing, Data safety |
+| **Verification method** | Test |
+| **Source** | `main.py:349-356`, `main.py:175-184`, `main.py:214-215` |
+| **Status** | Implemented |
+
+## Requirement
+
+The system shall not permit the user to modify Pixel Data or any element whose
+value representation is binary, and shall state that the data is not editable if
+such an element is inspected.
+
+## Rationale
+
+Binary payloads have no meaningful text representation, and a text round-trip
+would corrupt them. Blocking the operation is safer than offering an edit that
+cannot preserve the data.
+
+## Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| AC-018-1 | Double-clicking element `(7FE0,0010)` Pixel Data does not open an editing dialog. |
+| AC-018-2 | Double-clicking an element whose VR is OB, OW, OD, OF, OL, OV or UN does not open an editing dialog. |
+| AC-018-3 | If such an element is presented in the edit dialog by another path, the dialog shows the text `Binary data (N bytes) — not editable` in grey, with an em dash and the byte count formatted with thousands separators and provides no edit field. |
+| AC-018-4 | In that case the dialog's OK button is disabled, so no value can be committed. |
+| AC-018-5 | Blocking an edit produces no error message and no further action; the row is selected by the preceding mouse press as for any other row. |
+
+## Traceability
+
+- Implemented by the guard in `DicomTagTree._on_double_click` and the binary branch of `TagEditDialog._setup_ui`.
+- Constant: `BINARY_VRS = {"OB", "OW", "OD", "OF", "OL", "OV", "UN"}`.
