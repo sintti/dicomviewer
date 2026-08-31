@@ -1,11 +1,130 @@
 # DICOM Viewer — Test Case Specifications
 
-**Round 1 draft.**
+**Round 2 revision.**
 
 Companion to [TEST_PLAN.md](TEST_PLAN.md). One entry per concrete, executable test case,
 organised under the same subsection headings as TEST_PLAN §3 (3.1 … 3.14). Requirements are
 cited as `SRS-0xx` with `AC-0xx-n` acceptance criteria; code-review findings as `D2` / `M5` /
 `P1` / `S3` / `Q6`.
+
+---
+
+## Revision history
+
+### Round 2 — product-owner review responses
+
+Answers to the Round 1 review in `po-review-round-1.md`. IDs are stable; Round 2 only appends
+(`TC-RNFL-11`, `TC-MAC-10`, `TC-IMG-54..56`, `TC-SPANEL-13`, `TC-OPEN-27`, `TC-OPEN-28`,
+`TC-E2E-11`, `TC-TREE-23`, `TC-TREE-24`) and edits in place.
+
+**Blocking issues**
+
+- **Blocking #1 — un-entangle currently-passing ACs from strict-xfail cases.** Every strict-xfail
+  case that folded a conforming AC into a known-bad baseline is split into a PASS case (the AC that
+  holds today) plus a deviation-only `xfail(strict=True)` case:
+  - `TC-SPANEL-10` split → new **`TC-SPANEL-13`** (PASS, AC-032-11: failed write-back shows a
+    *Save Failed* warning naming the error); `TC-SPANEL-10` keeps only the D3 ordering deviation.
+  - `TC-IMG-52` split → new **`TC-IMG-54`** (PASS, AC-024-3: PALETTE COLOR classed as colour, W/L
+    hidden); `TC-IMG-52` keeps only the M2 LUT-not-applied deviation.
+  - `TC-IMG-09` split → new **`TC-IMG-55`** (PASS, AC-024-4: multi-frame MONOCHROME1 inversion
+    *direction*); `TC-IMG-09` keeps only the M5 global-max-reference deviation.
+  - `TC-IMG-51` split → new **`TC-IMG-56`** (PASS, AC-024-3 for YBR: classed colour, W/L hidden,
+    renders without raising); `TC-IMG-51` keeps only the M3 silent-conversion-failure deviation.
+  - `TC-OPEN-26` split → steps 1–3 stay PASS; the bogus-token step becomes new **`TC-OPEN-27`**
+    (`xfail(strict=True)`, Q7).
+  - `TC-E2E-10` split → steps 1–4 stay PASS; the non-path-token step becomes new **`TC-E2E-11`**
+    (`xfail(strict=True)`, Q7).
+  - Full sweep of the remaining expected-fail cases (`TC-A2P-04`, `TC-A2P-06`, `TC-IMG-08`,
+    `TC-IMG-14`, `TC-IMG-21`, `TC-IMG-35`, `TC-IMG-45`, `TC-IMG-53`, `TC-FOLDER-09`, `TC-EDIT-04`,
+    `TC-SAVE-04`, `TC-SAVE-08`, `TC-SAVE-16`, `TC-SPANEL-09`, `TC-SPANEL-11`, `TC-PARSE-12`,
+    `TC-SHELL-05`, `TC-SHELL-11`, plus the parametrised `TC-FOLDER-16` and the sub-entries of
+    `TC-E2E-08`): none folds a conforming AC — each is a pure known-bad baseline citing only a
+    *Known deviation* / limitation line — and a one-line **"asserts no AC as satisfied today"**
+    note plus a pointer to the PASS case that covers the neighbouring conforming AC was added to
+    each. `TC-TREE-04` and `TC-TED-04` already carried a PASS arm (the darwin branch) and were left
+    as-is.
+- **Blocking #2 — AC-030-1 negative selection.** New **`TC-RNFL-11`**: an item carrying all twelve
+  `12_*` keys but a non-`TSNIT`/`RNFL` `(3F93,1020)`/`(3F93,1021)` is rejected and a later genuine
+  TSNIT/RNFL item wins. Source checked: `main.py:1327-1331` does test
+  `t1020 != "TSNIT" or t1021 != "RNFL"` — the discriminator exists, so this case PASSES today and
+  **no new finding / Known deviation is needed**. Analogous macula case added as **`TC-MAC-10`**
+  (index-2 probe item holding a non-macula JSON object is not matched; a later correct 6-key item
+  wins).
+- **Blocking #3 — `TC-PSV-04` over-specified contract.** Rewritten so the primary assertion is the
+  observable AC-030-9 / AC-031-9 outcome (item skipped, search continues, no exception escapes
+  `_try_auto_*`). Source now read: `_parse_sector_value` calls `_lenient_float`, which **raises**
+  (`ValueError` for non-numeric text, `TypeError` for `None`) — there is no failure sentinel; only
+  the `n/a` marker returns a sentinel (`NA_VALUE`). Both `_try_auto_rnfl` and `_try_auto_macula`
+  wrap the call in `except (ValueError, TypeError): continue` (`main.py:1284-1288`, `1346-1350`).
+  The raise-vs-sentinel fact is now a confirmed secondary assertion, not an open question. Bad
+  datum `"1,2"` (which `_lenient_float` accepts as `1.2` via comma-swap) replaced with `"1,2,3"`.
+  `TC-PSV-03` likewise rewritten to the real contract (direct `None` → `TypeError`, `""` →
+  `ValueError`; the "no value" result is produced by the *caller's* `if … is not None` guard, not
+  by `_parse_sector_value`).
+- **Blocking #4 — colour channel order.** `TC-A2P-03` now uses an RGB fixture with three known
+  pixels (pure red / green / blue) and asserts the read-back channel values in order; a BGR swap
+  fails the case. `TC-IMG-51`'s conforming target and the new `TC-IMG-56` assert YBR triples decode
+  to their known RGB equivalents (a broken YBR→RGB matrix fails).
+
+**Major gaps**
+
+- **#1 medical-correctness priority.** Added a `medical-correctness` tag to the Priority line of
+  `TC-IMG-53` (M1), `TC-IMG-52` / `TC-A2P-04` (M2), `TC-IMG-51` (M3) and `TC-IMG-08` / `TC-IMG-09`
+  / `TC-IMG-14` (M5) so Phase 2/6 scheduling cannot bury them behind string checks. `TC-SPANEL-11`
+  and `TC-SAVE-15` (S3) promoted **P1 → P0** (named trigger of the D2 original-file-destruction
+  path).
+- **#2 verifiability wording.** `TC-IMG-46` now spies on the `QPixmap.scaled(...)` call and asserts
+  `Qt.KeepAspectRatio` + `Qt.SmoothTransformation`. `TC-IMG-25` / `TC-IMG-30` / `TC-E2E-04` state
+  the mechanism (`QPixmap.toImage()` byte-hash inequality). `TC-SHELL-15` and the raise/focus half
+  of `TC-OPEN-22` now spy on `show` / `raise_` / `activateWindow` calls (observable headlessly)
+  rather than asserting window state under offscreen Qt.
+- **#3 boundary cases.** New **`TC-OPEN-28`** (`load_file` on a path that is a directory →
+  AC-007-1). New **`TC-TREE-24`** (filter string matching nothing → every row hidden, no crash).
+  `TC-TED-06` gains an empty-JSON-array sub-step (AC-021-4). `TC-IMG-44` fixture-feasibility note
+  added (use a captured byte blob / PyMuPDF-generated file). `TC-TREE-14` gains the AC-018-5
+  "no message shown / row still selected" assertions.
+- **#4 test-level relabels.** `TC-OPEN-25` Integration → **Unit** (static data assertion).
+  `TC-SPANEL-04..12` Integration → **Widget**. `TC-TREE-22` Widget → **Integration**.
+- **#5 traceability over-claims.** Matrix annotated: AC-022-3's bullet is `TC-EDIT-06` (SPANEL-04
+  is signal-only); AC-017-4's value assignment is `TC-TED-01` step 6 (TREE-13 is routing-only);
+  AC-018-5 moved onto `TC-TREE-14` (the blocked-row case).
+
+**Minor suggestions** — `TC-TREE-01` de-circularised (literal expected strings for one binary and
+one ordinary row). `TC-PARSE-09` / `TC-PARSE-10` backslash literals spelled out. Intentional
+duplicates tagged (`TC-OPEN-26`⟷`TC-E2E-10`, `TC-FOLDER-08`⟷`TC-SHELL-08`). `TC-A2P-06` marked
+deferrable to Phase 7 (no AC, not release-gating). `TC-SAVE-16` Priority rubric divergence noted.
+`ds_encap_pdf(pages=N)` multi-page builder flagged as a Phase-0 fixture risk. New **`TC-TREE-23`**
+adds the dedicated AC-014-11 case (spy on `DicomTagTree.filter` during `load_file`).
+
+**Open-question rulings folded in**
+
+1. **AC count.** The Round 1 "yields 280" line was an arithmetic slip. The 38 SRS files enumerate
+   **295** ACs (per-file counts re-verified against the tables:
+   `5,4,5,4,10,4,5,11,6,11,7,7,6,12,5,5,9,5,10,7,8,7,8,6,11,9,7,8,10,11,11,11,6,10,10,8,8,8` →
+   sum 295, matching `requirements/README.md`). The traceability matrix already enumerates each
+   file's ACs individually; it was re-walked and covers all 295 with no AC left unlisted.
+2. **`main()` self-test seam.** Adopt an **environment-variable** seam
+   (`DICOMVIEWER_SELFTEST=1` → `window.show()` then `QTimer.singleShot(0, app.quit)`), *not* a
+   `--selftest` CLI flag (a flag is the wrong shape for a bug about mishandling the first
+   argument). Preferred companion refactor: `main()` returns `(app, window)` before `app.exec()`
+   for in-process E2E. `TC-OPEN-26/27` and `TC-E2E-10/11` updated to name the env-var seam; they
+   do not drop to GAP.
+3. **`_is_browsable` / `_natural_key`.** Ruling: extract both to module-level free functions in
+   Phase 0. `TC-BROW-*` / `TC-NKEY-*` now target the free functions directly (the "bound method
+   with stub `self`" wording is removed).
+4. **AC-033 "on every load" includes re-loading the same path.** `TC-SHELL-12` gains a step: load a
+   sector file, switch to Image manually, re-load the *same* file, assert Sector Analysis is raised
+   again.
+5. **`TC-TREE-22` level.** Ruling: Integration (main-window toolbar widget wired to the tree).
+6. **`TC-OPEN-25`.** Keep the check; relabel its level (static data assertion) and note it is the
+   single permitted packaging-data check because AC-004-4 names the bundle declaration.
+
+**GAP items closed**
+
+- AC-014-11 — now has a dedicated case (`TC-TREE-23`); gaps table updated from *Partial* to
+  covered.
+- AC-011-6 (2nd sentence) — direct `format_value` assertion added to `TC-FMT-06`; gaps table
+  updated.
 
 ---
 
@@ -19,12 +138,22 @@ cited as `SRS-0xx` with `AC-0xx-n` acceptance criteria; code-review findings as 
   - **P1** — tied to a *major* finding (M1–M3, M5, P1–P2, S1–S3, B1, Q1–Q2) **or** verifies a
     requirement whose README status is *Deviation*.
   - **P2** — verifies an *Implemented* requirement with no associated finding.
+  - Where the Priority follows requirement status rather than finding severity (or vice-versa),
+    the divergence is called out in the case's Notes so it does not read as an error (e.g.
+    `TC-SAVE-16`).
+- **`medical-correctness` tag** (Round 2) — appended to the Priority line of cases whose failure
+  renders a *convincing wrong image or wrong stored value* (M1/M2/M3/M5 render faults; the S3
+  `str`→`UN` payload write). Phase 2/6 scheduling must not defer a `medical-correctness` case
+  behind string/label checks of the same nominal priority.
 - **Deviation** line on each case:
   - `PASS` — the case asserts conforming behaviour and is expected to pass today.
   - `EXPECTED-FAIL (<finding>)` — the case locks in a **known-bad baseline**. It is written
-    `xfail(strict=True)`; when the finding is fixed the xfail flips to an unexpected pass,
-    forcing the engineer to replace the assertion with the conforming expectation stated in the
-    case's *Target* note. A known-bad baseline is never asserted as "correct".
+    `xfail(strict=True)` (or `strict=False` where the outcome is runtime/version dependent, always
+    noted); when the finding is fixed the xfail flips to an unexpected pass, forcing the engineer
+    to replace the assertion with the conforming expectation stated in the case's *Target* note. A
+    known-bad baseline is never asserted as "correct", and (Round 2) every `EXPECTED-FAIL` case
+    carries an explicit **"asserts no AC as satisfied today"** note — any conforming AC that used
+    to be entangled in an xfail now has its own PASS case.
 - **Fixtures / test data** — every dataset is **synthetic, built in-memory** from the fixture
   factory planned in TEST_PLAN §5. No real patient file is referenced anywhere.
 - Unless stated otherwise, every Widget / Integration / E2E case runs under
@@ -97,10 +226,10 @@ No `QApplication`. Fastest, highest-value tier.
 
 **TC-FMT-06 — Binary element whose length is undeterminable reports size 0**
 - Level Unit · Priority P2 · Traces SRS-011 AC-011-6
-- Data: a Pixel Data / `OB` element stub whose `__len__` raises (`ds_bad_element("undecodable_un")` element).
-- Steps: 1) call `format_value(elem)`.
-- Expected: 1) returns `[Binary: 0 bytes]` (or `[Pixel Data: 0 bytes]` for `(7FE0,0010)`); no exception — AC-011-6.
-- Deviation: PASS. Notes: the SQ-length-raises path is intentionally *not* guarded here — see TC-TREE-10.
+- Data: a) a Pixel Data / `OB` element stub whose `__len__` raises (`ds_bad_element("undecodable_un")` element); b) a non-Pixel-Data binary-VR element whose `.value` is falsy (`None`); c) a non-binary, non-SQ element whose `len()` raises inside the `format_value` guard.
+- Steps: 1) call `format_value(elem)` for a) and b); 2) call `format_value(elem)` for c).
+- Expected: 1) returns `[Binary: 0 bytes]` (or `[Pixel Data: 0 bytes]` for `(7FE0,0010)`); no exception — AC-011-6; 2) direct check of AC-011-6's second sentence: a `len()` that raises anywhere *outside* the Pixel-Data / binary-VR branches is **not** guarded by `format_value` and the exception propagates (this is the contract TC-TREE-10 relies on at the tree level; asserted here with `pytest.raises`).
+- Deviation: PASS. Notes: closes the Round 1 GAP entry for AC-011-6 (2nd sentence) — previously covered only indirectly via TC-TREE-10. The SQ-length-raises path is intentionally *not* guarded — see TC-TREE-10.
 
 **TC-FMT-07 — Value that cannot be stringified renders as `<unreadable>`**
 - Level Unit · Priority P2 · Traces SRS-011 AC-011-7
@@ -189,19 +318,29 @@ No `QApplication`. Fastest, highest-value tier.
 - Expected: 1) returns the marker string `"n/a"` (normalised), not a number, no exception — AC-020-6, AC-030-7.
 - Deviation: PASS.
 
-**TC-PSV-03 — Absent / `None` value yields the empty (no-value) result**
+**TC-PSV-03 — The "no value" result is produced by the caller's guard, not by `_parse_sector_value`**
 - Level Unit · Priority P2 · Traces SRS-030 AC-030-6, SRS-031 AC-031-4
 - Data: `None`, `""`.
-- Steps: 1) call `_parse_sector_value(x)` for each.
-- Expected: 1) returns the "no value" sentinel (`None`) that the wheel renders in the empty colour — AC-030-6.
-- Deviation: PASS.
+- Steps: 1) call `_parse_sector_value(None)` inside `pytest.raises(TypeError)`; 2) call `_parse_sector_value("")` inside `pytest.raises(ValueError)`; 3) at the caller level, verify the "no value" path: `_try_auto_rnfl` / `_try_auto_macula` compute `total = _parse_sector_value(total_raw) if total_raw is not None else None`, so an absent `Total` yields `None` **without** calling the function.
+- Expected: 1) `_parse_sector_value(None)` raises `TypeError` (`_lenient_float` does `float(None)`); 2) `_parse_sector_value("")` raises `ValueError` (`float("")`); 3) the wheel's empty ("no value") colour is driven by the caller passing `None`, which happens only for an absent `Total` or a padded/short value list — never from `_parse_sector_value` returning a sentinel — AC-030-6, AC-031-4.
+- Deviation: PASS. Notes: source read in Round 2 (`main.py:50-54`, `102-106`). Round 1 wrongly assumed a `None` sentinel; the per-sector keys are all guaranteed present by the `all(k in data)` check before parsing, so `_parse_sector_value` is never reached with `None`/`""` for a sector value in normal operation.
 
-**TC-PSV-04 — Unconvertible value signals failure so the caller skips the item**
+**TC-PSV-04 — Unconvertible sector value causes the item to be skipped and the search to continue**
 - Level Unit · Priority P1 · Traces SRS-030 AC-030-9, SRS-031 AC-031-9
-- Data: `"eighty"`, `"1,2"`.
-- Steps: 1) call `_parse_sector_value(x)` and observe it raises (or returns the documented failure signal).
-- Expected: 1) raises / signals failure so `_try_auto_*` can `continue` to the next item — AC-030-9.
-- Deviation: PASS. Notes: exact contract (raise vs sentinel) to be confirmed against source in Round 2 — see Open questions.
+- Data: item 0 of `(3F93,101F)` has a full 12-key (RNFL) / 6-key (macula) JSON object in which one
+  sector value is `"eighty"` (a second parametrised variant uses `"1,2,3"`); item 1 is a
+  well-formed item.
+- Steps: **primary (observable):** 1) call `SectorPanel._try_auto_rnfl(ds)` / `._try_auto_macula(ds)`;
+  2) observe the return. **secondary (white-box, now confirmed from source):** 3) call
+  `_parse_sector_value("eighty")` and `_parse_sector_value("1,2,3")` directly.
+- Expected: 1/2) item 0 is skipped, the result derives from item 1 (recorded originating index 1),
+  and **no exception escapes** `_try_auto_rnfl` / `_try_auto_macula` — AC-030-9, AC-031-9; 3) each
+  direct call raises `ValueError` (via `_lenient_float`: `float("eighty")`, `float("1.2.3")`),
+  which the loop catches as `except (ValueError, TypeError): continue` at `main.py:1284-1288` /
+  `1346-1350`. There is **no failure sentinel** — only `n/a` returns one (`NA_VALUE`).
+- Deviation: PASS. Notes: Round 2 replaced the Round 1 datum `"1,2"` — `_lenient_float` swaps the
+  comma and accepts it as `1.2`, so it does **not** signal failure. Contract confirmed from source;
+  the raise-vs-sentinel question is closed.
 
 ### `_set_element_value()` — SRS-020 · regression against Q2
 
@@ -288,15 +427,20 @@ No `QApplication`. Fastest, highest-value tier.
 
 **TC-PARSE-09 — Numeric VR discards empty parts; empty / separators-only → empty string**
 - Level Unit · Priority P1 · Traces SRS-019 AC-019-8
-- Data: VR `DS`; texts `""`, `"\"`, `"\\"`, `"1\\2"`.
+- Data: VR `DS`; four texts — (i) the empty string `""`; (ii) a single literal backslash `\`;
+  (iii) two consecutive literal backslashes `\\`; (iv) the three characters `1`, `\`, `2`
+  (one literal backslash between two digits).
 - Steps: 1) call `parse_edit_str(text, "DS")` for each.
-- Expected: 1) `""`, `""`, `""` for the first three; `[1.0, 2.0]` for `"1\\2"` (empty middle part dropped) — AC-019-8.
+- Expected: 1) `""` for (i), (ii) and (iii) — every part is empty and dropped; `[1.0, 2.0]` for
+  (iv) — AC-019-8. (In test code the literals are written raw-string / escaped, e.g. `r"\\"` for
+  case (iii) and `"1\\2"` for case (iv).)
 - Deviation: PASS.
 
 **TC-PARSE-10 — Non-numeric VR retains empty parts**
 - Level Unit · Priority P1 · Traces SRS-019 AC-019-9
-- Data: VR `LO`; text `"\"` (one separator).
-- Steps: 1) call `parse_edit_str("\", "LO")`.
+- Data: VR `LO`; text = a single literal backslash `\` (one separator, two empty parts around it;
+  in test code `"\\"` or `r"\"` + guard).
+- Steps: 1) call `parse_edit_str` on that one-backslash string with VR `LO`.
 - Expected: 1) returns `["", ""]` — a two-element multi-value of empty strings, not `""` — AC-019-9.
 - Deviation: PASS.
 
@@ -308,12 +452,15 @@ No `QApplication`. Fastest, highest-value tier.
 - Deviation: PASS.
 
 **TC-PARSE-12 — `n/a` into an integer VR currently fails (Q6 / SRS-019 deviation)**
-- Level Unit · Priority P1 · Traces SRS-019 AC-019-3 + Known deviation · findings Q6
+- Level Unit · Priority P1 · Traces SRS-019 Known deviation · finding Q6
 - Data: VR `IS`, text `"n/a"`.
 - Steps: 1) call `parse_edit_str("n/a", "IS")`.
 - Expected (baseline): 1) raises `ValueError` (no `_is_na` check in the integer branch).
-- Deviation: **EXPECTED-FAIL (Q6)**. *Target after fix:* returns scalar `"n/a"`, matching
-  `_set_element_value`'s acceptance of the marker for all `NUMERIC_VRS`. `xfail(strict=True)`.
+- Deviation: **EXPECTED-FAIL (Q6)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing the SRS-019 Known deviation. The conforming integer-branch conversion (AC-019-3) is
+  covered positively by TC-PARSE-03; the DS/FL/FD marker tolerance by TC-PARSE-13. *Target after
+  fix:* returns scalar `"n/a"`, matching `_set_element_value`'s acceptance of the marker for all
+  `NUMERIC_VRS`. `xfail(strict=True)`.
 
 **TC-PARSE-13 — `n/a` into DS/FL/FD is accepted as the marker string**
 - Level Unit · Priority P1 · Traces SRS-020 AC-020-2
@@ -323,7 +470,13 @@ No `QApplication`. Fastest, highest-value tier.
 - Deviation: PASS. Notes: documents that the tolerance lives only in the DS/FL/FD branch — the
   integer-branch gap is TC-PARSE-12.
 
-### `DicomTagTree._natural_key()` — SRS-008
+### `_natural_key()` — SRS-008
+
+> **Round 2 ruling:** `_natural_key` (currently `DicomTagTree._natural_key`, a `@staticmethod`,
+> `main.py:1595-1598`) and `_is_browsable` (currently `DicomViewerApp._is_browsable`, an instance
+> method reading `self.DICOM_EXTS`, `main.py:1600-1604`) are to be **extracted to module-level
+> free functions** in Phase 0. The cases below target the free functions directly.
+
 
 **TC-NKEY-01 — Number-aware ordering: `file2` before `file10`**
 - Level Unit · Priority P2 · Traces [SRS-008](requirements/SRS-008-browse-sibling-files-in-folder.md) AC-008-6
@@ -337,14 +490,17 @@ No `QApplication`. Fastest, highest-value tier.
 - Data: `["IMG_9", "img_10", "IMG_1", "scan", "scan2"]`.
 - Steps: 1) sort with `_natural_key`.
 - Expected: 1) deterministic order with numeric runs compared as integers (`IMG_1`, `IMG_9`, `img_10` grouped by their numeric tail regardless of case), `scan` before `scan2` — AC-008-6.
-- Deviation: PASS. Notes: exact case-folding behaviour to be pinned to source in Round 2.
+- Deviation: PASS. Notes: source read in Round 2 — `_natural_key` splits on `(\d+)` and maps each
+  token to `int(t) if t.isdigit() else t.lower()` (`main.py:1595-1598`), so alphabetic segments are
+  compared **case-folded** (`img_10` and `IMG_1` sort by the lower-cased alpha run then the integer
+  tail). Assert exactly that.
 
-### `DicomViewerApp._is_browsable()` — SRS-008
+### `_is_browsable()` — SRS-008
 
 **TC-BROW-01 — `.dcm` / `.dicom` in any case are browsable**
 - Level Unit · Priority P2 · Traces SRS-008 AC-008-1
 - Data: `a.dcm`, `a.DCM`, `a.Dicom`, `a.DICOM`.
-- Steps: 1) call `_is_browsable(name)` (bound to a stub `self`, or the extracted free function — TEST_PLAN §7) for each.
+- Steps: 1) call the extracted free function `_is_browsable(name)` (Round 2 ruling — see the SRS-008 note above) for each.
 - Expected: 1) `True` for all four — AC-008-1.
 - Deviation: PASS.
 
@@ -367,7 +523,7 @@ No `QApplication`. Fastest, highest-value tier.
 - Data: `notes.txt`, `preview.png`, `archive.zip`.
 - Steps: 1) call `_is_browsable(name)` for each.
 - Expected: 1) `False` for all three — AC-008-1.
-- Deviation: PASS. Notes: TEST_PLAN §7 — prefer extracting `_is_browsable` to a free function so
+- Deviation: PASS. Notes: Round 2 ruling — `_is_browsable` is extracted to a free function, so
   this runs without constructing `DicomViewerApp`.
 
 ---
@@ -455,6 +611,22 @@ returning plain data. Adversarial set, not just happy path.
 - Expected: 1) values `[1,2,3,4,5,6,7,8,9,10,11,12]` in the exact key order of AC-030-3; 2) labels `["S","SN","NS","N","NI","IN","I","IT","TI","T","TS","ST"]` — AC-030-4.
 - Deviation: PASS.
 
+**TC-RNFL-11 — Selection discriminator: an item with all 12 keys but a non-`TSNIT`/`RNFL` marker is rejected**
+- Level Unit · Priority P1 · Traces SRS-030 AC-030-1
+- Fixtures: `ds_topcon` variant with two items in `(3F93,101F)`: item 0 carries a complete, valid
+  12-key `12_*` JSON object in `(3F93,1023)` but `(3F93,1020)="OTHER"` / `(3F93,1021)="X"`;
+  item 1 is a genuine `TSNIT` / `RNFL` item with a different, distinguishable 12-key payload.
+  A second parametrised variant has **only** item 0 (the non-TSNIT one).
+- Steps: 1) call `SectorPanel._try_auto_rnfl(ds)` for both variants.
+- Expected: 1) variant A → result "found" from **item 1** (recorded originating index 1); item 0 is
+  not selected despite carrying all 12 keys — AC-030-1. Variant B → "not found" (`6×None`); the
+  lone non-TSNIT item is rejected, not used as a fallback — AC-030-1.
+- Deviation: PASS. Notes: **source confirmed** (`main.py:1327-1331`):
+  `t1020 = str(item[0x3F93,0x1020].value).strip()`, `t1021 = str(item[0x3F93,0x1021].value).strip()`,
+  then `if t1020 != "TSNIT" or t1021 != "RNFL": continue`. The discriminator exists — no new
+  finding, no Known deviation for AC-030-1. Contrast with macula (TC-MAC-10), which has no such
+  private-tag discriminator and matches purely on the 6 label keys + probe order.
+
 ### `SectorPanel._try_auto_macula()` — SRS-031
 
 **TC-MAC-01 — Happy path: 6 keys, "probe item 2 first" ordering**
@@ -522,7 +694,22 @@ returning plain data. Adversarial set, not just happy path.
   distinguishable values.
 - Steps: 1) call `_try_auto_macula(ds)`.
 - Expected: 1) result comes from item 2 (recorded index 2), confirming `[2] + rest` probe order — AC-031-1.
-- Deviation: PASS.
+- Deviation: PASS. Notes: source confirmed — `idxs = [2] + [i for i in range(len(seq)) if i != 2]` (`main.py:1267`).
+
+**TC-MAC-10 — Selection is key-based only: an index-2 item with a non-macula JSON object is not matched**
+- Level Unit · Priority P1 · Traces SRS-031 AC-031-1 (negative — analogue of TC-RNFL-11)
+- Fixtures: `ds_topcon` macula variant with ≥4 items: item index 2 (the probe-first slot) carries a
+  well-formed JSON object that is **not** a Macula6 payload — e.g. the twelve `12_*` RNFL keys, or
+  six keys under different names (`sup`,`nas_sup`,…); item index 3 carries the correct six macula
+  label keys `S,NS,NI,I,TI,TS`. A second parametrised variant has the non-macula object at index 2
+  and **no** correct item anywhere.
+- Steps: 1) call `SectorPanel._try_auto_macula(ds)` for both variants.
+- Expected: 1) variant A → result "found" from **item 3** (recorded index 3); the index-2 item is
+  skipped by `if not all(k in data for k in labels): continue` (`main.py:1280`) even though it is
+  probed first — AC-031-1. Variant B → "not found" (`5×None`) — AC-031-1.
+- Deviation: PASS. Notes: unlike RNFL there is no `(3F93,1020)`/`(3F93,1021)` discriminator for
+  macula; the only gate is the presence of all six `Macula6Widget.LABELS` keys. This case locks
+  that in so a future "probe order wins regardless of content" regression is caught.
 
 ---
 
@@ -548,20 +735,31 @@ returning plain data. Adversarial set, not just happy path.
   of 0 is not floored before this call — the function-level guard here is the only thing standing
   between that data and a divide-by-zero. See TC-IMG-34.
 
-**TC-A2P-03 — Three-channel array takes the RGB branch**
-- Level Unit · Priority P1 · Traces [SRS-023](requirements/SRS-023-render-pixel-data.md) AC-023-3
-- Data: `uint8` array shape `(4, 6, 3)`.
-- Steps: 1) call `array_to_qpixmap(arr)` on the colour branch; 2) inspect the backing `QImage` format.
-- Expected: 1) `QImage` format is `Format_RGB888`; 2) pixmap size is `6 × 4` (W×H) — AC-023-3.
-- Deviation: PASS.
+**TC-A2P-03 — Three-channel array takes the RGB branch and keeps channel order**
+- Level Unit · Priority P1 · Traces [SRS-023](requirements/SRS-023-render-pixel-data.md) AC-023-3, [SRS-024](requirements/SRS-024-apply-photometric-interpretation.md) AC-024-5
+- Data: `uint8` array shape `(4, 6, 3)` with three **known** pixels — `arr[0,0] = (255, 0, 0)`
+  (pure red), `arr[0,1] = (0, 255, 0)` (pure green), `arr[0,2] = (0, 0, 255)` (pure blue); rest zero.
+- Steps: 1) call `array_to_qpixmap(arr, wc=0, ww=1, is_color=True)` (real signature —
+  `main.py:251`: `array_to_qpixmap(arr, wc, ww, is_color)`; `wc`/`ww` are ignored on the colour
+  branch); 2) inspect the backing `QImage` format and size; 3) `pixmap.toImage()` and read back
+  `QColor` at `(0,0)`, `(1,0)`, `(2,0)` (note `QImage` is x,y-indexed).
+- Expected: 1/2) `QImage` format is `Format_RGB888`, pixmap size `6 × 4` (W×H) — AC-023-3; 3)
+  read-back is `(255,0,0)`, `(0,255,0)`, `(0,0,255)` **in that order** — the array's last-axis
+  order reaches the display unchanged. A BGR swap or a byte-stride bug makes step 3 fail — AC-024-5.
+- Deviation: PASS. Notes: the RGB branch writes `arr8.tobytes()` straight into
+  `QImage(..., w*3, Format_RGB888)`, so this is a genuine end-to-end channel-order check, not a
+  format-name check.
 
 **TC-A2P-04 — Single-channel array on the colour branch falls through to grayscale**
-- Level Unit · Priority P1 · Traces SRS-023 AC-023-3 + [SRS-024](requirements/SRS-024-apply-photometric-interpretation.md) deviation 2 · finding M2
-- Data: `uint8` array shape `(4, 6)` passed on the colour branch (as `PALETTE COLOR` indices would be).
-- Steps: 1) call `array_to_qpixmap(arr, color=True)`; 2) inspect format.
-- Expected (baseline): 1) `arr8.shape[2] == 3` is `False`, so the code paints `Format_Grayscale8`
-  over palette indices.
-- Deviation: **EXPECTED-FAIL (M2)**. *Target after fix:* `PALETTE COLOR` is resolved by
+- Level Unit · Priority P1 · medical-correctness · Traces SRS-023 AC-023-3 + SRS-024 Known deviation 2 · finding M2
+- Data: `uint8` array shape `(4, 6)` passed with `is_color=True` (as unresolved `PALETTE COLOR`
+  indices would be).
+- Steps: 1) call `array_to_qpixmap(arr, wc=0, ww=1, is_color=True)` (real signature, 4th arg
+  positional bool — not `color=`); 2) inspect format.
+- Expected (baseline): 1) `arr8.ndim == 3 and arr8.shape[2] == 3` is `False`, so the code paints
+  `Format_Grayscale8` over palette indices (`main.py:255-258`).
+- Deviation: **EXPECTED-FAIL (M2)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-024 Known deviation 2. *Target after fix:* `PALETTE COLOR` is resolved by
   `apply_color_lut` before it reaches here, so this exact array never arrives on the colour branch;
   when it does, the function should raise or reject rather than silently paint indices as brightness.
   `xfail(strict=True)`.
@@ -578,8 +776,10 @@ returning plain data. Adversarial set, not just happy path.
 - Data: large-ish `int16` array `(512, 512)`.
 - Steps: 1) monkeypatch / spy `numpy.ndarray.astype` calls; 2) call `array_to_qpixmap`.
 - Expected (baseline): 1) cast is to `float` (float64).
-- Deviation: **EXPECTED-FAIL (P3)**. *Target after fix:* cast is `np.float32`. `xfail(strict=True)`.
-- Notes: non-functional; may be deferred to Phase 7. No AC.
+- Deviation: **EXPECTED-FAIL (P3)**. Asserts no AC as satisfied — **no AC exists** for this; pure
+  perf-guard baseline. *Target after fix:* cast is `np.float32`. `xfail(strict=True)`.
+- Notes: **explicitly deferrable to Phase 7 — not release-gating.** Non-functional; must not be
+  scheduled or reported as a blocking expected-fail.
 
 ---
 
@@ -626,12 +826,15 @@ is never called — `_setup_ui` / `_on_accept` / `get_result_value` are driven d
 - Expected: 1) dialog constructs without raising; 2) text area holds a comment line naming the serialisation error (not valid JSON, but present) — AC-021-3.
 - Deviation: PASS.
 
-**TC-TED-06 — SQ accept: valid JSON array rebuilds the sequence**
+**TC-TED-06 — SQ accept: valid JSON array rebuilds the sequence (incl. empty array)**
 - Level Widget · Priority P1 · Traces SRS-021 AC-021-4
-- Data: SQ element with 1 item; edited text = JSON array of 3 DICOM-JSON objects.
-- Steps: 1) construct dialog; 2) set text to the 3-object array; 3) call `_on_accept()`; 4) call `get_result_value()`.
-- Expected: 4) returns a `pydicom.Sequence` of length 3, one `Dataset` per array entry — AC-021-4.
-- Deviation: PASS.
+- Data: parametrised — (a) SQ element with 1 item, edited text = JSON array of 3 DICOM-JSON
+  objects; (b) same element, edited text = `[]` (empty array).
+- Steps: 1) construct dialog; 2) set text to the array; 3) call `_on_accept()`; 4) call `get_result_value()`.
+- Expected: (a) returns a `pydicom.Sequence` of length 3, one `Dataset` per array entry; (b)
+  returns an **empty** `pydicom.Sequence` (length 0), not `None`, and `_on_accept` treats it as a
+  valid accept (dialog closes) — AC-021-4.
+- Deviation: PASS. Notes: Round 2 added the empty-array boundary (`[]`).
 
 **TC-TED-07 — SQ accept: non-array top-level JSON warns and stays open**
 - Level Widget · Priority P1 · Traces SRS-021 AC-021-5
@@ -675,8 +878,16 @@ is never called — `_setup_ui` / `_on_accept` / `get_result_value` are driven d
 **TC-TREE-01 — `populate()`: one row per element, four columns correct, dataset order kept**
 - Level Widget · Priority P1 · Traces SRS-010 AC-010-1, AC-010-3, AC-010-4, AC-010-5, AC-010-6
 - Fixtures: `ds_flat_multivr()` (elements added in a deliberately non-sorted tag order).
-- Steps: 1) `tree.populate(ds)`; 2) walk top-level rows.
-- Expected: 1) exactly one top-level row per element of `ds` — AC-010-6; 2) column 1 = `tag_str`, column 2 = VR, column 3 = keyword (or name when no keyword), column 4 = `format_value` output — AC-010-2..5; 3) row order equals dataset iteration order, not sorted-tag order — AC-010-6.
+- Steps: 1) `tree.populate(ds)`; 2) walk top-level rows; 3) for two specific rows, compare the four
+  column strings to **literals** hard-coded in the test (not to a re-computed `format_value`): (a)
+  the Pixel Data / `OB` row → column 4 exactly `[Binary: 1,234 bytes]` (or `[Pixel Data: …]`), VR
+  column exactly `OB`; (b) an ordinary `LO` row with value `"ACME Hospital"` → column 4 exactly
+  `ACME Hospital`, column 1 exactly `(0008,0080)`, column 2 exactly `LO`.
+- Expected: 1) exactly one top-level row per element of `ds` — AC-010-6; 2) column 1 = `tag_str`
+  form, column 2 = VR, column 3 = keyword (or name when no keyword), column 4 = the displayed value
+  — AC-010-2..5; 3) the two spot-checked rows match the hard-coded literals character-for-character
+  (de-circularised: the test does not call `format_value` to build its own expectation); 4) row
+  order equals dataset iteration order, not sorted-tag order — AC-010-6.
 - Deviation: PASS.
 
 **TC-TREE-02 — Header labels and column sizing**
@@ -760,14 +971,22 @@ is never called — `_setup_ui` / `_on_accept` / `get_result_value` are driven d
 - Fixtures: `ds_flat_multivr()`.
 - Steps: 1) `populate(ds)`; 2) connect a spy to `edit_requested`; 3) double-click a `PN` row.
 - Expected: 3) `edit_requested` emitted once, carrying that row's stored `DataElement`; the row is also selected by the preceding press — SRS-017, AC-018-5.
-- Deviation: PASS.
+- Deviation: PASS. Notes: this case verifies **signal routing only** (that the double-click emits
+  the right payload). The actual value-assignment for AC-017-4 is TC-TED-01 step 6; the blocked-row
+  side of AC-018-5 is TC-TREE-14. The matrix reflects this split.
 
-**TC-TREE-14 — Double-click on a binary / Pixel Data row does not emit**
-- Level Widget · Priority P1 · Traces SRS-018 AC-018-1, AC-018-2
+**TC-TREE-14 — Double-click on a binary / Pixel Data row does not emit, shows no message, keeps selection**
+- Level Widget · Priority P1 · Traces SRS-018 AC-018-1, AC-018-2, AC-018-5
 - Fixtures: dataset with `(7FE0,0010)` Pixel Data and one `OB` private element.
-- Steps: 1) `populate(ds)`; 2) spy on `edit_requested`; 3) double-click the Pixel Data row, then the `OB` row.
-- Expected: 3) `edit_requested` not emitted for either — AC-018-1, AC-018-2.
-- Deviation: PASS.
+- Steps: 1) `populate(ds)`; 2) spy on `edit_requested`; 3) monkeypatch `QMessageBox` static methods
+  (`information`/`warning`/`critical`) to record any call; 4) single-press then double-click the
+  Pixel Data row, then the `OB` row; 5) read `selectedItems()` after each.
+- Expected: 3/4) `edit_requested` not emitted for either row — AC-018-1, AC-018-2; **no
+  `QMessageBox` of any kind is shown** — blocking the edit is silent — AC-018-5; 5) after each
+  double-click the clicked row is still the selected row (selection set by the preceding press is
+  not cleared by the blocked edit) — AC-018-5.
+- Deviation: PASS. Notes: Round 2 added the "no message / still selected" assertions; AC-018-5 in
+  the traceability matrix now points here rather than at TC-TREE-13 (an editable-row case).
 
 **TC-TREE-15 — Double-click on an `Item i` row does nothing**
 - Level Widget · Priority P2 · Traces SRS-017 AC-017-8
@@ -818,11 +1037,37 @@ is never called — `_setup_ui` / `_on_accept` / `get_result_value` are driven d
 - Deviation: PASS.
 
 **TC-TREE-22 — Filter field label, placeholder, clear button**
-- Level Widget/Integration · Priority P2 · Traces SRS-014 AC-014-1
-- Fixtures: main window toolbar (the field lives in the toolbar — run at integration level if not separable).
-- Steps: 1) locate the filter `QLineEdit` and its preceding label; 2) read label text, placeholder, `isClearButtonEnabled()`.
+- Level Integration · Priority P2 · Traces SRS-014 AC-014-1
+- Fixtures: full main window (the filter `QLineEdit` is a main-window **toolbar** widget wired to
+  `DicomTagTree.filter`; it is not a `DicomTagTree` member, so this is an Integration case per
+  TEST_PLAN §2 — Round 2 ruling).
+- Steps: 1) locate the toolbar filter `QLineEdit` and its preceding label; 2) read label text, placeholder, `isClearButtonEnabled()`.
 - Expected: 1) label is exactly `" Filter: "` (leading + trailing space); placeholder `Tag, name, or value…`; clear button enabled — AC-014-1.
 - Deviation: PASS.
+
+**TC-TREE-23 — `load_file` clears the filter field without re-running `filter()` on the old tree**
+- Level Widget · Priority P1 · Traces SRS-014 AC-014-11
+- Fixtures: full main window; two synthetic files; a spy wrapping `DicomTagTree.filter`.
+- Steps: 1) `load_file(A)`; 2) type `PatientName` into the toolbar filter field (tree now filtered);
+  3) reset the `filter` spy's call count; 4) `load_file(B)`; 5) inspect the filter field text and
+  the spy.
+- Expected: 4/5) after loading B the filter field is empty (`text() == ""`) — AC-014-11; the
+  `filter` spy is **not** invoked as a side effect of clearing the field during `load_file` (the
+  field is cleared with signals blocked, or the clear happens before `populate`), so no filter pass
+  runs against the stale or the fresh tree from the clear itself — AC-014-11. A normal user
+  keystroke in the field afterwards still calls `filter` (control assertion).
+- Deviation: PASS. Notes: Round 2 — dedicated case for the AC-014-11 "signals blocked" clause,
+  previously only asserted indirectly via TC-OPEN-11. Closes that GAP entry.
+
+**TC-TREE-24 — `filter()` with a string that matches nothing hides every row and does not raise**
+- Level Widget · Priority P2 · Traces SRS-014 AC-014-2, AC-014-9
+- Fixtures: `ds_flat_multivr()` populated.
+- Steps: 1) `populate(ds)`; 2) `filter("zznomatch_qqq")`; 3) walk every row (top-level and nested)
+  reading `isHidden()`; 4) `filter("")` again.
+- Expected: 2/3) every row is hidden, no placeholder row is injected, `filter` does not raise, the
+  tree is simply empty of visible rows — AC-014-2; 4) clearing restores all rows — AC-014-9,
+  AC-014-10.
+- Deviation: PASS. Notes: Round 2 — the empty-result filter boundary was uncovered in Round 1.
 
 ---
 
@@ -881,21 +1126,37 @@ from the label pixmap / scroll-area viewport.
 - Deviation: PASS.
 
 **TC-IMG-08 — MONOCHROME1 + explicit dataset window: window applied to inverted data**
-- Level Widget · Priority P1 · Traces [SRS-027](requirements/SRS-027-derive-default-window-settings.md) deviation 1 · finding M5
+- Level Widget · Priority P1 · medical-correctness · Traces [SRS-027](requirements/SRS-027-derive-default-window-settings.md) Known deviation 1 · finding M5
 - Fixtures: `ds_monochrome1()` with explicit `WindowCenter=2000`, `WindowWidth=1000` recorded against stored values.
 - Steps: 1) `load_dataset(ds)`; 2) read the initial `wc`/`ww` used and the rendered output for a known stored value.
 - Expected (baseline): 1) inversion (`arr = arr.max() - arr`) runs *before* the window attributes are read, so the device window is applied to inverted values and the image opens visibly mis-windowed.
-- Deviation: **EXPECTED-FAIL (M5)**. *Target after fix:* window values are read before inversion
+- Deviation: **EXPECTED-FAIL (M5)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-027 Known deviation 1. *Target after fix:* window values are read before inversion
   (or inverted alongside the data); a MONOCHROME1 file that supplies a window renders the same as
   the acquiring device intended. `xfail(strict=True)`.
 
 **TC-IMG-09 — Multi-frame MONOCHROME1 inverted against a global maximum**
-- Level Widget · Priority P1 · Traces SRS-024 AC-024-4 + finding M5 (second fault)
+- Level Widget · Priority P1 · medical-correctness · Traces SRS-024 Known deviation · finding M5 (second fault)
 - Fixtures: `ds_multiframe_gray(3)` as MONOCHROME1, frame 0 max = 1000, frame 2 max = 4000.
 - Steps: 1) `load_dataset(ds)`; 2) inspect the inversion reference used per frame.
-- Expected (baseline): 1) every frame inverted against `arr.max()` over the whole volume (4000), not each frame's own maximum.
-- Deviation: **EXPECTED-FAIL (M5)**. *Target after fix:* inversion is per displayed frame (or the
-  window is inverted, not the data). `xfail(strict=True)`.
+- Expected (baseline): 1) every frame inverted against `arr.max()` over the whole volume (4000), not each frame's own maximum, so frame 0's contrast is compressed.
+- Deviation: **EXPECTED-FAIL (M5)**. Asserts no AC as satisfied today — the MONOCHROME1
+  *direction* (AC-024-4) is verified separately and positively by **TC-IMG-55**; this case locks
+  in only the global-max-vs-per-frame-max deviation. *Target after fix:* inversion is per displayed
+  frame (or the window is inverted, not the data). `xfail(strict=True)`.
+
+**TC-IMG-55 — Multi-frame MONOCHROME1: inversion direction is correct in every frame (PASS split from TC-IMG-09)**
+- Level Widget · Priority P1 · medical-correctness · Traces SRS-024 AC-024-4
+- Fixtures: `ds_multiframe_gray(3)` as MONOCHROME1 with per-frame distinguishable ramps (frame 0
+  stored range `[0, 1000]`, frame 2 stored range `[0, 4000]`), no `WindowCenter`/`WindowWidth`.
+- Steps: 1) `load_dataset(ds)`; 2) for each frame, read the rendered 8-bit value at the pixel with
+  that frame's **minimum** stored value and at the pixel with its **maximum** stored value.
+- Expected: 2) in every frame the stored-minimum pixel renders **brighter** than the
+  stored-maximum pixel (MONOCHROME1: low stored value → bright) — AC-024-4. This holds today: the
+  global-max bug (TC-IMG-09) compresses contrast but does not reverse the ordering.
+- Deviation: PASS. Notes: Round 2 split — un-entangles AC-024-4's positive verification from the
+  M5 xfail. If a fix accidentally flips the direction this PASS case fails independently of
+  TC-IMG-09.
 
 **TC-IMG-10 — Absent window attributes: auto-window from first frame min/max**
 - Level Widget · Priority P1 · Traces SRS-027 AC-027-3, AC-027-5, AC-027-6
@@ -927,12 +1188,13 @@ from the label pixmap / scroll-area viewport.
 - Deviation: PASS.
 
 **TC-IMG-14 — `WindowCenter` as a plain string takes the multi-value path**
-- Level Widget · Priority P1 · Traces SRS-027 Robustness note · finding M5 (third fault)
+- Level Widget · Priority P1 · medical-correctness · Traces SRS-027 Robustness note · finding M5 (third fault)
 - Fixtures: `ds_wl(center="128.0", width="256.0", as_str=True)` (plain `str`, not `MultiValue`).
 - Steps: 1) `load_dataset(ds)`; 2) read initial `wc`.
 - Expected (baseline): 2) `hasattr(wc, "__iter__")` is `True` for a `str`, so the first character
   is taken → `wc == float("1") == 1.0`, no exception, no fallback.
-- Deviation: **EXPECTED-FAIL (M5)**. *Target after fix:* multi-value is detected with an explicit
+- Deviation: **EXPECTED-FAIL (M5)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing the SRS-027 robustness note. *Target after fix:* multi-value is detected with an explicit
   `MultiValue`/`list` check; a bare `str` triggers the AC-027-4 fallback and yields a sensible
   derived window. `xfail(strict=True)`.
 
@@ -984,9 +1246,11 @@ from the label pixmap / scroll-area viewport.
 - Steps: 1) `load_dataset(ds)`.
 - Expected (baseline): 1) not detected as multi-frame; passed on as one frame; the renderer
   unpacks exactly two dimensions and raises; the exception is unguarded and escapes the panel.
-- Deviation: **EXPECTED-FAIL (S1)**. *Target after fix:* the rank mismatch is detected (as in the
-  >1-declared case) or the render is guarded so the panel shows `Cannot render image:` and the rest
-  of the load proceeds. `xfail(strict=True)`.
+- Deviation: **EXPECTED-FAIL (S1)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing the SRS-025 Known deviation (the conforming >1-declared-frame path is TC-IMG-20).
+  *Target after fix:* the rank mismatch is detected (as in the >1-declared case) or the render is
+  guarded so the panel shows `Cannot render image:` and the rest of the load proceeds.
+  `xfail(strict=True)`.
 
 **TC-IMG-22 — Nav controls visible only when more than one frame**
 - Level Widget · Priority P2 · Traces SRS-025 AC-025-6
@@ -1011,10 +1275,16 @@ from the label pixmap / scroll-area viewport.
 
 **TC-IMG-25 — Prev/next shows the adjacent frame and updates the indicator**
 - Level Widget · Priority P2 · Traces SRS-025 AC-025-9
-- Fixtures: `ds_multiframe_gray(3)` with distinguishable per-frame content.
-- Steps: 1) `load_dataset(ds)`; 2) `_next_frame()`; 3) compare displayed pixmap to frame 1; 4) `_prev_frame()`.
-- Expected: 2/3) frame 1 (0-based) shown, indicator `Frame 2 / 3`; 4) back to frame 0, `Frame 1 / 3` — AC-025-9.
-- Deviation: PASS.
+- Fixtures: `ds_multiframe_gray(3)` with per-frame distinguishable content (each frame a distinct
+  constant value).
+- Steps: 1) `load_dataset(ds)`; 2) record `hash(label.pixmap().toImage().bits().tobytes())` (or
+  `QImage.cacheKey()` after `toImage()`) as `H0`; 3) `_next_frame()`; 4) record the hash again as
+  `H1` and read the indicator; 5) `_prev_frame()`; 6) record the hash as `H2` and read the
+  indicator.
+- Expected: 3/4) `H1 != H0`, indicator `Frame 2 / 3`, and the read-back mean pixel value matches
+  frame 1's constant; 5/6) `H2 == H0` (byte-for-byte), indicator `Frame 1 / 3` — AC-025-9.
+- Deviation: PASS. Notes: Round 2 — "compare displayed pixmap" made objective as a `toImage()`
+  byte-hash comparison; `SmoothTransformation` etc. are not read back off a `QPixmap`.
 
 **TC-IMG-26 — Out-of-range frame index is clamped**
 - Level Widget · Priority P2 · Traces SRS-025 AC-025-10
@@ -1047,9 +1317,13 @@ from the label pixmap / scroll-area viewport.
 **TC-IMG-30 — Moving a slider re-renders and updates its read-out**
 - Level Widget · Priority P1 · Traces SRS-026 AC-026-5
 - Fixtures: `ds_monochrome2()` with a wide value range.
-- Steps: 1) `load_dataset(ds)`; 2) capture displayed pixmap; 3) set Center slider to a new value; 4) compare pixmap and read the Center read-out; 5) repeat for Width.
-- Expected: 4) displayed pixmap changed, Center read-out equals the new value; 5) same for Width — AC-026-5.
-- Deviation: PASS.
+- Steps: 1) `load_dataset(ds)`; 2) capture `H0 = hash(label.pixmap().toImage().bits().tobytes())`;
+  3) set the Center slider to a new value; 4) capture `H1`, read the Center numeric read-out label;
+  5) set the Width slider to a new value; 6) capture `H2`, read the Width read-out label.
+- Expected: 4) `H1 != H0` (the rendered image bytes changed), Center read-out string equals the new
+  slider value; 6) `H2 != H1`, Width read-out equals its new value — AC-026-5.
+- Deviation: PASS. Notes: Round 2 — "displayed pixmap changed" specified as a `toImage()` byte-hash
+  inequality.
 
 **TC-IMG-31 — Setting the initial slider positions does not itself re-render**
 - Level Widget · Priority P2 · Traces SRS-026 AC-026-9
@@ -1084,9 +1358,10 @@ from the label pixmap / scroll-area viewport.
 - Fixtures: `ds_multiframe_gray(20)`.
 - Steps: 1) `load_dataset(ds)`; 2) spy on the per-frame `array_to_qpixmap` call count; 3) move the Center slider once.
 - Expected (baseline): 3) `array_to_qpixmap` invoked ~20 times (once per frame) for a single slider tick.
-- Deviation: **EXPECTED-FAIL (P1)**. *Target after fix:* the pixmap cache is lazy and per-frame;
-  one slider tick triggers exactly **1** windowing pass (the displayed frame). `xfail(strict=True)`;
-  this case is the machine check for whether P1 is fixed.
+- Deviation: **EXPECTED-FAIL (P1)**. Asserts no AC as satisfied today — pure performance baseline
+  citing the SRS-026 limitation (no functional AC). *Target after fix:* the pixmap cache is lazy
+  and per-frame; one slider tick triggers exactly **1** windowing pass (the displayed frame).
+  `xfail(strict=True)`; this case is the machine check for whether P1 is fixed.
 
 **TC-IMG-36 — Encapsulated PDF detected by SOP Class UID**
 - Level Widget · Priority P1 · Traces [SRS-029](requirements/SRS-029-render-encapsulated-pdf.md) AC-029-1
@@ -1147,7 +1422,13 @@ from the label pixmap / scroll-area viewport.
 
 **TC-IMG-44 — PDF opens but yields no renderable pages**
 - Level Widget · Priority P2 · Traces SRS-029 AC-029-9
-- Fixtures: `ds_encap_pdf(payload="valid", pages=0)` — a structurally valid PDF with zero pages.
+- Fixtures: `ds_encap_pdf(payload="valid", pages=0)`. **Fixture-feasibility note (Round 2):** a
+  hand-built raw-bytes "valid PDF with zero pages" is rejected by most parsers including PyMuPDF.
+  Build this fixture as **either** (a) a captured byte blob checked into the test-data module that
+  `fitz.open()` accepts but reports `page_count == 0`, **or** (b) a PyMuPDF-generated document
+  (`fitz.open()`, add nothing, `doc.tobytes()`). If neither yields `page_count == 0` on the CI
+  PyMuPDF version, drive the case by monkeypatching the opened document's `page_count` / iteration
+  to be empty and mark the note. Confirm during Phase 0.
 - Steps: 1) `load_dataset(ds)`; 2) read label text.
 - Expected: 2) exactly `PDF contains no renderable pages.` — AC-029-9.
 - Deviation: PASS.
@@ -1159,16 +1440,25 @@ from the label pixmap / scroll-area viewport.
 - Expected (baseline): 1) the exception propagates out of `load_dataset`/`load_file` (loop is
   outside any `try`); 3) `doc.close()` is skipped, leaking the MuPDF document; subsequent load
   steps (sector detection, status bar, recent files) do not run.
-- Deviation: **EXPECTED-FAIL (S1)**. *Target after fix:* per-page failures are caught so one bad
-  page does not lose the document; the document is closed on every path (`with fitz.open(...)`);
-  the panel shows an in-place message and the rest of the load proceeds. `xfail(strict=True)`.
+- Deviation: **EXPECTED-FAIL (S1)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing the SRS-029 Known deviation (the happy-path multi-page render is TC-IMG-40). *Target after
+  fix:* per-page failures are caught so one bad page does not lose the document; the document is
+  closed on every path (`with fitz.open(...)`); the panel shows an in-place message and the rest of
+  the load proceeds. `xfail(strict=True)`.
 
 **TC-IMG-46 — Viewport fit: aspect ratio preserved, smooth, centred**
 - Level Widget · Priority P2 · Traces [SRS-028](requirements/SRS-028-fit-image-to-viewport.md) AC-028-1, AC-028-2, AC-028-3, AC-028-6
 - Fixtures: `ds_monochrome2()` with a non-square frame (e.g. 100×200); panel given a fixed viewport size.
-- Steps: 1) `load_dataset(ds)`; 2) read the displayed pixmap size; 3) inspect the transformation mode; 4) inspect alignment.
-- Expected: 2) scaled to fit inside the viewport, source aspect ratio (1:2) preserved, never stretched — AC-028-1, AC-028-2; 3) `SmoothTransformation` — AC-028-3; 4) centred in the scroll area — AC-028-6.
-- Deviation: PASS.
+- Steps: 1) spy on `QPixmap.scaled` (wrap it, record the positional/keyword args of every call);
+  2) `load_dataset(ds)`; 3) read the displayed pixmap size; 4) inspect the display label alignment.
+- Expected: 2/3) the recorded `scaled(...)` call passes `Qt.AspectRatioMode.KeepAspectRatio` and
+  `Qt.TransformationMode.SmoothTransformation`, and the target size fits inside the viewport;
+  the resulting pixmap keeps the source 1:2 ratio and is never larger than the viewport in either
+  axis — AC-028-1, AC-028-2, AC-028-3; 4) the label's `alignment()` is `Qt.AlignmentFlag.AlignCenter`
+  (or the pixmap is centred in the scroll area viewport) — AC-028-6.
+- Deviation: PASS. Notes: Round 2 — `SmoothTransformation` is not stored on the resulting
+  `QPixmap` and cannot be read back; the case now asserts the **arguments to the `scaled(...)`
+  call** via a spy.
 
 **TC-IMG-47 — Resize / splitter move rescales the displayed frame**
 - Level Widget · Priority P2 · Traces SRS-028 AC-028-4
@@ -1197,37 +1487,72 @@ from the label pixmap / scroll-area viewport.
 - Expected: 3) the grey helper-text styling is cleared so it does not persist over the image — AC-028-8.
 - Deviation: PASS.
 
-**TC-IMG-51 — YBR colour data converted to RGB before display**
-- Level Widget · Priority P1 · Traces SRS-024 AC-024-5 + Known deviation 1 · finding M3
-- Fixtures: `ds_ybr()` — PhotometricInterpretation `YBR_FULL`, known YBR triples with known RGB equivalents.
-- Steps: 1) `load_dataset(ds)`; 2) read rendered pixel colours; 3) capture whether the conversion path raised internally.
-- Expected (conforming): 2) rendered pixels match the RGB conversion of the YBR input — AC-024-5.
-- Deviation: **EXPECTED-FAIL (M3)** when the `pydicom.pixel_data_handlers.util` import fails
-  (pydicom 3) or the conversion raises — the bare `except: pass` swallows it and the image renders
-  in false colour with no message. *Target after fix:* module-scope import with a
-  `pydicom.pixels` fallback, and the conversion error shown in the label on failure. Mark
-  `xfail(strict=False)` (outcome depends on the installed pydicom major version — see the CI
-  matrix note in TEST_PLAN §6).
+**TC-IMG-56 — YBR_FULL classed as colour, W/L hidden, renders without raising (PASS split from TC-IMG-51)**
+- Level Widget · Priority P1 · Traces SRS-024 AC-024-3, SRS-023 AC-023-1, SRS-026 AC-026-1
+- Fixtures: `ds_ybr()` — PhotometricInterpretation `YBR_FULL`, 3 samples/pixel.
+- Steps: 1) `load_dataset(ds)`; 2) inspect the grayscale-vs-colour classification and W/L control
+  visibility; 3) confirm a pixmap is shown and `load_dataset` did not raise.
+- Expected: 1/2) the dataset is classed as **colour**, the Center/Width controls are **hidden** —
+  AC-024-3, AC-026-1; 3) an image is displayed (placeholder gone), no exception escapes
+  `load_dataset` — AC-023-1. This holds today regardless of pydicom version (on the failing path
+  the bare `except` swallows the conversion error and a — wrongly coloured — image still renders).
+- Deviation: PASS. Notes: Round 2 split — the *correctness* of the YBR→RGB conversion (AC-024-5)
+  is the deviation and lives in TC-IMG-51; this case keeps only the classification/robustness part
+  that conforms today, so it is not lost when M3 is fixed.
 
-**TC-IMG-52 — PALETTE COLOR classed as colour but LUT never applied**
-- Level Widget · Priority P1 · Traces SRS-024 AC-024-3 + Known deviation 2 · finding M2
-- Fixtures: `ds_palette()` — PhotometricInterpretation `PALETTE COLOR` with RGB LUT descriptors and 2-D index data.
-- Steps: 1) `load_dataset(ds)`; 2) inspect grayscale-vs-colour classification; 3) inspect rendered output.
-- Expected (baseline): 2) satisfies AC-024-3 (classed as colour, W/L hidden); 3) the colour LUT is
-  never applied, the 2-D index array falls through `array_to_qpixmap` to `Format_Grayscale8`, and
-  palette indices are painted as brightness — nothing raises.
-- Deviation: **EXPECTED-FAIL (M2)**. *Target after fix:* `apply_color_lut(arr, ds)` runs for
-  PALETTE COLOR before the renderer and the result is treated as RGB. `xfail(strict=True)`.
+**TC-IMG-51 — YBR→RGB conversion silently fails on the pydicom-3 path (deviation only)**
+- Level Widget · Priority P1 · medical-correctness · Traces SRS-024 Known deviation 1 · finding M3
+- Fixtures: `ds_ybr()` — PhotometricInterpretation `YBR_FULL`, known YBR triples with known RGB
+  equivalents (e.g. YBR for pure red / green / blue / mid-grey).
+- Steps: 1) `load_dataset(ds)`; 2) `pixmap.toImage()` and read back the pixel colours at the known
+  positions; 3) capture whether the conversion path raised internally and whether any message was
+  shown in the label.
+- Expected (baseline): on the pydicom-3 path the `pydicom.pixel_data_handlers.util` import fails
+  (or `convert_color_space` raises), the bare `except: pass` swallows it, and step 2's read-back
+  pixels **do not** match the RGB equivalents of the YBR input — false colour is shown with **no**
+  error message.
+- Deviation: **EXPECTED-FAIL (M3)**, `xfail(strict=False)` — outcome depends on the installed
+  pydicom major version (v2: conversion path present, may pass; v3: relocated to `pydicom.pixels`,
+  fails). Asserts no AC as satisfied today. *Target after fix:* module-scope import with a
+  `pydicom.pixels` fallback; on conversion failure the error is shown in the label; and the
+  read-back pixels in step 2 match the known RGB equivalents (a broken YBR→RGB matrix fails the
+  case) — AC-024-5. See the CI matrix note in TEST_PLAN §6 / finding S2.
+
+**TC-IMG-54 — PALETTE COLOR classed as colour, W/L hidden (PASS split from TC-IMG-52)**
+- Level Widget · Priority P1 · Traces SRS-024 AC-024-3, SRS-026 AC-026-1
+- Fixtures: `ds_palette()` — PhotometricInterpretation `PALETTE COLOR` with RGB LUT descriptors and
+  2-D index data.
+- Steps: 1) `load_dataset(ds)`; 2) inspect the grayscale-vs-colour classification; 3) read the
+  Center/Width control visibility; 4) confirm `load_dataset` did not raise.
+- Expected: 2) `PALETTE COLOR` is classed as **colour** — AC-024-3; 3) Center/Width controls are
+  **hidden** — AC-024-3, AC-026-1; 4) no exception escapes `load_dataset`.
+- Deviation: PASS. Notes: Round 2 split — the classification conforms today; only the LUT
+  application is broken (TC-IMG-52). This PASS assertion survives the M2 fix.
+
+**TC-IMG-52 — PALETTE COLOR colour LUT never applied (deviation only)**
+- Level Widget · Priority P1 · medical-correctness · Traces SRS-024 Known deviation 2 · finding M2
+- Fixtures: `ds_palette()` — RGB LUT descriptors chosen so a known index maps to a known, distinct
+  RGB colour (e.g. index 1 → pure red via the red LUT), 2-D index data.
+- Steps: 1) `load_dataset(ds)`; 2) `pixmap.toImage()` and read back the colour at a pixel whose
+  palette index has a known LUT colour.
+- Expected (baseline): 2) the colour LUT is never applied — the 2-D index array falls through
+  `array_to_qpixmap` to `Format_Grayscale8`, so the read-back pixel is a **grey** whose value is
+  the raw palette index, **not** the LUT colour; nothing raises.
+- Deviation: **EXPECTED-FAIL (M2)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-024 Known deviation 2. *Target after fix:* `apply_color_lut(arr, ds)` runs for
+  PALETTE COLOR before the renderer, the result is treated as RGB, and step 2's read-back pixel
+  equals the known LUT colour. `xfail(strict=True)`.
 
 **TC-IMG-53 — Rescale Slope/Intercept never applied: CT window in the wrong value space**
-- Level Widget · Priority P1 · Traces SRS-024 Known deviation 3, SRS-027 deviation 2 · finding M1
+- Level Widget · Priority P1 · medical-correctness · Traces SRS-024 Known deviation 3, SRS-027 deviation 2 · finding M1
 - Fixtures: `ds_monochrome2()` shaped like CT — stored values ~`[0, 2048]`, `RescaleIntercept=-1024`,
   `RescaleSlope=1`, `WindowCenter=40`, `WindowWidth=400` (Hounsfield soft-tissue window).
 - Steps: 1) `load_dataset(ds)`; 2) inspect the array values the window is applied to.
 - Expected (baseline): 2) `RescaleSlope`/`RescaleIntercept` do not appear anywhere; the window
   `center 40, width 400` is applied to raw stored values (~1064), landing far outside the intended
   range; the image renders and is wrong.
-- Deviation: **EXPECTED-FAIL (M1)**. *Target after fix:* `slope * arr + intercept` (or
+- Deviation: **EXPECTED-FAIL (M1)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-024 Known deviation 3. *Target after fix:* `slope * arr + intercept` (or
   `apply_modality_lut`) is applied once at load, before `_raw_frames`, so the dataset window and
   the sliders both operate in rescaled units. `xfail(strict=True)`.
 
@@ -1347,10 +1672,15 @@ verified — these cases *lock it in* as a regression, they do not re-derive it.
 
 ---
 
-## 3.8 `SectorPanel` (Widget / Integration)
+## 3.8 `SectorPanel` (Widget)
 
 Headless `QApplication`. `SectorPanel` constructed standalone; `QInputDialog.getText` and
 `QMessageBox.warning` monkeypatched; `data_modified` connected to a spy.
+
+> **Round 2 relabel:** every `TC-SPANEL-*` case constructs `SectorPanel` standalone and drives its
+> methods directly, which is **Widget** per TEST_PLAN §2 (`TC-SPANEL-04..12` were mislabelled
+> Integration in Round 1). The genuine main-window integration coverage for sector editing is
+> `TC-EDIT-06` and `TC-E2E-03`.
 
 **TC-SPANEL-01 — `load_dataset()`: both wheels populate independently; either → "found"**
 - Level Widget · Priority P1 · Traces SRS-033 AC-033-4, SRS-030, SRS-031
@@ -1374,77 +1704,99 @@ Headless `QApplication`. `SectorPanel` constructed standalone; `QInputDialog.get
 - Deviation: PASS.
 
 **TC-SPANEL-04 — `_edit_sector()`: numeric entry updates display and writes back to JSON**
-- Level Integration · Priority P1 · Traces SRS-032 AC-032-6, AC-032-9, AC-032-10, AC-022-3
+- Level Widget · Priority P1 · Traces SRS-032 AC-032-6, AC-032-9, AC-032-10, AC-022-3
 - Fixtures: `ds_topcon("rnfl")` loaded; `QInputDialog.getText` → `("88", True)`; `data_modified` spy.
 - Steps: 1) `load_dataset(ds)`; 2) invoke `_edit_sector` for RNFL sector index 3 (label `N`); 3) read the wheel value; 4) re-parse `(3F93,1023)` JSON from the originating item; 5) check the `data_modified` spy.
 - Expected: 3) sector 3 shows `88` — AC-032-6; 4) key `12_N` in the JSON payload of `(3F93,1023)` in the originating item is `88`, and the payload has been re-serialised — AC-032-9; 5) `data_modified` emitted once — AC-032-10, AC-022-3.
-- Deviation: PASS.
+- Deviation: PASS. Notes: for AC-022-3 this case verifies the `data_modified` **signal** only. The
+  title-bar bullet that the signal ultimately drives is asserted at integration level in
+  `TC-EDIT-06`; the matrix cites both accordingly.
 
 **TC-SPANEL-05 — `_edit_sector()`: `n/a` entry accepted, written as the marker**
-- Level Integration · Priority P1 · Traces SRS-032 AC-032-7, SRS-020 AC-020-6
+- Level Widget · Priority P1 · Traces SRS-032 AC-032-7, SRS-020 AC-020-6
 - Fixtures: `ds_topcon("rnfl")`; `QInputDialog.getText` → `("n/a", True)`.
 - Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sector 0; 3) read wheel value; 4) re-parse JSON.
 - Expected: 3) sector 0 shows `n/a`; 4) key `12_S` in the payload is the string `"n/a"`, not a number — AC-032-7, AC-020-6.
 - Deviation: PASS.
 
 **TC-SPANEL-06 — `_edit_sector()`: invalid entry warns and does not write**
-- Level Integration · Priority P1 · Traces SRS-032 AC-032-8
+- Level Widget · Priority P1 · Traces SRS-032 AC-032-8
 - Fixtures: `ds_topcon("rnfl")`; `QInputDialog.getText` → `("eight", True)`; `QMessageBox.warning` spy; `data_modified` spy.
 - Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sector 1; 3) inspect warning, wheel value, JSON payload, `data_modified`.
 - Expected: 3) `QMessageBox.warning` shown with message `Please enter a number or n/a.`; wheel value unchanged; JSON payload unchanged; `data_modified` not emitted — AC-032-8.
 - Deviation: PASS.
 
 **TC-SPANEL-07 — `_edit_sector()`: cancel or empty text → no change**
-- Level Integration · Priority P1 · Traces SRS-032 AC-032-5
+- Level Widget · Priority P1 · Traces SRS-032 AC-032-5
 - Fixtures: `ds_topcon("rnfl")`; two cases — `getText` → `("", False)` (cancel); `getText` → `("", True)` (empty accepted).
 - Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sector 2 in each case; 3) inspect wheel and JSON.
 - Expected: 3) wheel value and JSON payload unchanged in both cases; `data_modified` not emitted — AC-032-5.
 - Deviation: PASS.
 
 **TC-SPANEL-08 — `_edit_sector()`: prompt title and pre-filled current value**
-- Level Integration · Priority P2 · Traces SRS-032 AC-032-4
+- Level Widget · Priority P2 · Traces SRS-032 AC-032-4
 - Fixtures: `ds_topcon("rnfl")` with sector 4 value `72.5`, sector 5 `"n/a"`, sector 6 unset; capture the `QInputDialog.getText` args.
 - Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sectors 4, 5, 6; 3) inspect the captured title and default text.
 - Expected: 3) title `Edit NI` (label of sector 4) etc.; default text `72.50` for sector 4 (2 dp), `n/a` for sector 5, empty for sector 6 — AC-032-4.
 - Deviation: PASS.
 
 **TC-SPANEL-09 — Wheel with no originating tag: silent no-op (D3 deviation 1)**
-- Level Integration · Priority P0 · Traces SRS-032 Known deviation 1 · finding D3
+- Level Widget · Priority P0 · Traces SRS-032 Known deviation 1 · finding D3
 - Fixtures: a `SectorPanel` whose wheel was populated with values but **no `item_idx` / `json_keys`
   recorded** (e.g. values set directly, or a detection result missing the originating tag);
   `getText` → `("77", True)`; `data_modified` spy; `QMessageBox` spy.
 - Steps: 1) invoke `_edit_sector` for a sector; 2) inspect wheel value, `data_modified`, any dialog.
 - Expected (baseline): 1) the wheel display updates to `77`; 2) no write-back, `data_modified` **not**
   emitted, **no** message shown — the user believes an edit was saved that was not.
-- Deviation: **EXPECTED-FAIL (D3)**. *Target after fix:* the early return shows an explicit "this
+- Deviation: **EXPECTED-FAIL (D3)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-032 Known deviation 1. *Target after fix:* the early return shows an explicit "this
   wheel is not backed by an editable tag" message and does **not** repaint the sector.
   `xfail(strict=True)`.
 
-**TC-SPANEL-10 — Write-back raises: warning shown but wheel already changed (D3 deviation 2)**
-- Level Integration · Priority P0 · Traces SRS-032 AC-032-11 + Known deviation 2 · finding D3
+**TC-SPANEL-13 — Write-back failure shows a *Save Failed* warning naming the error (PASS split from TC-SPANEL-10)**
+- Level Widget · Priority P0 · medical-correctness · Traces SRS-032 AC-032-11
+- Fixtures: `ds_topcon("rnfl")` loaded with a real originating tag; monkeypatch the JSON
+  write / re-serialise step to raise a distinctive exception; `getText` → `("81", True)`;
+  `QMessageBox.warning` spy.
+- Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sector 7; 3) inspect the `QMessageBox.warning`
+  spy.
+- Expected: 3) `QMessageBox.warning` is called exactly once, titled `Save Failed`, and its message
+  text contains the raised exception's string — AC-032-11. (This dialog fires **today**; SRS-032
+  Known deviation 2 is only about the *order* — the wheel is repainted before the write is
+  attempted — not about the dialog being absent.)
+- Deviation: PASS. Notes: Round 2 split — un-entangles AC-032-11's positive verification from the
+  D3 ordering xfail (TC-SPANEL-10). When D3 is fixed and TC-SPANEL-10 flips, this case still holds.
+
+**TC-SPANEL-10 — Write-back raises but the wheel was already repainted (D3 deviation 2, deviation only)**
+- Level Widget · Priority P0 · medical-correctness · Traces SRS-032 Known deviation 2 · finding D3
 - Fixtures: `ds_topcon("rnfl")`; monkeypatch the JSON write / re-serialise step to raise;
-  `getText` → `("81", True)`; `QMessageBox.warning` spy.
-- Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sector 7; 3) inspect the warning, the wheel value, the JSON payload.
-- Expected (baseline): 2) `QMessageBox.warning` titled `Save Failed` naming the error — AC-032-11;
-  3) the wheel already shows `81` while the JSON payload still holds the old value — display and
-  dataset diverge; the next save would write the old value.
-- Deviation: **EXPECTED-FAIL (D3)**. *Target after fix:* the write-back is attempted first and the
-  sector is repainted only on success, so a failed write leaves the wheel showing the dataset's
-  actual value. `xfail(strict=True)`.
+  `getText` → `("81", True)`.
+- Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for sector 7; 3) inspect the wheel value and the
+  JSON payload in the dataset.
+- Expected (baseline): 3) the wheel already shows `81` while the `(3F93,1023)` JSON payload still
+  holds the old value — display and dataset diverge, and the next save would write the old value.
+- Deviation: **EXPECTED-FAIL (D3)**. Asserts no AC as satisfied today — the *Save Failed* dialog
+  (AC-032-11) is verified positively by **TC-SPANEL-13**; this case locks in only the
+  repaint-before-write ordering deviation. *Target after fix:* the write-back is attempted first
+  and the sector is repainted only on success, so a failed write leaves the wheel showing the
+  dataset's actual value. `xfail(strict=True)`.
 
 **TC-SPANEL-11 — Payload type not round-tripped: `str` written into a `UN` element (S3)**
-- Level Integration · Priority P1 · Traces SRS-032 Known deviation 3 · finding S3
+- Level Widget · Priority P0 · medical-correctness · Traces SRS-032 Known deviation 3 · finding S3
 - Fixtures: `ds_topcon("un_vr")` — `(3F93,1023)` read with VR `UN`, value is `bytes`; `getText` → `("80", True)`.
 - Steps: 1) `load_dataset(ds)`; 2) `_edit_sector` for a sector; 3) inspect the element's post-edit `.value` type; 4) attempt `save_as` to a temp path and observe.
 - Expected (baseline): 3) `(3F93,1023).value` is now a `str` (`json.dumps(...)`), regardless of the
   original `bytes`/`UN`; 4) `save_as` is liable to raise at encode time (contributes to the D2
   original-file-destruction path).
-- Deviation: **EXPECTED-FAIL (S3)**. *Target after fix:* the read captures
+- Deviation: **EXPECTED-FAIL (S3)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-032 Known deviation 3. *Target after fix:* the read captures
   `was_bytes = isinstance(raw, bytes)` and the write does `payload.encode()` when it was, so the
   element keeps its original type and `save_as` succeeds. `xfail(strict=True)`.
+- Priority note: **P0 (Round 2)** — bumped from P1. The `str`→`UN` write is a named trigger of the
+  D2 original-file-destruction path (`save_as` raising mid-write); treated as a data-loss path.
 
 **TC-SPANEL-12 — Wheel total is not recomputed when a sector is edited**
-- Level Integration · Priority P2 · Traces SRS-032 Traceability note
+- Level Widget · Priority P2 · Traces SRS-032 Traceability note
 - Fixtures: `ds_topcon("rnfl")` with `Total=900`.
 - Steps: 1) `load_dataset(ds)`; 2) edit one sector to a very different value; 3) read the caption total.
 - Expected: 3) caption still shows `Total: 900 µm` — the total is not recomputed from the edited sectors.
@@ -1608,10 +1960,15 @@ methods monkeypatched; isolated `QSettings` scope. Temp files via `tmp_path`.
 **TC-OPEN-22 — macOS `FileOpen` event loads the file into the existing window**
 - Level Integration · Priority P2 · Traces [SRS-004](requirements/SRS-004-open-file-from-os-request.md) AC-004-2
 - Fixtures: `DicomApplication` + a window already set; synthesise a `QFileOpenEvent` for a synthetic file.
-- Steps: 1) deliver the event via `DicomApplication.event(evt)`; 2) inspect the loaded file.
-- Expected: 1) `load_file` invoked with the event's path; file loads into the existing window — AC-004-2.
-- Deviation: PASS. Notes: platform-conditional — see TEST_PLAN §6; on non-macOS the event class
-  may still be delivered synthetically to exercise the handler.
+- Steps: 1) spy on `QMainWindow.raise_` / `activateWindow` (wrap them on the window instance);
+  2) deliver the event via `DicomApplication.event(evt)`; 3) inspect the loaded file and the spies.
+- Expected: 2/3) `load_file` invoked with the event's path; file loads into the existing window —
+  AC-004-2; the window's `raise_` (and, where the handler calls it, `activateWindow`) was invoked
+  — asserted via the **call spies**, since actual raised/focused window state is not observable
+  under `QT_QPA_PLATFORM=offscreen`.
+- Deviation: PASS. Notes: Round 2 — the raise/focus half is verified by spying on the calls, not by
+  reading window state. Platform-conditional — see TEST_PLAN §6; on non-macOS the event class may
+  still be delivered synthetically to exercise the handler.
 
 **TC-OPEN-23 — `FileOpen` event before a window exists is a harmless no-op**
 - Level Integration · Priority P2 · Traces SRS-004 AC-004-3
@@ -1628,21 +1985,59 @@ methods monkeypatched; isolated `QSettings` scope. Temp files via `tmp_path`.
 - Deviation: PASS. Notes: platform-conditional assertion per TEST_PLAN §6.
 
 **TC-OPEN-25 — macOS bundle declares document types (static inspection)**
-- Level Integration · Priority P2 · Traces SRS-004 AC-004-4
-- Fixtures: parse the `PLIST` dict in `setup.py` (read-only; no build run).
-- Steps: 1) load `setup.py`'s `PLIST`/`CFBundleDocumentTypes` structure; 2) inspect extensions and MIME type.
+- Level Unit (static data assertion) · Priority P2 · Traces SRS-004 AC-004-4
+- Fixtures: none — no `QApplication`, no app instance. Parse the `PLIST` dict literal in `setup.py`
+  (read-only; no build run) with `ast.literal_eval` / attribute access on the imported module
+  constant.
+- Steps: 1) read `setup.py`'s `PLIST` / `CFBundleDocumentTypes` structure; 2) inspect extensions and MIME type.
 - Expected: 2) `CFBundleDocumentTypes` covers `dcm`, `DCM`, `dicom`, `DICOM` and declares the `application/dicom` MIME type — AC-004-4.
-- Deviation: PASS. Notes: TEST_PLAN §8 puts build scripts out of scope; this is a data assertion
-  against a literal in `setup.py`, not a packaging test. Flagged in Open questions.
+- Deviation: PASS. Notes: **Round 2 relabel — Unit/static, not Integration** (it needs neither Qt
+  nor the app). Per the Round 2 ruling this is the **single permitted packaging-data check**,
+  allowed only because AC-004-4 explicitly names the bundle document-type declaration; TEST_PLAN §8
+  keeps build/packaging *execution* out of scope.
 
-**TC-OPEN-26 — Command-line first argument (see also TC-E2E-10)**
-- Level E2E · Priority P1 · Traces [SRS-003](requirements/SRS-003-open-file-from-command-line.md) AC-003-1, AC-003-2, AC-003-3, AC-003-5 + Known deviation · finding Q7
-- Fixtures: subprocess launch of `python main.py <arg>` with `QT_QPA_PLATFORM=offscreen`; a synthetic file.
-- Steps: 1) launch with a valid file path; 2) launch with no arguments; 3) launch with two paths; 4) launch with a bogus non-path token (e.g. `-psn_0_123`).
-- Expected: 1) window shown with the file loaded, title reflects it — AC-003-1; 2) window shown with tree placeholder `Open a DICOM file to view its tags` — AC-003-2; the window is shown before the load is attempted and the event loop starts only after the load returns — AC-003-3; 3) the second path is ignored — AC-003-5.
-- Deviation: step 4 is **EXPECTED-FAIL (Q7)**: the bogus token is passed straight to `load_file`
-  and pops a `File Not Found` dialog at startup. *Target after fix:* a non-path first argument is
-  ignored (guard with `os.path.isfile`). `xfail(strict=True)` for step 4 only.
+**TC-OPEN-26 — Command-line first argument: conforming behaviour (see also TC-E2E-10)**
+- Level E2E · Priority P1 · Traces [SRS-003](requirements/SRS-003-open-file-from-command-line.md) AC-003-1, AC-003-2, AC-003-3, AC-003-5
+- Fixtures: subprocess launch of `python main.py <arg>` with `QT_QPA_PLATFORM=offscreen` **and**
+  `DICOMVIEWER_SELFTEST=1` (Round 2 ruling — the env-var self-test seam: `main()` calls
+  `window.show()` then `QTimer.singleShot(0, app.quit)` when the var is set, so the subprocess
+  reports title / tree placeholder and exits without a hung event loop). No `--selftest` CLI flag.
+- Steps: 1) launch with a valid file path; 2) launch with no arguments; 3) launch with two paths.
+- Expected: 1) window shown with the file loaded, title reflects it — AC-003-1; 2) window shown
+  with tree placeholder `Open a DICOM file to view its tags` — AC-003-2; the window is shown
+  before the load is attempted and the event loop starts only after the load returns — AC-003-3;
+  3) the second path is ignored — AC-003-5.
+- Deviation: PASS. Notes: Round 2 — the non-path-token deviation moved out to **TC-OPEN-27** so
+  this case no longer entangles a passing AC with a strict-xfail step. Intentional duplicate of
+  **TC-E2E-10** (kept deliberately — do not dedupe).
+
+**TC-OPEN-27 — Command-line first argument: non-path token pops a dialog at startup (Q7, deviation only)**
+- Level E2E · Priority P1 · Traces SRS-003 Known deviation · finding Q7
+- Fixtures: subprocess launch of `python main.py -psn_0_123` (a bogus non-path token) with
+  `QT_QPA_PLATFORM=offscreen` and `DICOMVIEWER_SELFTEST=1`; capture stderr / a dialog-spy hook.
+- Steps: 1) launch with the non-path token as the sole argument; 2) observe whether a `File Not
+  Found` dialog / warning is raised during startup.
+- Expected (baseline): 1) the token is passed straight to `load_file`, which pops a `File Not
+  Found` warning at startup before the window is usable.
+- Deviation: **EXPECTED-FAIL (Q7)**, `xfail(strict=True)`. Asserts no AC as satisfied today — pure
+  known-bad baseline citing SRS-003 Known deviation. *Target after fix:* a non-path first argument
+  is ignored (guard the first `sys.argv` entry with `os.path.isfile`); the app opens to the empty
+  placeholder state with no dialog.
+- Notes: Round 2 — split out of TC-OPEN-26 (was "step 4 only").
+
+**TC-OPEN-28 — `load_file` on a path that exists but is a directory: "File Not Found", state intact**
+- Level Integration · Priority P1 · Traces SRS-007 AC-007-1, AC-007-3, AC-007-4, AC-007-5
+- Fixtures: a file already loaded; `QMessageBox.warning` spy; a real directory path (`tmp_path/"adir"`)
+  passed to `load_file`.
+- Steps: 1) `app.load_file(str(tmp_path/"adir"))`; 2) inspect the warning, current dataset, tree, recent list, `_modified`.
+- Expected: 1) `QMessageBox.warning` titled `File Not Found` — AC-007-1 requires "not an existing
+  *regular* file", so a directory is rejected the same way an absent path is; 2) the previously
+  loaded file is still displayed; dataset / tree / image / `_modified` unchanged — AC-007-3,
+  AC-007-5; the directory path is **not** added to recent files — AC-007-4.
+- Deviation: PASS. Notes: Round 2 — Round 1 covered only the absent-path case (TC-OPEN-06). Source
+  confirmed: `load_file` guards with `if not os.path.isfile(path)` (`main.py:1549-1552`) after
+  `Path(path).resolve()`, so a directory takes the same `File Not Found` branch; the dialog text is
+  `Could not find:\n<resolved path>`.
 
 ---
 
@@ -1702,6 +2097,8 @@ methods monkeypatched; isolated `QSettings` scope. Temp files via `tmp_path`.
 - Steps: 1) inspect the prev/next `QAction` shortcut sequences.
 - Expected: 1) prev = `Alt+Left`, next = `Alt+Right` — AC-008-10, AC-038-7.
 - Deviation: PASS. Notes: assert via the action objects, not physical key simulation (TEST_PLAN §6).
+  **Intentional duplicate** of TC-SHELL-08 (same shortcut asserted at shell level) — keep both, do
+  not dedupe.
 
 **TC-FOLDER-09 — Folder list goes stale after Save As to a different directory**
 - Level Integration · Priority P1 · Traces SRS-008 Limitation, [SRS-035](requirements/SRS-035-save-dataset-to-new-location.md)
@@ -1709,8 +2106,10 @@ methods monkeypatched; isolated `QSettings` scope. Temp files via `tmp_path`.
 - Steps: 1) trigger Save As to `dirB`; 2) read the sibling list, the position indicator, and the prev/next targets.
 - Expected (baseline): 2) `current_file` is now in `dirB` but the sibling list, indicator (`2 / 3`)
   and prev/next targets still point into `dirA` — the list is only rebuilt on `load_file`.
-- Deviation: **EXPECTED-FAIL (SRS-008 known deviation)**. *Target after fix:* Save As rescans the
-  new containing folder (or the indicator/targets are invalidated). `xfail(strict=True)`.
+- Deviation: **EXPECTED-FAIL (SRS-008 known deviation)**. Asserts no AC as satisfied today — pure
+  known-bad baseline citing the SRS-008 limitation (Save As success itself is covered positively by
+  TC-SAVE-12). *Target after fix:* Save As rescans the new containing folder (or the
+  indicator/targets are invalidated). `xfail(strict=True)`.
 
 **TC-FOLDER-10 — `_confirm_discard_if_modified()`: Save branch**
 - Level Integration · Priority P0 · Traces [SRS-009](requirements/SRS-009-protect-unsaved-edits-on-switch.md) AC-009-2, AC-009-5
@@ -1804,7 +2203,8 @@ return a fixed `get_result_value()` (or exercised headlessly without `.exec()`).
 - Expected (baseline): 1) rows created by the SQ edit are visible even though they do not match the
   active filter; the edited value is not re-tested against the filter, so a now-non-matching row
   stays visible.
-- Deviation: **EXPECTED-FAIL (SRS-014 / SRS-017 known gap)**. *Target after fix:* the active
+- Deviation: **EXPECTED-FAIL (SRS-014 / SRS-017 known gap)**. Asserts no AC as satisfied today —
+  pure known-bad baseline citing the SRS-014 / SRS-017 limitation. *Target after fix:* the active
   filter is re-applied after every edit. `xfail(strict=True)`.
 
 **TC-EDIT-05 — Title-bar exact string across load / edit / save / failed save**
@@ -1868,8 +2268,10 @@ save dialogs; `QMessageBox.critical` spy.
 - Fixtures: a file loaded, never edited; spy on `_write_dataset`.
 - Steps: 1) read `save_action.isEnabled()`; 2) trigger Save.
 - Expected (baseline): 1) enabled even though nothing changed; 2) `_write_dataset` runs and rewrites the original file for no reason.
-- Deviation: **EXPECTED-FAIL (Q7)**. *Target after fix:* `save_action` is gated on `_modified`;
-  Save on an untouched file is a no-op (or the action is disabled). `xfail(strict=True)`.
+- Deviation: **EXPECTED-FAIL (Q7)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-034 Known deviation 2 (Save *working* on a loaded file is AC-034-1, covered positively
+  by TC-SAVE-05). *Target after fix:* `save_action` is gated on `_modified`; Save on an untouched
+  file is a no-op (or the action is disabled). `xfail(strict=True)`.
 
 **TC-SAVE-05 — `save_file()` to an existing path persists both tag-dialog and sector-wheel edits**
 - Level Integration · Priority P1 · Traces SRS-034 AC-034-1, AC-034-3
@@ -1900,9 +2302,11 @@ save dialogs; `QMessageBox.critical` spy.
 - Steps: 1) load `in.dcm`, modify it; 2) trigger Save with the fault injected; 3) compare `in.dcm` on disk to the original checksum; 4) check for a backup / temp file.
 - Expected (baseline): 3) `in.dcm` is now truncated / corrupted — the original is gone; 4) no
   backup and no leftover temp file to recover from.
-- Deviation: **EXPECTED-FAIL (D2)**. *Target after fix:* write to a temp file in the same
-  directory then `os.replace()` onto the target; on failure `unlink` the temp file so `in.dcm` is
-  byte-for-byte the original (checksum matches). `xfail(strict=True)`.
+- Deviation: **EXPECTED-FAIL (D2)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-034 Known deviation 1 (the successful-save path is AC-034-1/4/5/6, covered by
+  TC-SAVE-05/06). *Target after fix:* write to a temp file in the same directory then
+  `os.replace()` onto the target; on failure `unlink` the temp file so `in.dcm` is byte-for-byte
+  the original (checksum matches). `xfail(strict=True)`.
 
 **TC-SAVE-09 — `save_file_as()` dialog: title, filters, pre-filled path**
 - Level Integration · Priority P2 · Traces SRS-035 AC-035-1, AC-035-2, AC-035-3
@@ -1950,15 +2354,18 @@ save dialogs; `QMessageBox.critical` spy.
   regression here is the early-warning for a pydicom version break (pair with TC-SEV-02).
 
 **TC-SAVE-15 — Sector JSON payload byte-vs-str type is not round-tripped (S3)**
-- Level Integration · Priority P1 · Traces SRS-032 Known deviation 3 · finding S3
+- Level Integration · Priority P0 · medical-correctness · Traces SRS-032 Known deviation 3 · finding S3
 - Fixtures: `ds_topcon("un_vr")` — `(3F93,1023)` VR `UN`, value `bytes`; loaded; one sector edited.
 - Steps: 1) perform the sector edit; 2) attempt Save to `tmp_path/out.dcm`; 3) if it writes, re-read and inspect `(3F93,1023)`.
 - Expected (baseline): 2) the write is liable to raise at encode time because a `str` was assigned
   to a `UN` element; if it does write, 3) the element's stored type has changed from `bytes` to
   `str`.
-- Deviation: **EXPECTED-FAIL (S3)**. *Target after fix:* the original type is captured on read and
+- Deviation: **EXPECTED-FAIL (S3)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing SRS-032 Known deviation 3. *Target after fix:* the original type is captured on read and
   restored on write (`payload.encode()` when it was `bytes`), so Save succeeds and the element
   keeps VR `UN` / `bytes`. `xfail(strict=True)`.
+- Priority note: **P0 (Round 2)** — bumped from P1; the `str`→`UN` write is a named trigger of the
+  D2 original-file-destruction path.
 
 **TC-SAVE-16 — SOP Instance UID unchanged after a content-modifying save (M4)**
 - Level Integration · Priority P1 · Traces SRS-034 Known deviation 3 · finding M4
@@ -1966,10 +2373,14 @@ save dialogs; `QMessageBox.critical` spy.
 - Steps: 1) record the original `SOPInstanceUID`; 2) edit + save + re-read; 3) compare.
 - Expected (baseline): 3) the written file carries the **same** `SOPInstanceUID` as the original
   despite different content — two instances with one identity.
-- Deviation: **EXPECTED-FAIL (M4)** — recorded as a **policy** lock-in, not a crash. *Target:* on
-  first modification a new `SOPInstanceUID` is generated and the original recorded in a
-  Source Image / Derivation sequence, **or** the in-place-correction policy is documented in the
-  README and this case is retired. `xfail(strict=True)` pending that decision.
+- Deviation: **EXPECTED-FAIL (M4)** — recorded as a **policy** lock-in, not a crash. Asserts no AC
+  as satisfied today. *Target:* on first modification a new `SOPInstanceUID` is generated and the
+  original recorded in a Source Image / Derivation sequence, **or** the in-place-correction policy
+  is documented in the README and this case is retired. `xfail(strict=True)` pending that decision.
+- Priority-rubric note: this case is **P1** because SRS-034's status is *Deviation* (rubric: a
+  Deviation-status requirement → P1). The code review rates M4 *Minor*. The divergence is
+  deliberate — the Priority here follows requirement status, not the finding severity — and is
+  recorded so it does not read as an error.
 
 ---
 
@@ -2008,10 +2419,12 @@ save dialogs; `QMessageBox.critical` spy.
 - Steps: 1) construct the app, change geometry; 2) trigger File → Quit; 3) check whether the settings-write ran.
 - Expected (baseline): 2) Quit ends the event loop directly; 3) the geometry/splitter write in
   `closeEvent` does **not** run, so the session's layout is discarded.
-- Deviation: **EXPECTED-FAIL (SRS-036 known deviation)**. Runtime-dependent: whether Qt closes
-  top-level windows during shutdown has varied across Qt 6 releases (`PyQt6>=6.5.0` only) — verify
-  against the shipped Qt before acting. *Target:* Quit persists geometry (route it through
-  `close()` or save settings in an `aboutToQuit` handler). `xfail(strict=False)`.
+- Deviation: **EXPECTED-FAIL (SRS-036 known deviation)**. Asserts no AC as satisfied today — the
+  successful geometry round-trip (AC-036-1/2/3/8) is covered positively by TC-SHELL-01.
+  Runtime-dependent: whether Qt closes top-level windows during shutdown has varied across Qt 6
+  releases (`PyQt6>=6.5.0` only) — verify against the shipped Qt before acting. *Target:* Quit
+  persists geometry (route it through `close()` or save settings in an `aboutToQuit` handler).
+  `xfail(strict=False)`.
 
 **TC-SHELL-06 — File-command shortcuts match the platform standard sequences**
 - Level Integration · Priority P1 · Traces SRS-038 AC-038-1, AC-038-2, AC-038-3, AC-038-4, AC-038-5
@@ -2050,15 +2463,22 @@ save dialogs; `QMessageBox.critical` spy.
 - Fixtures: run on Windows.
 - Steps: 1) read the Open and previous/next toolbar button tooltips.
 - Expected (baseline): 1) tooltips contain `⌘O` / `⌥←` style glyphs even though those keys do not exist on Windows.
-- Deviation: **EXPECTED-FAIL (Q3)**. *Target after fix:* tooltip hints are built from
+- Deviation: **EXPECTED-FAIL (Q3)**. Asserts no AC as satisfied today — pure known-bad baseline
+  citing the SRS-038 Known deviation. *Target after fix:* tooltip hints are built from
   `QKeySequence.toString(QKeySequence.SequenceFormat.NativeText)`. `xfail(strict=True)` gated on
   `sys.platform != "darwin"`.
 
 **TC-SHELL-12 — Tab auto-selection follows detected content on every load**
 - Level Integration · Priority P1 · Traces [SRS-033](requirements/SRS-033-select-initial-tab-by-content.md) AC-033-2, AC-033-3, AC-033-4
 - Fixtures: `ds_topcon("both")`, `ds_topcon("rnfl")`, `ds_min()`.
-- Steps: 1) `load_file` each in turn; 2) read the current right-hand tab after each.
-- Expected: 1) `both` → Sector Analysis raised; `rnfl` → Sector Analysis raised (either wheel suffices) — AC-033-2, AC-033-4; `ds_min` → Image raised — AC-033-3. Verified on each load, not just the first — AC-033-2.
+- Steps: 1) `load_file` each in turn; 2) read the current right-hand tab after each; 3) **re-load
+  the same path:** load `ds_topcon("rnfl")`, manually switch the right panel to Image, then
+  `load_file` that **same file path again**; 4) read the tab.
+- Expected: 1/2) `both` → Sector Analysis raised; `rnfl` → Sector Analysis raised (either wheel
+  suffices) — AC-033-2, AC-033-4; `ds_min` → Image raised — AC-033-3. Verified on each load, not
+  just the first — AC-033-2; 4) Sector Analysis is raised **again** after the re-load — tab
+  selection is a pure function of detected content and does not depend on load history; "on every
+  load" includes re-loading the same file (Round 2 ruling) — AC-033-2.
 - Deviation: PASS.
 
 **TC-SHELL-13 — Right panel has exactly two tabs, always present and switchable**
@@ -2075,10 +2495,20 @@ save dialogs; `QMessageBox.critical` spy.
 
 **TC-SHELL-15 — `DicomApplication` macOS lifecycle**
 - Level Integration · Priority P2 · Traces [SRS-037](requirements/SRS-037-macos-window-lifecycle.md) AC-037-1, AC-037-2, AC-037-3, AC-037-7, AC-037-8
-- Fixtures: `DicomApplication` with a window; synthesise an `ApplicationActivate` event; inspect `setQuitOnLastWindowClosed`.
-- Steps: 1) on darwin, read `quitOnLastWindowClosed()`; 2) hide the window, deliver an activate event, read window visible / raised / focused; 3) confirm the event is not consumed.
-- Expected: 1) `False` on darwin — AC-037-1; 2) window shown, raised and given focus — AC-037-2, AC-037-3; 3) `event()` returns to the base implementation so normal activation proceeds — AC-037-7. On non-darwin the show/raise/activate handling is still wired but unobservable — AC-037-8.
-- Deviation: PASS. Notes: platform-conditional (TEST_PLAN §6); on non-macOS assert the code path is inert, not skipped.
+- Fixtures: `DicomApplication` with a window; **call spies** wrapping `window.show`,
+  `window.raise_` and `window.activateWindow`; synthesise an `ApplicationActivate` event; inspect
+  `setQuitOnLastWindowClosed`.
+- Steps: 1) on darwin, read `quitOnLastWindowClosed()`; 2) hide the window, deliver the activate
+  event, then read the three call spies; 3) confirm the event is not consumed.
+- Expected: 1) `False` on darwin — AC-037-1; 2) on the activate event the handler calls
+  `window.show()`, `window.raise_()` and `window.activateWindow()` — asserted via the **spies**,
+  because actual shown/raised/focused window state is not observable under
+  `QT_QPA_PLATFORM=offscreen` — AC-037-2, AC-037-3; 3) `event()` returns to the base
+  implementation so normal activation proceeds — AC-037-7. On non-darwin the same handler is wired;
+  assert the spies show it is a no-op / the base path is taken — AC-037-8.
+- Deviation: PASS. Notes: Round 2 — reworded from "window shown, raised and given focus" (not
+  headlessly observable) to spy-on-the-calls. Platform-conditional (TEST_PLAN §6); on non-macOS
+  assert the code path is inert, not skipped.
 
 **TC-SHELL-16 — Non-macOS: closing the last window terminates the app**
 - Level Integration · Priority P2 · Traces SRS-037 AC-037-4
@@ -2143,9 +2573,14 @@ temp files. TC-E2E-09 is the only tier permitted to touch the packaged build out
 **TC-E2E-04 — Multi-frame navigation with window/level (E2E-4)**
 - Level E2E · Priority P1 · Traces SRS-025, SRS-026, SRS-028
 - Fixtures: `ds_multiframe_gray(12)` with per-frame distinguishable content at `tmp_path/vol.dcm`.
-- Steps: 1) launch, open `vol.dcm`; 2) step next through all 12 frames; 3) at each frame assert the indicator text and that the displayed pixmap changed; 4) move the Center slider, then the Width slider; 5) assert the displayed pixmap changed and the read-outs updated.
-- Expected: 2/3) indicator tracks `Frame 1 / 12` … `Frame 12 / 12`, prev/next enable/disable at the ends; 5) window/level changes re-render the visible frame — SRS-025 AC-025-7..9, SRS-026 AC-026-5.
-- Deviation: PASS. Notes: does **not** assert P1's per-frame call-count — that is TC-IMG-35.
+- Steps: 1) launch, open `vol.dcm`; 2) step next through all 12 frames; 3) at each frame assert the
+  indicator text and that the displayed image bytes changed — `hash(label.pixmap().toImage().bits().tobytes())`
+  differs from the previous frame's hash; 4) move the Center slider, then the Width slider; 5)
+  assert the image-bytes hash changed again after each slider move and the numeric read-out labels
+  equal the new slider values.
+- Expected: 2/3) indicator tracks `Frame 1 / 12` … `Frame 12 / 12`, prev/next enable/disable at the ends, and each frame's `toImage()` byte-hash is distinct from its neighbour; 5) window/level changes re-render the visible frame (byte-hash changes) — SRS-025 AC-025-7..9, SRS-026 AC-026-5.
+- Deviation: PASS. Notes: Round 2 — "displayed pixmap changed" specified as a `toImage()`
+  byte-hash inequality. Does **not** assert P1's per-frame call-count — that is TC-IMG-35.
 
 **TC-E2E-05 — Encapsulated PDF (E2E-5)**
 - Level E2E · Priority P1 · Traces SRS-029
@@ -2193,16 +2628,37 @@ temp files. TC-E2E-09 is the only tier permitted to touch the packaged build out
   packaging change. The macOS Finder-launch half of AC-004-1 needs a real bundle + Finder and is
   otherwise a GAP.
 
-**TC-E2E-10 — Command-line argument handling via subprocess (E2E; from §3.9)**
-- Level E2E · Priority P1 · Traces SRS-003 AC-003-1, AC-003-2, AC-003-3, AC-003-4, AC-003-5 · finding Q7
-- Fixtures: `python main.py` launched as a subprocess with `QT_QPA_PLATFORM=offscreen`; a synthetic file; a short-lived run that reports window title / tree placeholder then exits.
-- Steps: 1) launch with a valid file path; 2) launch with no arguments; 3) launch with a path that does not exist; 4) launch with two file paths; 5) launch with `-psn_0_123` (non-path token).
-- Expected: 1) window shown, file loaded, title reflects it — AC-003-1; 2) window shown, tree placeholder `Open a DICOM file to view its tags` — AC-003-2; window is shown before the load, event loop entered only after the load returns — AC-003-3; 3) `File Not Found` dialog, viewer stays in the empty state — AC-003-4; 4) the second path ignored — AC-003-5.
-- Deviation: step 5 is **EXPECTED-FAIL (Q7)** — the token is passed to `load_file` and pops
-  `File Not Found` at startup instead of being ignored; *target:* guard the first argument with
-  `os.path.isfile`. `xfail(strict=True)` on step 5 only. Notes: full harness is TEST_PLAN Phase 5;
-  a display-less subprocess assertion of "window shown" may need a tiny instrumentation hook in
-  `main()` (a `--selftest` flag) — flagged in Open questions.
+**TC-E2E-10 — Command-line argument handling via subprocess: conforming behaviour (E2E; from §3.9)**
+- Level E2E · Priority P1 · Traces SRS-003 AC-003-1, AC-003-2, AC-003-3, AC-003-4, AC-003-5
+- Fixtures: `python main.py` launched as a subprocess with `QT_QPA_PLATFORM=offscreen` **and**
+  `DICOMVIEWER_SELFTEST=1` (Round 2 ruling — the env-var self-test seam: `main()` does
+  `window.show()` then `QTimer.singleShot(0, app.quit)` when the var is set, and reports window
+  title / tree placeholder on stdout before exiting; **no `--selftest` CLI flag**, so the argument
+  parser is untouched). A synthetic file.
+- Steps: 1) launch with a valid file path; 2) launch with no arguments; 3) launch with a path that
+  does not exist; 4) launch with two file paths.
+- Expected: 1) window shown, file loaded, title reflects it — AC-003-1; 2) window shown, tree
+  placeholder `Open a DICOM file to view its tags` — AC-003-2; window is shown before the load,
+  event loop entered only after the load returns — AC-003-3; 3) `File Not Found` dialog, viewer
+  stays in the empty state — AC-003-4; 4) the second path ignored — AC-003-5.
+- Deviation: PASS. Notes: Round 2 — the non-path-token deviation moved out to **TC-E2E-11** so this
+  case no longer carries a strict-xfail step alongside passing ACs. Intentional duplicate of
+  **TC-OPEN-26** (kept deliberately — do not dedupe). Full harness is TEST_PLAN Phase 5.
+
+**TC-E2E-11 — Command-line non-path token pops a dialog at startup (E2E; Q7, deviation only)**
+- Level E2E · Priority P1 · Traces SRS-003 Known deviation · finding Q7
+- Fixtures: `python main.py -psn_0_123` launched as a subprocess with `QT_QPA_PLATFORM=offscreen`
+  and `DICOMVIEWER_SELFTEST=1`; capture stdout/stderr and any dialog-spy signal.
+- Steps: 1) launch with the single non-path token `-psn_0_123`; 2) observe whether a `File Not
+  Found` dialog is raised at startup.
+- Expected (baseline): 1) the token is passed straight to `load_file`, which pops `File Not Found`
+  at startup instead of being ignored.
+- Deviation: **EXPECTED-FAIL (Q7)**, `xfail(strict=True)`. Asserts no AC as satisfied today — pure
+  known-bad baseline citing the SRS-003 Known deviation. *Target after fix:* guard the first
+  `sys.argv` entry with `os.path.isfile`; a non-path token is ignored and the app opens to the
+  empty placeholder state.
+- Notes: Round 2 — split out of TC-E2E-10 (was "step 5 only"). Mirrors TC-OPEN-27 at subprocess
+  level.
 
 ---
 
@@ -2212,6 +2668,11 @@ Every `AC-<req>-n` → the TC id(s) that verify it, or `GAP`. `xfail` marks a TC
 known-bad baseline (it does not assert the AC as satisfied today). Where a whole requirement is
 *Deviation* status, the specific failing ACs are the ones cited in that requirement's "Known
 deviation" section.
+
+**Round 2:** the 38 SRS files enumerate **295** ACs (per-file counts re-verified — see Open
+question #5). Every one of the 295 appears as a row below. Where Round 2 split an entangled
+strict-xfail case, the conforming AC now points at the new **PASS** case and the *Known deviation*
+row keeps the `xfail` case.
 
 ### [SRS-001](requirements/SRS-001-open-file-via-dialog.md) — Open via dialog (Implemented)
 | AC | TC(s) |
@@ -2238,7 +2699,7 @@ deviation" section.
 | AC-003-3 | TC-OPEN-26, TC-E2E-10 |
 | AC-003-4 | TC-E2E-10 |
 | AC-003-5 | TC-OPEN-26, TC-E2E-10 |
-| *deviation (non-path arg)* | TC-OPEN-26 (xfail Q7), TC-E2E-10 step 5 (xfail Q7) |
+| *deviation (non-path arg)* | TC-OPEN-27 (xfail Q7), TC-E2E-11 (xfail Q7) |
 
 ### [SRS-004](requirements/SRS-004-open-file-from-os-request.md) — OS open request (Implemented)
 | AC | TC(s) |
@@ -2273,11 +2734,11 @@ deviation" section.
 ### [SRS-007](requirements/SRS-007-report-unreadable-files.md) — Report unreadable files (Implemented)
 | AC | TC(s) |
 |---|---|
-| AC-007-1 | TC-OPEN-06 |
+| AC-007-1 | TC-OPEN-06, TC-OPEN-28 (directory path) |
 | AC-007-2 | TC-OPEN-07 |
-| AC-007-3 | TC-OPEN-06, TC-OPEN-07, TC-E2E-08 |
-| AC-007-4 | TC-OPEN-06, TC-OPEN-07 |
-| AC-007-5 | TC-OPEN-06, TC-OPEN-07 |
+| AC-007-3 | TC-OPEN-06, TC-OPEN-07, TC-OPEN-28, TC-E2E-08 |
+| AC-007-4 | TC-OPEN-06, TC-OPEN-07, TC-OPEN-28 |
+| AC-007-5 | TC-OPEN-06, TC-OPEN-07, TC-OPEN-28 |
 
 ### [SRS-008](requirements/SRS-008-browse-sibling-files-in-folder.md) — Folder browsing (Implemented)
 | AC | TC(s) |
@@ -2329,7 +2790,7 @@ deviation" section.
 | AC-011-3 | TC-FMT-03 |
 | AC-011-4 | TC-FMT-04 |
 | AC-011-5 | TC-FMT-05 |
-| AC-011-6 | TC-FMT-06, TC-TREE-10 |
+| AC-011-6 | TC-FMT-06 (both sentences — Round 2), TC-TREE-10 |
 | AC-011-7 | TC-FMT-07 |
 
 ### [SRS-012](requirements/SRS-012-represent-sequences-as-nested-items.md) — Nested sequences (Implemented)
@@ -2357,16 +2818,16 @@ deviation" section.
 | AC | TC(s) |
 |---|---|
 | AC-014-1 | TC-TREE-22 |
-| AC-014-2 | TC-TREE-16 |
+| AC-014-2 | TC-TREE-16, TC-TREE-24 (empty result) |
 | AC-014-3 | TC-TREE-16 |
 | AC-014-4 | TC-TREE-16 |
 | AC-014-5 | TC-TREE-16 |
 | AC-014-6 | TC-TREE-17 |
 | AC-014-7 | TC-TREE-18 |
 | AC-014-8 | TC-TREE-19 |
-| AC-014-9 | TC-TREE-16 |
-| AC-014-10 | TC-TREE-20 |
-| AC-014-11 | TC-OPEN-11 (filter field cleared, signals blocked, on load); partial — see gaps |
+| AC-014-9 | TC-TREE-16, TC-TREE-24 |
+| AC-014-10 | TC-TREE-20, TC-TREE-24 |
+| AC-014-11 | TC-TREE-23 (dedicated — spy on `filter` during `load_file`), TC-OPEN-11 |
 | AC-014-12 | TC-TREE-20 |
 | *limitation (not re-applied after edit)* | TC-EDIT-04 (xfail) |
 
@@ -2394,7 +2855,7 @@ deviation" section.
 | AC-017-1 | TC-TED-01, TC-TED-11 |
 | AC-017-2 | TC-TED-01 |
 | AC-017-3 | TC-TED-01, TC-TED-02, TC-VES-01, TC-VES-02 |
-| AC-017-4 | TC-TED-01, TC-TREE-13 |
+| AC-017-4 | TC-TED-01 (step 6 — value assignment), TC-TREE-13 (signal routing only) |
 | AC-017-5 | TC-TED-10, TC-EDIT-03 |
 | AC-017-6 | TC-EDIT-01 |
 | AC-017-7 | TC-EDIT-01 |
@@ -2408,7 +2869,7 @@ deviation" section.
 | AC-018-2 | TC-TREE-14 |
 | AC-018-3 | TC-TED-03 |
 | AC-018-4 | TC-TED-03 |
-| AC-018-5 | TC-TREE-13 |
+| AC-018-5 | TC-TREE-14 (blocked row: no message, still selected — Round 2), TC-TREE-13 (editable row still selected) |
 
 ### [SRS-019](requirements/SRS-019-parse-edited-values-by-vr.md) — Parse by VR (Deviation)
 | AC | TC(s) |
@@ -2442,7 +2903,7 @@ deviation" section.
 | AC-021-1 | TC-TED-04 (font assertion xfail Q3 off-macOS) |
 | AC-021-2 | TC-TED-04 |
 | AC-021-3 | TC-TED-05 |
-| AC-021-4 | TC-TED-06 |
+| AC-021-4 | TC-TED-06 (incl. empty `[]` array — Round 2) |
 | AC-021-5 | TC-TED-07 |
 | AC-021-6 | TC-TED-08 |
 | AC-021-7 | TC-EDIT-02 |
@@ -2453,7 +2914,7 @@ deviation" section.
 |---|---|
 | AC-022-1 | TC-OPEN-11, TC-EDIT-05 |
 | AC-022-2 | TC-EDIT-01, TC-EDIT-05 |
-| AC-022-3 | TC-EDIT-06, TC-SPANEL-04 |
+| AC-022-3 | TC-EDIT-06 (title-bar bullet), TC-SPANEL-04 (`data_modified` signal only) |
 | AC-022-4 | TC-EDIT-05, TC-SAVE-06 |
 | AC-022-5 | TC-EDIT-05, TC-SAVE-07 |
 | AC-022-6 | TC-OPEN-11, TC-EDIT-08 |
@@ -2462,9 +2923,9 @@ deviation" section.
 ### [SRS-023](requirements/SRS-023-render-pixel-data.md) — Render pixel data (Deviation)
 | AC | TC(s) |
 |---|---|
-| AC-023-1 | TC-IMG-01, TC-A2P-05 |
+| AC-023-1 | TC-IMG-01, TC-A2P-05, TC-IMG-54, TC-IMG-56 |
 | AC-023-2 | TC-IMG-01 |
-| AC-023-3 | TC-IMG-03, TC-A2P-03 |
+| AC-023-3 | TC-IMG-03, TC-A2P-03 (channel order — Round 2) |
 | AC-023-4 | TC-IMG-05 |
 | AC-023-5 | TC-IMG-06 |
 | AC-023-6 | TC-IMG-28 |
@@ -2477,9 +2938,9 @@ deviation" section.
 |---|---|
 | AC-024-1 | TC-IMG-04 |
 | AC-024-2 | TC-IMG-01 |
-| AC-024-3 | TC-IMG-03, TC-IMG-52 |
-| AC-024-4 | TC-IMG-02, TC-IMG-09 |
-| AC-024-5 | TC-IMG-51 (xfail M3, conditional) |
+| AC-024-3 | TC-IMG-03, TC-IMG-54 (PALETTE, PASS — Round 2), TC-IMG-56 (YBR, PASS — Round 2) |
+| AC-024-4 | TC-IMG-02, TC-IMG-55 (multi-frame direction, PASS — Round 2) |
+| AC-024-5 | TC-A2P-03 (channel order), TC-IMG-51 (xfail M3, conditional) |
 | AC-024-6 | TC-IMG-04 |
 | *deviation 1 (YBR silent fail)* | TC-IMG-51 (xfail M3) |
 | *deviation 2 (PALETTE COLOR)* | TC-IMG-52 (xfail M2), TC-A2P-04 (xfail M2) |
@@ -2559,7 +3020,7 @@ deviation" section.
 ### [SRS-030](requirements/SRS-030-detect-and-display-rnfl-12-sectors.md) — RNFL-12 (Implemented)
 | AC | TC(s) |
 |---|---|
-| AC-030-1 | TC-RNFL-01 |
+| AC-030-1 | TC-RNFL-01, TC-RNFL-11 (negative — non-TSNIT/RNFL item rejected) |
 | AC-030-2 | TC-RNFL-01, TC-RNFL-02 |
 | AC-030-3 | TC-RNFL-01, TC-RNFL-10 |
 | AC-030-4 | TC-RNFL-01, TC-RNFL-10, TC-WHEEL-16 |
@@ -2574,7 +3035,7 @@ deviation" section.
 ### [SRS-031](requirements/SRS-031-detect-and-display-macula-6-sectors.md) — Macula-6 (Implemented)
 | AC | TC(s) |
 |---|---|
-| AC-031-1 | TC-MAC-01, TC-MAC-09 |
+| AC-031-1 | TC-MAC-01, TC-MAC-09, TC-MAC-10 (negative — non-macula object at probe index rejected) |
 | AC-031-2 | TC-MAC-02 |
 | AC-031-3 | TC-WHEEL-07 |
 | AC-031-4 | TC-WHEEL-01 |
@@ -2599,9 +3060,9 @@ deviation" section.
 | AC-032-8 | TC-SPANEL-06 |
 | AC-032-9 | TC-SPANEL-04, TC-E2E-03 |
 | AC-032-10 | TC-SPANEL-04 |
-| AC-032-11 | TC-SPANEL-10 (xfail D3) |
+| AC-032-11 | TC-SPANEL-13 (PASS — *Save Failed* dialog, Round 2 split) |
 | *deviation 1 (silent no-op)* | TC-SPANEL-09 (xfail D3) |
-| *deviation 2 (display/dataset desync)* | TC-SPANEL-10 (xfail D3) |
+| *deviation 2 (display/dataset desync)* | TC-SPANEL-10 (xfail D3 — deviation only after split) |
 | *deviation 3 (payload type)* | TC-SPANEL-11 (xfail S3), TC-SAVE-15 (xfail S3) |
 
 ### [SRS-033](requirements/SRS-033-select-initial-tab-by-content.md) — Initial tab by content (Implemented)
@@ -2692,49 +3153,74 @@ deviation" section.
 | AC | Status | Reason |
 |---|---|---|
 | AC-004-1 | **Partial / GAP** | The "launch by Finder double-click while not running" half needs a real signed macOS bundle and a Finder-driven launch. TC-E2E-09 covers the argument-launch half on macOS CI; the Finder gesture itself is manual. No in-process substitute exists. |
-| AC-014-11 | **Partial** | TC-OPEN-11 asserts the filter field is cleared on load; the "without re-running the filter on the previous tree" clause (signals blocked) is asserted indirectly. A dedicated widget case (spy on `filter()` during `load_file`) should be added in Round 2. |
-| AC-011-6 (2nd sentence) | **Covered indirectly** | "an SQ whose length raises propagates to the caller" is exercised via TC-TREE-10 (SRS-013 path) rather than a direct `format_value` assertion; a direct unit case belongs with TC-FMT-06. |
+| AC-014-11 | **Covered (Round 2)** | Dedicated case **TC-TREE-23** spies on `DicomTagTree.filter` during `load_file` and asserts it is not invoked by the field-clear; TC-OPEN-11 remains as the "field is cleared" assertion. Round 1 GAP closed. |
+| AC-011-6 (2nd sentence) | **Covered (Round 2)** | **TC-FMT-06** now carries a direct `format_value` assertion (`pytest.raises`) that a `len()` raising outside the Pixel-Data / binary-VR branches is un-guarded and propagates — the exact contract TC-TREE-10 relies on. Round 1 GAP closed. |
 | AC-036-* under Quit | **xfail, runtime-dependent** | TC-SHELL-05 locks in the deviation but its outcome depends on the shipped Qt 6 point release (see SRS-036 Known deviation). Marked `xfail(strict=False)`; needs a decision on the pinned Qt version before it can be `strict`. |
 | AC-024-5 | **xfail, conditional** | TC-IMG-51's pass/fail depends on whether the installed pydicom is v2 (import path present) or v3 (relocated to `pydicom.pixels`). Needs the CI matrix decision from TEST_PLAN §6 / finding S2 before it can be deterministic. |
 | Packaged-build behaviour (TC-E2E-09) | **Cannot run here** | No `dist/` output and no display in this environment. Belongs to the packaging-CI tier (TEST_PLAN §3.14, §8); listed for completeness only. |
 
 No AC is left with **zero** planned coverage except the Finder-double-click half of AC-004-1.
 
-### Places where TEST_PLAN is silent or ambiguous
+### Open questions — Round 2 dispositions
 
-1. **Command-line self-test hook.** TEST_PLAN §3.9 defers the CLI cases to "a subprocess-launch
-   E2E test" but the app enters the Qt event loop straight after `load_file`, so a display-less
-   subprocess cannot easily assert "window shown / title set / placeholder present" and then exit
-   cleanly. TC-OPEN-26 / TC-E2E-10 assume a small instrumentation seam in `main()` (e.g. a
-   `--selftest` flag that loads, reports, and exits before `app.exec()`). If that seam is not
-   acceptable, these ACs drop to GAP. **Decision needed.**
-2. **`_is_browsable` / `_natural_key` extraction.** TEST_PLAN §7 lists extracting these to free
-   functions as optional. TC-BROW-* / TC-NKEY-* are written to work either way (bound method with
-   a stub `self`, or free function), but the fixture differs. **Decision needed before Phase 1.**
-3. **Fault-injection fixture for D2.** TEST_PLAN §5 flags this as "the one fixture that needs
-   designing carefully". TC-SAVE-08 and TC-E2E-08's corrupt-PDF entry depend on it; it does not
-   exist yet. Blocking for Phase 2 D2 work.
-4. **Sector-value parse contract.** Whether `_parse_sector_value` *raises* or *returns a sentinel*
-   on an unconvertible value (TC-PSV-04) is not stated in SRS-020/030/031 and was not confirmed
-   from source (source reading was out of scope for this round). Round 2 must pin it.
-5. **AC count discrepancy.** [requirements/README.md](requirements/README.md) states "295
-   acceptance criteria"; enumerating the AC tables in the 38 SRS files yields **280**
-   (`AC-<req>-1..n` with the `n` values 5,4,5,4,10,4,5,11,6,11,7,7,6,12,5,5,9,5,10,7,8,7,8,6,11,9,7,8,10,11,11,11,6,10,10,8,8,8).
-   The 15-criterion gap may be sub-lettered criteria, prose criteria outside the tables, or a
-   stale count. This matrix is built on the 280 enumerable ACs. **Needs reconciliation.**
-6. **`AC-033` "on every load".** SRS-033 AC-033-2 says the tab is chosen "on every load"; TEST_PLAN
-   §3.13 phrases it the same way. TC-SHELL-12 loads three files in sequence to check re-evaluation;
-   if "every load" is meant to include re-loading the *same* file, an extra step is needed.
-7. **Widget vs Integration boundary for the toolbar filter field** (AC-014-1). It physically lives
-   in the main-window toolbar, so TC-TREE-22 is marked Widget/Integration; TEST_PLAN §3.5 lists it
-   under `DicomTagTree` (Widget). Minor; noted so the level tag is not treated as an error.
+1. **Command-line self-test hook — RESOLVED.** Adopt an **environment-variable** seam:
+   `DICOMVIEWER_SELFTEST=1` makes `main()` call `window.show()` then
+   `QTimer.singleShot(0, app.quit)` (and report title / placeholder on stdout) before `app.exec()`
+   — **not** a `--selftest` CLI flag, which would itself be a first-argument the Q7 bug could
+   mishandle. Preferred companion: `main()` returns `(app, window)` before `app.exec()` for
+   in-process E2E. TC-OPEN-26/27 and TC-E2E-10/11 are written against this seam; they do **not**
+   drop to GAP.
+2. **`_is_browsable` / `_natural_key` extraction — RESOLVED.** Extract both to module-level free
+   functions in Phase 0 (they are already pure/static; code-review Q1 endorses it). TC-BROW-* /
+   TC-NKEY-* target the free functions directly.
+3. **Fault-injection fixture for D2 — STILL OPEN (fixture-build task).** TEST_PLAN §5 flags this as
+   "the one fixture that needs designing carefully". TC-SAVE-08 and TC-E2E-08's corrupt-PDF entry
+   depend on it; it does not exist yet. **Blocking for Phase 2 D2 work** — call it out in the
+   Phase-0 fixture backlog, not merely as a note.
+4. **Sector-value parse contract — RESOLVED (source read).** `_parse_sector_value` (`main.py:50-54`)
+   returns `NA_VALUE` for the `n/a` marker and otherwise calls `_lenient_float` (`main.py:102-106`),
+   which **raises** — `ValueError` for non-numeric text, `TypeError` for `None`. There is **no
+   failure sentinel**. Both `_try_auto_rnfl` and `_try_auto_macula` wrap the call in
+   `except (ValueError, TypeError): continue`. TC-PSV-03 / TC-PSV-04 rewritten accordingly.
+5. **AC count — RESOLVED.** The Round 1 "yields 280" was an arithmetic slip. Re-counting the AC
+   tables in all 38 SRS files gives the per-file `n` list
+   `5,4,5,4,10,4,5,11,6,11,7,7,6,12,5,5,9,5,10,7,8,7,8,6,11,9,7,8,10,11,11,11,6,10,10,8,8,8`,
+   which **sums to 295**, matching `requirements/README.md`. The traceability matrix above
+   enumerates every file's ACs individually (`AC-<req>-1..n` for the correct `n`); it was
+   re-walked and **all 295 are listed** — none unlisted, none double-counted. The matrix is built
+   on 295.
+6. **`AC-033` "on every load" — RESOLVED.** It includes re-loading the *same* path — tab selection
+   is a pure function of detected content, not of load history. TC-SHELL-12 step 3/4 now re-loads
+   the same file after a manual tab switch and asserts Sector Analysis is raised again.
+7. **`TC-TREE-22` level — RESOLVED.** It is **Integration** — the filter field is a main-window
+   toolbar widget wired to `DicomTagTree.filter`, not a `DicomTagTree` member. Relabelled.
+8. **`TC-OPEN-25` level — RESOLVED.** Relabelled **Unit (static data assertion)**; it is the single
+   permitted packaging-data check, allowed only because AC-004-4 names the bundle document-type
+   declaration.
+
+### Phase-0 fixture risks (carry into TEST_PLAN §5)
+
+- **D2 fault-injection wrapper** around `Dataset.save_as` (open question #3 above) — hard
+  dependency for TC-SAVE-08 and the corrupt-PDF entry of TC-E2E-08.
+- **`ds_encap_pdf(pages=N)` with distinguishable per-page content** — a raw-bytes multi-page PDF
+  is fiddly; plan a concrete builder (PyMuPDF-generated, `doc.tobytes()`) and a captured blob
+  fallback. Needed by TC-IMG-40 and TC-E2E-05.
+- **`ds_encap_pdf(pages=0)`** — "structurally valid PDF, zero pages" is rejected by most parsers;
+  see TC-IMG-44's fixture-feasibility note (captured blob or monkeypatched `page_count`).
 
 ---
 
 ## Document status
 
-**Round 1 draft.** 276 test cases across 14 subsections (Unit 66, Widget 105, Integration 94,
-E2E 11). Numbering is stable; Round 2 appends and
-reconciles the open questions above (notably the AC-count discrepancy, the `_parse_sector_value`
-contract, and the `main()` self-test seam) but does not renumber.
+**Round 2 revision.** 287 test cases across 14 subsections (Unit ~69, Widget ~119, Integration
+~86, E2E 13). Round 2 added 11 cases (`TC-RNFL-11`, `TC-MAC-10`, `TC-IMG-54`, `TC-IMG-55`,
+`TC-IMG-56`, `TC-SPANEL-13`, `TC-OPEN-27`, `TC-OPEN-28`, `TC-E2E-11`, `TC-TREE-23`, `TC-TREE-24`),
+split 6 entangled strict-xfail cases into PASS + deviation-only pairs, relabelled 11 cases'
+test-level, and folded in every product-owner ruling (env-var self-test seam; free-function
+extraction of `_is_browsable` / `_natural_key`; AC-033 "on every load" includes re-loading the
+same file; the AC count reconciled to **295**, matrix re-verified complete; `TC-TREE-22` →
+Integration; `TC-OPEN-25` → Unit/static). Numbering is stable — no existing ID was renumbered or
+reused. See the **Revision history** section near the top for the per-item mapping. Still open:
+the D2 fault-injection fixture (Phase-0 build task) and the Finder-double-click half of AC-004-1
+(needs a real macOS bundle).
 
