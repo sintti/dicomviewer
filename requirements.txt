@@ -1,0 +1,5 @@
+# Core runtime dependencies (all platforms)
+pydicom>=2.4.0
+PyQt6>=6.5.0
+numpy>=1.24.0
+pymupdf>=1.23.0

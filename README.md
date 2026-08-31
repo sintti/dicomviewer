@@ -1,0 +1,207 @@
+# DICOM Viewer
+
+A desktop DICOM viewer with a tag browser, image viewer, and sector analysis for OCT reports.
+Built with Python, PyQt6, pydicom, and PyMuPDF.
+
+---
+
+## Features
+
+- **Tag browser** — full DICOM tag tree with real-time filtering and double-click editing
+- **Image viewer** — pixel data rendering with multi-frame navigation and window/level controls
+- **PDF support** — encapsulated-PDF DICOM (encapsulated PDF SOP class)
+- **Sector Analysis** — automatic detection and visualisation of:
+  - **RNFL-12** — 12-sector retinal nerve fibre layer wheel (Topcon TSNIT/RNFL)
+  - **Macula-6** — 6-sector macular GCL wheel (Topcon Macula6 GCL+)
+  - Click any sector to edit its value; changes are saved back to the DICOM tag
+- **Save** — Cmd/Ctrl+S writes edits back to the original file
+
+---
+
+## Requirements
+
+| Requirement | Version |
+|---|---|
+| Python | 3.10 or later |
+| PyQt6 | ≥ 6.5 |
+| pydicom | ≥ 2.4 |
+| numpy | ≥ 1.24 |
+| PyMuPDF | ≥ 1.23 |
+
+---
+
+## Run from source
+
+```bash
+# 1. Clone / enter the project directory
+cd dicomviewer
+
+# 2. Install runtime dependencies
+pip install -r requirements.txt
+
+# 3. Launch
+python main.py
+
+# 4. Optionally open a file directly
+python main.py /path/to/file.dcm
+```
+
+---
+
+## macOS — build a standalone .app
+
+**Tool:** [py2app](https://py2app.readthedocs.io)
+
+### Quick build commands
+
+```bash
+# Install macOS build dependencies (py2app + runtime)
+pip install -r requirements-mac.txt
+
+# --- Development alias build (fast, points back to main.py) ---
+python setup.py py2app -A
+
+# --- Full standalone build (self-contained, for distribution) ---
+python setup.py py2app
+
+# Copy to /Applications (either build)
+rsync -a --delete "dist/DICOM Viewer.app" /Applications/
+```
+
+### Using the build script
+
+```bash
+chmod +x build_mac.sh
+
+./build_mac.sh            # full standalone build
+./build_mac.sh --dev      # alias build (development)
+./build_mac.sh --install  # full build + copy to /Applications
+```
+
+**Output:** `dist/DICOM Viewer.app`
+
+### Alias vs full build
+
+| | Alias (`-A`) | Full |
+|---|---|---|
+| Speed | Fast (seconds) | Slow (minutes) |
+| Self-contained | No — needs Python env | Yes |
+| Reflects code changes | Immediately | Rebuild required |
+| Use for | Development | Distribution |
+
+### Optional: set a custom icon
+
+1. Create a `DicomViewer.icns` file (512×512 recommended).
+2. In `setup.py`, uncomment:
+   ```python
+   # "iconfile": "DicomViewer.icns",
+   ```
+3. Rebuild.
+
+---
+
+## Windows — build a standalone executable
+
+**Tool:** [PyInstaller](https://pyinstaller.org)
+
+### Prerequisites
+
+- Python 3.10+ — download from [python.org](https://www.python.org/downloads/)
+  ✓ Tick **"Add Python to PATH"** during installation
+- (Optional) [UPX](https://upx.github.io/) on `PATH` to compress the output
+
+### Quick build commands
+
+```batch
+:: Install Windows build dependencies (PyInstaller + runtime)
+pip install -r requirements-windows.txt
+
+:: Folder distribution  (recommended — fast startup, easy to zip & share)
+pyinstaller dicomviewer.spec --windowed --distpath dist\windows --noconfirm
+
+:: Single-file .exe  (slower startup — self-extracts to a temp folder)
+pyinstaller dicomviewer.spec --onefile --windowed --name "DICOM Viewer" --distpath dist\windows --noconfirm
+```
+
+### Using the build script
+
+```batch
+build_windows.bat            :: folder distribution  (default)
+build_windows.bat --onefile  :: single .exe
+```
+
+**Output:**
+
+| Mode | Location |
+|---|---|
+| Folder | `dist\windows\DICOM Viewer\DICOM Viewer.exe` |
+| Single file | `dist\windows\DICOM Viewer.exe` |
+
+### Optional: set a custom icon
+
+1. Create a `DicomViewer.ico` file (256×256 recommended).
+2. In `dicomviewer.spec`, uncomment:
+   ```python
+   # icon="DicomViewer.ico",
+   ```
+3. Rebuild.
+
+### Associate `.dcm` files with the app on Windows
+
+Windows file association is not set automatically. To register it:
+
+1. Right-click any `.dcm` file → **Open with** → **Choose another app**
+2. Browse to `dist\windows\DICOM Viewer\DICOM Viewer.exe`
+3. Tick **"Always use this app"**
+
+Or use the following registry snippet (save as `register.reg`, run as Administrator):
+
+```reg
+Windows Registry Editor Version 5.00
+
+[HKEY_CLASSES_ROOT\.dcm]
+@="DicomViewer.dcm"
+
+[HKEY_CLASSES_ROOT\DicomViewer.dcm]
+@="DICOM File"
+
+[HKEY_CLASSES_ROOT\DicomViewer.dcm\shell\open\command]
+@="\"C:\\Path\\To\\DICOM Viewer\\DICOM Viewer.exe\" \"%1\""
+```
+
+---
+
+## Project structure
+
+```
+dicomviewer/
+├── main.py                  # entire application (single file)
+├── setup.py                 # py2app config (macOS)
+├── dicomviewer.spec         # PyInstaller spec (Windows / macOS)
+├── build_mac.sh             # macOS build helper
+├── build_windows.bat        # Windows build helper
+├── build_icons.py           # regenerate icon.icns / icon.ico from icon.svg
+├── icon.svg                 # source icon
+├── icon.icns / icon.ico     # generated app icons (macOS / Windows)
+├── requirements.txt         # runtime dependencies
+├── requirements-mac.txt     # + py2app
+└── requirements-windows.txt # + pyinstaller
+```
+
+---
+
+## Sector data format (Topcon)
+
+The viewer auto-detects the following private tag path:
+
+```
+(3F93,101F)  [Private Sequence]
+ ├── Item with (3F93,1020) = "TSNIT"  and (3F93,1021) = "RNFL"
+ │    └── (3F93,1023)  JSON  {"Total":…, "12_S":…, "12_SN":…, … "12_ST":…}
+ └── Item with (3F93,1020) = "Macula6" and (3F93,1021) = "GCL+"
+      └── (3F93,1023)  JSON  {"Total":…, "S":…, "NS":…, "NI":…, "I":…, "TI":…, "TS":…}
+```
+
+Click any sector on the wheel to edit its value.
+The edited value is written back into the JSON string in that tag and marked as unsaved (`•` in the title bar).
+Save with **File → Save** or **Cmd/Ctrl+S**.

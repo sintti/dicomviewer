@@ -1,0 +1,3 @@
+# macOS build dependencies
+-r requirements.txt
+py2app>=0.28.0

@@ -1,0 +1,12 @@
+# Normalize line endings: store as LF in the repo
+* text=auto eol=lf
+
+# Shell scripts must stay LF even when checked out on Windows
+*.sh text eol=lf
+
+# Windows batch files must stay CRLF
+*.bat text eol=crlf
+
+# Binary assets — never touch
+*.icns binary
+*.ico binary

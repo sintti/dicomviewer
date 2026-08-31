@@ -1,0 +1,4 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DicomViewer">
+  <title>DicomViewer</title>
+  <path fill="#0F172A" fill-rule="evenodd" d="M40 40 L120 40 A88 88 0 0 1 120 216 L40 216 Z M70 128 Q125 60 180 128 Q125 196 70 128 Z M147 128 A22 22 0 1 1 103 128 A22 22 0 1 1 147 128 Z"/>
+</svg>
