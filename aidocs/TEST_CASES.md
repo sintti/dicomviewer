@@ -1,6 +1,6 @@
 # DICOM Viewer — Test Case Specifications
 
-**Round 2 revision.**
+**Round 3 final.**
 
 Companion to [TEST_PLAN.md](TEST_PLAN.md). One entry per concrete, executable test case,
 organised under the same subsection headings as TEST_PLAN §3 (3.1 … 3.14). Requirements are
@@ -10,6 +10,66 @@ cited as `SRS-0xx` with `AC-0xx-n` acceptance criteria; code-review findings as 
 ---
 
 ## Revision history
+
+### Round 3 — product-owner review responses (final)
+
+Answers to the Round 2 review in `po-review-round-2.md` (verdict: *Approve with changes*, no
+blockers, 5 targeted findings + 6 minor wording items). Round 3 renumbers nothing and appends no
+new IDs — every change is an in-place edit.
+
+**Round 2 findings actioned**
+
+- **Finding 1 — TC-IMG-09 mis-grounded against a non-existent SRS-024 deviation.** AC-024-4 as
+  written at `e10dfd5` *mandates* the global-max inversion reference ("subtracting each value from
+  the maximum of the whole decoded array, taken before any frame splitting"), and SRS-024 records
+  no Known deviation for it. **TC-IMG-09 recast from `EXPECTED-FAIL (M5)` to PASS**, asserting that
+  AC-024-4 clause verbatim; `medical-correctness` tag dropped (its failure mode is the
+  M5-preferred behaviour, not a wrong image). Traceability-matrix row restored:
+  `AC-024-4 → TC-IMG-02, TC-IMG-09, TC-IMG-55`. A note on TC-IMG-09 records that code-review M5's
+  "second fault" (per-displayed-frame maximum) is a **spec change**, not a bug fix, pending the
+  requirements owner's ruling. The M5-vs-AC-024-4 divergence is flagged prominently in
+  "Coverage gaps & open questions" as a requirements-owner decision item. **Resolved.**
+- **Finding 2 — TC-TREE-23 mislabelled Widget.** Relabelled **Integration**: it drives `load_file`
+  on the full main window and types into the main-window **toolbar** filter `QLineEdit` (not a
+  `DicomTagTree` member) — the exact criterion that moved TC-TREE-22 in Round 1 (TEST_PLAN §2).
+  Case note added mirroring TC-TREE-22's. **Resolved.**
+- **Finding 3 — AC-011-6 second sentence "GAP closed" over-claimed.** The contract lives on the
+  **SQ** branch of `format_value` (`main.py:78`, `len()` un-guarded). **TC-FMT-06 case (c) changed**
+  from "a non-binary, non-SQ element whose `len()` raises" (a path that has no `len()` call) to an
+  **SQ element whose `.value.__len__` raises** (`ds_bad_element("sq_len_raises")`), asserting
+  `pytest.raises` propagation out of `format_value`. AC-011-6 sentence 2 **stays covered** (case
+  body now actually exercises the contract); the "ACs not fully covered" entry is corrected to name
+  the SQ branch. **Resolved.**
+- **Finding 4 — `medical-correctness` tag mis-applied to TC-SPANEL-13.** Tag **removed** (the case
+  asserts a *Save Failed* dialog appears, not a wrong stored value); **P0 retained** (D3 cluster /
+  data-loss path already gates its scheduling). TC-IMG-55 keeps the tag (genuine wrong-image
+  direction concern, re-confirmed). **Resolved.**
+- **Finding 5 — TC-MAC-10 fixture hazard.** One-line fixture constraint added: the index-2
+  "non-macula" object must **omit at least one** of the stripped macula labels
+  `S, NS, NI, I, TI, TS`, because RNFL's stripped label set is a superset of the macula six and a
+  careless fixture edit using RNFL stripped labels would pass `all(k in data for k in labels)`
+  (`main.py:1280`) and silently invert the test. **Resolved.**
+
+**Minor wording items actioned**
+
+- *Minor 1* — TC-A2P-04 trace line reworded to "Traces SRS-024 Known deviation 2 (neighbour PASS
+  for AC-023-3 / AC-024-3: TC-IMG-03, TC-IMG-54)" so the AC-023-3 citation no longer reads as a
+  coverage claim.
+- *Minor 2* — TC-PSV-02 expected result drops "(normalised)"; now says it returns the fixed
+  constant `NA_VALUE` (`"n/a"`) whenever `_is_na()` is true.
+- *Minor 3* — Round 2 Blocking #1 bullet tightened so it no longer implies the mixed
+  PASS/xfail parametrised `TC-FOLDER-16` literally carries the "asserts no AC as satisfied today"
+  phrase.
+- *Minor 4* — TC-IMG-56 note cites `main.py:517-522` for the bare `except` that swallows the YBR
+  conversion error (per code-review M3), so the "renders without raising" result is not misread as
+  clean behaviour.
+- *Minor 5* — Document-status level counts adjusted for TC-TREE-23's Widget→Integration move.
+- *Minor 6* — §3.1 `_natural_key` / `_is_browsable` ruling block corrected: `_is_browsable` reads
+  the **class** attribute `DICOM_EXTS` via `self`, not an instance attribute.
+
+**Carried into Phase 0 unchanged** — the D2 fault-injection `save_as` wrapper fixture (open
+question #3) and the Finder-double-click half of AC-004-1 remain known gaps with their existing
+rationale; both are listed in "Coverage gaps & open questions" / "Phase-0 fixture risks".
 
 ### Round 2 — product-owner review responses
 
@@ -27,7 +87,9 @@ Answers to the Round 1 review in `po-review-round-1.md`. IDs are stable; Round 2
   - `TC-IMG-52` split → new **`TC-IMG-54`** (PASS, AC-024-3: PALETTE COLOR classed as colour, W/L
     hidden); `TC-IMG-52` keeps only the M2 LUT-not-applied deviation.
   - `TC-IMG-09` split → new **`TC-IMG-55`** (PASS, AC-024-4: multi-frame MONOCHROME1 inversion
-    *direction*); `TC-IMG-09` keeps only the M5 global-max-reference deviation.
+    *direction*); `TC-IMG-09` keeps only the M5 global-max-reference deviation. *[Superseded in
+    Round 3 — see Round 3 finding 1: AC-024-4 mandates the global-max reference, so `TC-IMG-09` was
+    recast to PASS and the M5 point escalated to the requirements owner.]*
   - `TC-IMG-51` split → new **`TC-IMG-56`** (PASS, AC-024-3 for YBR: classed colour, W/L hidden,
     renders without raising); `TC-IMG-51` keeps only the M3 silent-conversion-failure deviation.
   - `TC-OPEN-26` split → steps 1–3 stay PASS; the bogus-token step becomes new **`TC-OPEN-27`**
@@ -37,12 +99,14 @@ Answers to the Round 1 review in `po-review-round-1.md`. IDs are stable; Round 2
   - Full sweep of the remaining expected-fail cases (`TC-A2P-04`, `TC-A2P-06`, `TC-IMG-08`,
     `TC-IMG-14`, `TC-IMG-21`, `TC-IMG-35`, `TC-IMG-45`, `TC-IMG-53`, `TC-FOLDER-09`, `TC-EDIT-04`,
     `TC-SAVE-04`, `TC-SAVE-08`, `TC-SAVE-16`, `TC-SPANEL-09`, `TC-SPANEL-11`, `TC-PARSE-12`,
-    `TC-SHELL-05`, `TC-SHELL-11`, plus the parametrised `TC-FOLDER-16` and the sub-entries of
-    `TC-E2E-08`): none folds a conforming AC — each is a pure known-bad baseline citing only a
-    *Known deviation* / limitation line — and a one-line **"asserts no AC as satisfied today"**
-    note plus a pointer to the PASS case that covers the neighbouring conforming AC was added to
-    each. `TC-TREE-04` and `TC-TED-04` already carried a PASS arm (the darwin branch) and were left
-    as-is.
+    `TC-SHELL-05`, `TC-SHELL-11`, plus the sub-entries of `TC-E2E-08`): none folds a conforming
+    AC — each is a pure known-bad baseline citing only a *Known deviation* / limitation line — and
+    a one-line **"asserts no AC as satisfied today"** note plus a pointer to the PASS case that
+    covers the neighbouring conforming AC was added to each. The parametrised `TC-FOLDER-16` is a
+    **mixed** PASS (param e) / xfail (params a–d, f) case, not a pure baseline, so it carries that
+    note only on its xfail params — the uniform-phrasing claim above is about the pure-baseline
+    cases. `TC-TREE-04` and `TC-TED-04` already carried a PASS arm (the darwin branch) and were
+    left as-is.
 - **Blocking #2 — AC-030-1 negative selection.** New **`TC-RNFL-11`**: an item carrying all twelve
   `12_*` keys but a non-`TSNIT`/`RNFL` `(3F93,1020)`/`(3F93,1021)` is rejected and a later genuine
   TSNIT/RNFL item wins. Source checked: `main.py:1327-1331` does test
@@ -70,7 +134,9 @@ Answers to the Round 1 review in `po-review-round-1.md`. IDs are stable; Round 2
 
 - **#1 medical-correctness priority.** Added a `medical-correctness` tag to the Priority line of
   `TC-IMG-53` (M1), `TC-IMG-52` / `TC-A2P-04` (M2), `TC-IMG-51` (M3) and `TC-IMG-08` / `TC-IMG-09`
-  / `TC-IMG-14` (M5) so Phase 2/6 scheduling cannot bury them behind string checks. `TC-SPANEL-11`
+  / `TC-IMG-14` (M5) so Phase 2/6 scheduling cannot bury them behind string checks. *[Round 3:
+  the tag was removed from `TC-IMG-09` when it was recast to PASS — Round 3 finding 1 — and from
+  `TC-SPANEL-13` — Round 3 finding 4.]* `TC-SPANEL-11`
   and `TC-SAVE-15` (S3) promoted **P1 → P0** (named trigger of the D2 original-file-destruction
   path).
 - **#2 verifiability wording.** `TC-IMG-46` now spies on the `QPixmap.scaled(...)` call and asserts
@@ -124,7 +190,8 @@ adds the dedicated AC-014-11 case (spy on `DicomTagTree.filter` during `load_fil
 - AC-014-11 — now has a dedicated case (`TC-TREE-23`); gaps table updated from *Partial* to
   covered.
 - AC-011-6 (2nd sentence) — direct `format_value` assertion added to `TC-FMT-06`; gaps table
-  updated.
+  updated. *[Round 3 finding 3: TC-FMT-06 case (c) corrected to an SQ-length-raises element — the
+  branch AC-011-6 sentence 2 actually names — so the assertion genuinely exercises the contract.]*
 
 ---
 
@@ -224,12 +291,12 @@ No `QApplication`. Fastest, highest-value tier.
 - Expected: 1) result length is 201; 2) first 200 chars are `x`, char 201 is `…` (U+2026) — AC-011-5.
 - Deviation: PASS.
 
-**TC-FMT-06 — Binary element whose length is undeterminable reports size 0**
+**TC-FMT-06 — Binary element whose length is undeterminable reports size 0; an SQ whose length raises propagates**
 - Level Unit · Priority P2 · Traces SRS-011 AC-011-6
-- Data: a) a Pixel Data / `OB` element stub whose `__len__` raises (`ds_bad_element("undecodable_un")` element); b) a non-Pixel-Data binary-VR element whose `.value` is falsy (`None`); c) a non-binary, non-SQ element whose `len()` raises inside the `format_value` guard.
-- Steps: 1) call `format_value(elem)` for a) and b); 2) call `format_value(elem)` for c).
-- Expected: 1) returns `[Binary: 0 bytes]` (or `[Pixel Data: 0 bytes]` for `(7FE0,0010)`); no exception — AC-011-6; 2) direct check of AC-011-6's second sentence: a `len()` that raises anywhere *outside* the Pixel-Data / binary-VR branches is **not** guarded by `format_value` and the exception propagates (this is the contract TC-TREE-10 relies on at the tree level; asserted here with `pytest.raises`).
-- Deviation: PASS. Notes: closes the Round 1 GAP entry for AC-011-6 (2nd sentence) — previously covered only indirectly via TC-TREE-10. The SQ-length-raises path is intentionally *not* guarded — see TC-TREE-10.
+- Data: a) a Pixel Data / `OB` element stub whose `__len__` raises (`ds_bad_element("undecodable_un")` element); b) a non-Pixel-Data binary-VR element whose `.value` is falsy (`None`); c) an **SQ** element whose `.value.__len__` raises (`ds_bad_element("sq_len_raises")` element).
+- Steps: 1) call `format_value(elem)` for a) and b); 2) call `format_value(elem)` for c) inside `pytest.raises`.
+- Expected: 1) returns `[Binary: 0 bytes]` (or `[Pixel Data: 0 bytes]` for `(7FE0,0010)`); no exception — AC-011-6 (first sentence); 2) direct check of AC-011-6's **second sentence**: the SQ branch computes `count = len(element.value) if element.value else 0` with **no** `try/except` (`main.py:78`), so a sequence whose `__len__` raises propagates that exception straight out of `format_value` to the caller (which SRS-013 handles at the tree level — the contract TC-TREE-10 relies on); asserted here with `pytest.raises`.
+- Deviation: PASS. Notes: closes the Round 1 GAP entry for AC-011-6 (2nd sentence) — previously covered only indirectly via TC-TREE-10. Round 3: case (c) changed from a "non-binary, non-SQ element whose `len()` raises" (a path `format_value` has no `len()` call on) to the SQ-length-raises path, which is the branch AC-011-6 sentence 2 actually names. The SQ-length branch is intentionally *un*-guarded, unlike the Pixel-Data and binary-VR branches — see TC-TREE-10.
 
 **TC-FMT-07 — Value that cannot be stringified renders as `<unreadable>`**
 - Level Unit · Priority P2 · Traces SRS-011 AC-011-7
@@ -315,7 +382,7 @@ No `QApplication`. Fastest, highest-value tier.
 - Level Unit · Priority P1 · Traces SRS-020 AC-020-6, SRS-030 AC-030-7
 - Data: `"n/a"`, `" N/A "`.
 - Steps: 1) call `_parse_sector_value(x)` for each.
-- Expected: 1) returns the marker string `"n/a"` (normalised), not a number, no exception — AC-020-6, AC-030-7.
+- Expected: 1) returns the constant `NA_VALUE` (the fixed literal `"n/a"`) whenever `_is_na()` is true — `_parse_sector_value` returns that literal, it does **not** normalise the input; not a number, no exception — AC-020-6, AC-030-7.
 - Deviation: PASS.
 
 **TC-PSV-03 — The "no value" result is produced by the caller's guard, not by `_parse_sector_value`**
@@ -474,8 +541,9 @@ No `QApplication`. Fastest, highest-value tier.
 
 > **Round 2 ruling:** `_natural_key` (currently `DicomTagTree._natural_key`, a `@staticmethod`,
 > `main.py:1595-1598`) and `_is_browsable` (currently `DicomViewerApp._is_browsable`, an instance
-> method reading `self.DICOM_EXTS`, `main.py:1600-1604`) are to be **extracted to module-level
-> free functions** in Phase 0. The cases below target the free functions directly.
+> method that reads the **class** attribute `DICOM_EXTS` via `self` — `main.py:1592`, `1600-1604`,
+> not an instance attribute) are to be **extracted to module-level free functions** in Phase 0.
+> The cases below target the free functions directly.
 
 
 **TC-NKEY-01 — Number-aware ordering: `file2` before `file10`**
@@ -703,6 +771,13 @@ returning plain data. Adversarial set, not just happy path.
   six keys under different names (`sup`,`nas_sup`,…); item index 3 carries the correct six macula
   label keys `S,NS,NI,I,TI,TS`. A second parametrised variant has the non-macula object at index 2
   and **no** correct item anywhere.
+  **Fixture constraint (Round 3, Round 2 finding 5):** the index-2 "non-macula" object must **omit
+  at least one** of the six stripped macula labels `S, NS, NI, I, TI, TS`. RNFL's *stripped* label
+  set (`S, SN, NS, N, NI, IN, I, IT, TI, T, TS, ST`) is a **superset** of the macula six, so an
+  object populated with RNFL stripped labels would satisfy `all(k in data for k in labels)`
+  (`main.py:1280`) and be wrongly matched — silently inverting this test. The `12_*`-prefixed RNFL
+  keys and the `sup`/`nas_sup`/… names given above are both safe; a raw stripped-RNFL-label object
+  is not.
 - Steps: 1) call `SectorPanel._try_auto_macula(ds)` for both variants.
 - Expected: 1) variant A → result "found" from **item 3** (recorded index 3); the index-2 item is
   skipped by `if not all(k in data for k in labels): continue` (`main.py:1280`) even though it is
@@ -751,7 +826,7 @@ returning plain data. Adversarial set, not just happy path.
   format-name check.
 
 **TC-A2P-04 — Single-channel array on the colour branch falls through to grayscale**
-- Level Unit · Priority P1 · medical-correctness · Traces SRS-023 AC-023-3 + SRS-024 Known deviation 2 · finding M2
+- Level Unit · Priority P1 · medical-correctness · Traces SRS-024 Known deviation 2 (neighbour PASS for AC-023-3 / AC-024-3: TC-IMG-03, TC-IMG-54) · finding M2
 - Data: `uint8` array shape `(4, 6)` passed with `is_color=True` (as unresolved `PALETTE COLOR`
   indices would be).
 - Steps: 1) call `array_to_qpixmap(arr, wc=0, ww=1, is_color=True)` (real signature, 4th arg
@@ -1046,8 +1121,11 @@ is never called — `_setup_ui` / `_on_accept` / `get_result_value` are driven d
 - Deviation: PASS.
 
 **TC-TREE-23 — `load_file` clears the filter field without re-running `filter()` on the old tree**
-- Level Widget · Priority P1 · Traces SRS-014 AC-014-11
-- Fixtures: full main window; two synthetic files; a spy wrapping `DicomTagTree.filter`.
+- Level Integration · Priority P1 · Traces SRS-014 AC-014-11
+- Fixtures: full main window; two synthetic files; a spy wrapping `DicomTagTree.filter`. The filter
+  input is a main-window **toolbar** `QLineEdit` wired to `DicomTagTree.filter`, not a
+  `DicomTagTree` member, and the case drives `load_file` on the whole `DicomViewerApp` — two
+  components wired through the app, so this is Integration per TEST_PLAN §2.
 - Steps: 1) `load_file(A)`; 2) type `PatientName` into the toolbar filter field (tree now filtered);
   3) reset the `filter` spy's call count; 4) `load_file(B)`; 5) inspect the filter field text and
   the spy.
@@ -1057,7 +1135,10 @@ is never called — `_setup_ui` / `_on_accept` / `get_result_value` are driven d
   runs against the stale or the fresh tree from the clear itself — AC-014-11. A normal user
   keystroke in the field afterwards still calls `filter` (control assertion).
 - Deviation: PASS. Notes: Round 2 — dedicated case for the AC-014-11 "signals blocked" clause,
-  previously only asserted indirectly via TC-OPEN-11. Closes that GAP entry.
+  previously only asserted indirectly via TC-OPEN-11. Closes that GAP entry. Round 3 (Round 2
+  finding 2) — relabelled Widget → Integration by the same criterion that moved TC-TREE-22 in
+  Round 1: it exercises the main-window toolbar filter widget through `DicomViewerApp.load_file`,
+  not `DicomTagTree` in isolation.
 
 **TC-TREE-24 — `filter()` with a string that matches nothing hides every row and does not raise**
 - Level Widget · Priority P2 · Traces SRS-014 AC-014-2, AC-014-9
@@ -1088,8 +1169,9 @@ from the label pixmap / scroll-area viewport.
 - Fixtures: `ds_monochrome1(frames=1)` with a stored ramp `0..4095`, no `WindowCenter`/`WindowWidth`.
 - Steps: 1) `load_dataset(ds)`; 2) read the rendered 8-bit value at the pixel whose stored value is `0` and at the pixel whose stored value is `4095`.
 - Expected: 2) stored `0` renders near `255` (bright); stored `4095` renders near `0` (dark) — AC-024-4. Assert against the corrected direction, not the code's own comment.
-- Deviation: PASS. Notes: the *global-max* and *window-order* faults in the same block are
-  TC-IMG-08 / TC-IMG-09, not this case.
+- Deviation: PASS. Notes: the *window-order* fault (M5, SRS-027 Known deviation 1) is TC-IMG-08;
+  the whole-array inversion *reference* is TC-IMG-09 (PASS — AC-024-4 mandates it) — not this case.
+  This case asserts only inversion *direction*.
 
 **TC-IMG-03 — RGB colour dataset renders on the colour branch, W/L hidden**
 - Level Widget · Priority P1 · Traces SRS-023 AC-023-3, SRS-024 AC-024-3, SRS-026 AC-026-1
@@ -1135,15 +1217,30 @@ from the label pixmap / scroll-area viewport.
   (or inverted alongside the data); a MONOCHROME1 file that supplies a window renders the same as
   the acquiring device intended. `xfail(strict=True)`.
 
-**TC-IMG-09 — Multi-frame MONOCHROME1 inverted against a global maximum**
-- Level Widget · Priority P1 · medical-correctness · Traces SRS-024 Known deviation · finding M5 (second fault)
-- Fixtures: `ds_multiframe_gray(3)` as MONOCHROME1, frame 0 max = 1000, frame 2 max = 4000.
-- Steps: 1) `load_dataset(ds)`; 2) inspect the inversion reference used per frame.
-- Expected (baseline): 1) every frame inverted against `arr.max()` over the whole volume (4000), not each frame's own maximum, so frame 0's contrast is compressed.
-- Deviation: **EXPECTED-FAIL (M5)**. Asserts no AC as satisfied today — the MONOCHROME1
-  *direction* (AC-024-4) is verified separately and positively by **TC-IMG-55**; this case locks
-  in only the global-max-vs-per-frame-max deviation. *Target after fix:* inversion is per displayed
-  frame (or the window is inverted, not the data). `xfail(strict=True)`.
+**TC-IMG-09 — Multi-frame MONOCHROME1: inversion reference is the whole-array maximum taken before frame splitting**
+- Level Widget · Priority P1 · Traces SRS-024 AC-024-4
+- Fixtures: `ds_multiframe_gray(3)` as MONOCHROME1 with per-frame distinguishable ramps (frame 0
+  stored range `[0, 1000]`, frame 2 stored range `[0, 4000]`), no `WindowCenter`/`WindowWidth`.
+- Steps: 1) `load_dataset(ds)`; 2) determine the scalar subtracted from every frame during
+  inversion — spy on the array op, or compare frame 0's rendered output against the value predicted
+  by a whole-volume-max inversion (`4000 - value`) versus a per-frame-max inversion
+  (`1000 - value`).
+- Expected: 2) every frame is inverted as `WHOLE_MAX - value`, where `WHOLE_MAX` is the maximum of
+  the **entire decoded array** (4000 here) taken **before** the array is split into frames — the
+  behaviour AC-024-4 specifies verbatim ("subtracting each value from the maximum of the whole
+  decoded array, taken before any frame splitting"). Frame 0, whose own maximum is 1000, is
+  therefore inverted against 4000 and its rendered contrast is compressed relative to a per-frame
+  inversion; per the spec as written this is **conforming** — AC-024-4.
+- Deviation: PASS. Notes: **recast from EXPECTED-FAIL to PASS in Round 3 (Round 2 finding 1).**
+  Round 2 grounded this case on a "SRS-024 Known deviation" that does not exist — SRS-024's three
+  Known deviations are YBR-silent (M3), PALETTE COLOR (M2) and Modality-LUT (M1), and AC-024-4 as
+  written at `e10dfd5` *mandates* the whole-array reference. Code-review finding M5's "second
+  fault" argues a per-displayed-frame maximum is medically correct (it avoids compressing contrast
+  on mixed-range series); adopting it is a **spec change**, not a bug fix — it would add an SRS-024
+  Known deviation and move this case to EXPECTED-FAIL. That divergence is logged for the
+  requirements owner under "Coverage gaps & open questions". The `medical-correctness` tag was
+  dropped here because the failure mode of this PASS assertion *is* the M5-preferred behaviour.
+  Inversion *direction* (independent of the reference value) is covered by TC-IMG-02 and TC-IMG-55.
 
 **TC-IMG-55 — Multi-frame MONOCHROME1: inversion direction is correct in every frame (PASS split from TC-IMG-09)**
 - Level Widget · Priority P1 · medical-correctness · Traces SRS-024 AC-024-4
@@ -1153,10 +1250,13 @@ from the label pixmap / scroll-area viewport.
   that frame's **minimum** stored value and at the pixel with its **maximum** stored value.
 - Expected: 2) in every frame the stored-minimum pixel renders **brighter** than the
   stored-maximum pixel (MONOCHROME1: low stored value → bright) — AC-024-4. This holds today: the
-  global-max bug (TC-IMG-09) compresses contrast but does not reverse the ordering.
-- Deviation: PASS. Notes: Round 2 split — un-entangles AC-024-4's positive verification from the
-  M5 xfail. If a fix accidentally flips the direction this PASS case fails independently of
-  TC-IMG-09.
+  whole-array inversion reference (TC-IMG-09) compresses contrast but does not reverse the
+  ordering.
+- Deviation: PASS. Notes: Round 2 split — un-entangles AC-024-4's positive verification of
+  inversion *direction* from the M5 concern. `medical-correctness` tag retained (Round 2 finding 4):
+  a direction flip is a genuine wrong-image fault. If a fix accidentally flips the direction this
+  PASS case fails independently of TC-IMG-09 (which, since Round 3, verifies only the reference
+  value, also as PASS).
 
 **TC-IMG-10 — Absent window attributes: auto-window from first frame min/max**
 - Level Widget · Priority P1 · Traces SRS-027 AC-027-3, AC-027-5, AC-027-6
@@ -1494,8 +1594,9 @@ from the label pixmap / scroll-area viewport.
   visibility; 3) confirm a pixmap is shown and `load_dataset` did not raise.
 - Expected: 1/2) the dataset is classed as **colour**, the Center/Width controls are **hidden** —
   AC-024-3, AC-026-1; 3) an image is displayed (placeholder gone), no exception escapes
-  `load_dataset` — AC-023-1. This holds today regardless of pydicom version (on the failing path
-  the bare `except` swallows the conversion error and a — wrongly coloured — image still renders).
+  `load_dataset` — AC-023-1. This holds today regardless of pydicom version **because** the bare
+  `except: pass` at `main.py:517-522` swallows the conversion error (code-review M3) and a —
+  wrongly coloured — image still renders; "renders without raising" here is not clean behaviour.
 - Deviation: PASS. Notes: Round 2 split — the *correctness* of the YBR→RGB conversion (AC-024-5)
   is the deviation and lives in TC-IMG-51; this case keeps only the classification/robustness part
   that conforms today, so it is not lost when M3 is fixed.
@@ -1754,7 +1855,7 @@ Headless `QApplication`. `SectorPanel` constructed standalone; `QInputDialog.get
   `xfail(strict=True)`.
 
 **TC-SPANEL-13 — Write-back failure shows a *Save Failed* warning naming the error (PASS split from TC-SPANEL-10)**
-- Level Widget · Priority P0 · medical-correctness · Traces SRS-032 AC-032-11
+- Level Widget · Priority P0 · Traces SRS-032 AC-032-11
 - Fixtures: `ds_topcon("rnfl")` loaded with a real originating tag; monkeypatch the JSON
   write / re-serialise step to raise a distinctive exception; `getText` → `("81", True)`;
   `QMessageBox.warning` spy.
@@ -1766,6 +1867,10 @@ Headless `QApplication`. `SectorPanel` constructed standalone; `QInputDialog.get
   attempted — not about the dialog being absent.)
 - Deviation: PASS. Notes: Round 2 split — un-entangles AC-032-11's positive verification from the
   D3 ordering xfail (TC-SPANEL-10). When D3 is fixed and TC-SPANEL-10 flips, this case still holds.
+  Round 3 (Round 2 finding 4) — `medical-correctness` tag removed: this case asserts an *error
+  dialog appears*, not a wrong stored value, so its failure means a missing dialog, not a
+  convincing wrong value. **P0 retained** — the D3 cluster / data-loss path already prevents its
+  scheduling being deferred behind string checks.
 
 **TC-SPANEL-10 — Write-back raises but the wheel was already repainted (D3 deviation 2, deviation only)**
 - Level Widget · Priority P0 · medical-correctness · Traces SRS-032 Known deviation 2 · finding D3
@@ -2790,7 +2895,7 @@ row keeps the `xfail` case.
 | AC-011-3 | TC-FMT-03 |
 | AC-011-4 | TC-FMT-04 |
 | AC-011-5 | TC-FMT-05 |
-| AC-011-6 | TC-FMT-06 (both sentences — Round 2), TC-TREE-10 |
+| AC-011-6 | TC-FMT-06 (sentence 1 = binary/Pixel-Data size-0; sentence 2 = SQ-length-raises propagates, case (c) corrected Round 3), TC-TREE-10 |
 | AC-011-7 | TC-FMT-07 |
 
 ### [SRS-012](requirements/SRS-012-represent-sequences-as-nested-items.md) — Nested sequences (Implemented)
@@ -2939,7 +3044,7 @@ row keeps the `xfail` case.
 | AC-024-1 | TC-IMG-04 |
 | AC-024-2 | TC-IMG-01 |
 | AC-024-3 | TC-IMG-03, TC-IMG-54 (PALETTE, PASS — Round 2), TC-IMG-56 (YBR, PASS — Round 2) |
-| AC-024-4 | TC-IMG-02, TC-IMG-55 (multi-frame direction, PASS — Round 2) |
+| AC-024-4 | TC-IMG-02 (direction), TC-IMG-09 (whole-array inversion reference, PASS — Round 3), TC-IMG-55 (multi-frame direction, PASS — Round 2) |
 | AC-024-5 | TC-A2P-03 (channel order), TC-IMG-51 (xfail M3, conditional) |
 | AC-024-6 | TC-IMG-04 |
 | *deviation 1 (YBR silent fail)* | TC-IMG-51 (xfail M3) |
@@ -3148,13 +3253,38 @@ row keeps the `xfail` case.
 
 ## Coverage gaps & open questions
 
+### Requirements-owner decision needed — code-review M5 "second fault" vs AC-024-4 (Round 3)
+
+**Status: unresolved spec question, escalated to the requirements owner. Not a test-case defect.**
+
+AC-024-4 states, verbatim: *"A MONOCHROME1 image is inverted by subtracting each value from the
+maximum of the whole decoded array, taken before any frame splitting, so low stored values render
+bright."* The implementation (`main.py:524-526`, `arr = arr.max() - arr` at line 526, before the
+frame split at line 528) matches this exactly, and SRS-024 records **no** Known deviation for it.
+
+Code-review finding **M5** ("second fault", `code-review.md:123`) argues the whole-array maximum is
+**medically wrong** on a multi-frame series with per-frame dynamic ranges: every frame is inverted
+against a global maximum rather than its own, so lower-range frames open with compressed contrast.
+M5 proposes a per-displayed-frame maximum instead.
+
+This is a **specification change, not a bug fix**: the code conforms to AC-024-4 as written.
+**TC-IMG-09** therefore asserts the global-max behaviour as **PASS** (recast from EXPECTED-FAIL in
+Round 3, Round 2 finding 1). If the requirements owner accepts M5:
+
+- AC-024-4 is amended to specify a per-frame inversion reference;
+- a new SRS-024 Known deviation is added for the current global-max code;
+- **TC-IMG-09 moves back to `EXPECTED-FAIL (M5)`** and its matrix row moves to the deviation block.
+
+Until that ruling, TC-IMG-09 stays PASS and this item stays open. TC-IMG-02 and TC-IMG-55 cover
+inversion *direction* and are unaffected either way.
+
 ### ACs not fully covered
 
 | AC | Status | Reason |
 |---|---|---|
 | AC-004-1 | **Partial / GAP** | The "launch by Finder double-click while not running" half needs a real signed macOS bundle and a Finder-driven launch. TC-E2E-09 covers the argument-launch half on macOS CI; the Finder gesture itself is manual. No in-process substitute exists. |
-| AC-014-11 | **Covered (Round 2)** | Dedicated case **TC-TREE-23** spies on `DicomTagTree.filter` during `load_file` and asserts it is not invoked by the field-clear; TC-OPEN-11 remains as the "field is cleared" assertion. Round 1 GAP closed. |
-| AC-011-6 (2nd sentence) | **Covered (Round 2)** | **TC-FMT-06** now carries a direct `format_value` assertion (`pytest.raises`) that a `len()` raising outside the Pixel-Data / binary-VR branches is un-guarded and propagates — the exact contract TC-TREE-10 relies on. Round 1 GAP closed. |
+| AC-014-11 | **Covered (Round 2)** | Dedicated case **TC-TREE-23** (Integration since Round 3) spies on `DicomTagTree.filter` during `load_file` and asserts it is not invoked by the field-clear; TC-OPEN-11 remains as the "field is cleared" assertion. Round 1 GAP closed. |
+| AC-011-6 (2nd sentence) | **Covered (Round 2; case body corrected Round 3)** | **TC-FMT-06** case (c) now uses an **SQ** element whose `.value.__len__` raises and asserts (`pytest.raises`) that the exception propagates out of `format_value` — the SQ branch (`main.py:78`) calls `len()` **un-guarded**, unlike the Pixel-Data / binary-VR branches. This is the exact contract TC-TREE-10 relies on at the tree level. Round 2's case (c) used a non-binary/non-SQ element, a path with no `len()` call; Round 2 finding 3 flagged it and Round 3 fixed the case body. Round 1 GAP closed. |
 | AC-036-* under Quit | **xfail, runtime-dependent** | TC-SHELL-05 locks in the deviation but its outcome depends on the shipped Qt 6 point release (see SRS-036 Known deviation). Marked `xfail(strict=False)`; needs a decision on the pinned Qt version before it can be `strict`. |
 | AC-024-5 | **xfail, conditional** | TC-IMG-51's pass/fail depends on whether the installed pydicom is v2 (import path present) or v3 (relocated to `pydicom.pixels`). Needs the CI matrix decision from TEST_PLAN §6 / finding S2 before it can be deterministic. |
 | Packaged-build behaviour (TC-E2E-09) | **Cannot run here** | No `dist/` output and no display in this environment. Belongs to the packaging-CI tier (TEST_PLAN §3.14, §8); listed for completeness only. |
@@ -3212,15 +3342,28 @@ No AC is left with **zero** planned coverage except the Finder-double-click half
 
 ## Document status
 
-**Round 2 revision.** 287 test cases across 14 subsections (Unit ~69, Widget ~119, Integration
-~86, E2E 13). Round 2 added 11 cases (`TC-RNFL-11`, `TC-MAC-10`, `TC-IMG-54`, `TC-IMG-55`,
+**Round 3 final.** 287 test cases across 14 subsections (Unit ~69, Widget ~118, Integration ~87,
+E2E 13 — Round 3 moved `TC-TREE-23` from Widget to Integration; no cases were added or removed).
+Round 3 is an edit-only pass against the Round 2 product-owner review (verdict *Approve with
+changes*, no blockers): it recast **TC-IMG-09** from EXPECTED-FAIL to PASS against AC-024-4's
+global-max clause and restored its traceability-matrix row (Round 2 finding 1); relabelled
+**TC-TREE-23** Widget → Integration (finding 2); corrected **TC-FMT-06** case (c) to an
+SQ-length-raises element so AC-011-6 sentence 2 is genuinely exercised (finding 3); dropped the
+`medical-correctness` tag from **TC-SPANEL-13**, P0 retained (finding 4); added a fixture
+constraint to **TC-MAC-10** guarding against RNFL-stripped-label collision (finding 5); and
+applied six minor wording fixes. The code-review-M5-vs-AC-024-4 divergence is escalated to the
+requirements owner as a dedicated item in "Coverage gaps & open questions".
+
+Round 2 (for reference) added 11 cases (`TC-RNFL-11`, `TC-MAC-10`, `TC-IMG-54`, `TC-IMG-55`,
 `TC-IMG-56`, `TC-SPANEL-13`, `TC-OPEN-27`, `TC-OPEN-28`, `TC-E2E-11`, `TC-TREE-23`, `TC-TREE-24`),
-split 6 entangled strict-xfail cases into PASS + deviation-only pairs, relabelled 11 cases'
-test-level, and folded in every product-owner ruling (env-var self-test seam; free-function
-extraction of `_is_browsable` / `_natural_key`; AC-033 "on every load" includes re-loading the
-same file; the AC count reconciled to **295**, matrix re-verified complete; `TC-TREE-22` →
-Integration; `TC-OPEN-25` → Unit/static). Numbering is stable — no existing ID was renumbered or
-reused. See the **Revision history** section near the top for the per-item mapping. Still open:
-the D2 fault-injection fixture (Phase-0 build task) and the Finder-double-click half of AC-004-1
-(needs a real macOS bundle).
+split 6 entangled strict-xfail cases into PASS + deviation-only pairs (the TC-IMG-09 / TC-IMG-55
+split is now PASS on both halves after Round 3), relabelled 11 cases' test-level, and folded in
+every product-owner ruling (env-var self-test seam; free-function extraction of `_is_browsable` /
+`_natural_key`; AC-033 "on every load" includes re-loading the same file; the AC count reconciled
+to **295**, matrix re-verified complete; `TC-TREE-22` → Integration; `TC-OPEN-25` → Unit/static).
+
+Numbering is stable — no existing ID was ever renumbered or reused. See the **Revision history**
+section near the top for the per-item mapping. Still open: the D2 fault-injection fixture (Phase-0
+build task), the Finder-double-click half of AC-004-1 (needs a real macOS bundle), and the
+requirements-owner ruling on code-review M5 vs AC-024-4.
 
