@@ -511,15 +511,8 @@ def test_TC_IMG_34_slider_width_floored_dataset_width_not(qtbot):
     assert p._ww >= 1                        # slider value floored at 1 before use
 
 
-# ── TC-IMG-35 (EXPECTED-FAIL P1) ────────────────────────────────────────────
+# ── TC-IMG-35 ────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-026 limitation / finding P1: a window/level change rebuilds the "
-    "pixmap for every frame, not just the visible one. Target after fix: the "
-    "pixmap cache is lazy and per-frame; one slider tick triggers exactly one "
-    "windowing pass.",
-)
 def test_TC_IMG_35_wl_change_rewindows_only_visible_frame(qtbot):
     p = _panel(qtbot)
     p.load_dataset(ds_multiframe_gray(20))

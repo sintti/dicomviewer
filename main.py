@@ -322,6 +322,40 @@ def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
     return rgb.astype(np.uint8)
 
 
+class _FramePixmaps:
+    """Lazily windowed, per-frame pixmap cache.
+
+    Windowing and encoding a frame is the expensive part of the display path, so
+    frames are rendered on first access and kept. A window/level change replaces
+    the whole cache, which means only the frame actually on screen is re-rendered
+    rather than every frame in the series on every slider tick.
+
+    Behaves as a read-only sequence of QPixmap so callers can index it directly.
+    """
+
+    def __init__(self, frames: list[np.ndarray], wc: float, ww: float, is_color: bool):
+        self._frames = frames
+        self._wc = wc
+        self._ww = ww
+        self._is_color = is_color
+        self._cache: dict[int, QPixmap] = {}
+
+    def __len__(self) -> int:
+        return len(self._frames)
+
+    def __getitem__(self, index: int) -> QPixmap:
+        if index < 0:
+            index += len(self._frames)
+        if not 0 <= index < len(self._frames):
+            raise IndexError(index)
+        pixmap = self._cache.get(index)
+        if pixmap is None:
+            pixmap = array_to_qpixmap(
+                self._frames[index], self._wc, self._ww, self._is_color)
+            self._cache[index] = pixmap
+        return pixmap
+
+
 def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QPixmap:
     """Convert a numpy frame array to a QPixmap applying window/level for grayscale."""
     if is_color:
@@ -780,10 +814,13 @@ class DicomImagePanel(QWidget):
         self._ww_slider.blockSignals(False)
 
     def _rebuild_pixmaps(self):
-        self._pixmaps = [
-            array_to_qpixmap(f, self._wc, self._ww, self._is_color)
-            for f in self._raw_frames
-        ]
+        self._pixmaps = _FramePixmaps(
+            self._raw_frames, self._wc, self._ww, self._is_color)
+        if self._raw_frames:
+            # Render the visible frame eagerly so a frame the renderer cannot
+            # handle is reported by the caller's guard here, rather than later
+            # from a paint path where there is nowhere to report it.
+            self._pixmaps[min(self._current_frame, len(self._raw_frames) - 1)]
 
     def _show_frame(self, index: int):
         if not self._pixmaps:
