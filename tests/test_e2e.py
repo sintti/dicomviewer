@@ -319,12 +319,6 @@ def test_TC_E2E_08_corrupt_pdf_shows_inplace_error(qtbot, tmp_path, qmb):
 
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="finding S3: after a sector edit the (3F93,1023) UN element holds a "
-    "str, so Save into the same file is liable to raise / change the element "
-    "type. Target after fix: the bytes/UN type is preserved and Save succeeds.",
-)
 def test_TC_E2E_08_un_vr_save_survives(qtbot, tmp_path, qid, qmb):
     qid("80", True)
     qmb()

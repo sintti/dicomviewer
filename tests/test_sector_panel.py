@@ -267,17 +267,9 @@ def test_TC_SPANEL_10_writeback_failure_leaves_wheel_consistent(qtbot, qid, qmb,
     assert p._rnfl_widget._values[7] != 81.0     # target: not repainted on failure
 
 
-# ── TC-SPANEL-11 (EXPECTED-FAIL S3) ────────────────────────────────────────
+# ── TC-SPANEL-11 ────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-032 Known deviation 3 / finding S3: _edit_sector writes "
-    "json_elem.value = json.dumps(...), a str, regardless of the element's "
-    "original bytes/UN type, so a (3F93,1023) read as UN bytes becomes a str and "
-    "save_as is liable to raise at encode time. Target after fix: the read "
-    "captures was_bytes and the write re-encodes so the element keeps its type.",
-)
 def test_TC_SPANEL_11_payload_type_round_tripped(qtbot, qid):
     qid("80", True)
     p = _panel(qtbot)

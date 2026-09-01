@@ -6,6 +6,7 @@ import os
 import re
 import json
 import math
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -1267,9 +1268,13 @@ class SectorPanel(QWidget):
         try:
             json_elem = self._dataset[0x3F93, 0x101F].value[item_idx][0x3F93, 0x1023]
             raw = json_elem.value
-            data = json.loads(raw if isinstance(raw, str) else raw.decode())
+            # Preserve the element's original payload type: (3F93,1023) is UN in
+            # real Topcon files, whose value must stay bytes or save_as raises.
+            was_bytes = isinstance(raw, (bytes, bytearray))
+            data = json.loads(bytes(raw).decode() if was_bytes else raw)
             data[json_keys[sector_idx]] = str(new_val)
-            json_elem.value = json.dumps(data)
+            payload = json.dumps(data)
+            json_elem.value = payload.encode() if was_bytes else payload
             self.data_modified.emit()
         except Exception as e:
             QMessageBox.warning(self, "Save Failed", f"Could not update DICOM tag:\n{e}")
@@ -1751,9 +1756,31 @@ class DicomViewerApp(QMainWindow):
             self._write_dataset(path)
 
     def _write_dataset(self, path: str):
+        # Write to a temp file alongside the target, then atomically replace it, so a
+        # failure part-way through encoding can never truncate the original file.
+        directory = os.path.dirname(os.path.abspath(path))
         try:
-            self._dataset.save_as(path)
+            fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".dcmsave-", suffix=".tmp")
+            os.close(fd)
         except Exception as e:
+            QMessageBox.critical(self, "Save Failed", f"Could not create temp file:\n{e}")
+            return
+
+        try:
+            self._dataset.save_as(tmp_path)
+            # mkstemp creates the temp 0600; carry the target's own mode across so a
+            # save does not silently tighten permissions on an existing file.
+            if os.path.exists(path):
+                try:
+                    os.chmod(tmp_path, os.stat(path).st_mode & 0o7777)
+                except OSError:
+                    pass
+            os.replace(tmp_path, path)
+        except Exception as e:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
             QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
             return
 

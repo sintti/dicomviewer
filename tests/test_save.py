@@ -185,17 +185,8 @@ def test_TC_SAVE_07_failed_save_critical_dialog_indicator_stays(qtbot, tmp_path,
     assert app._modified is True
 
 
-# ── TC-SAVE-08 (EXPECTED-FAIL D2) ──────────────────────────────────────────
+# ── TC-SAVE-08────────────────────────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-034 Known deviation 1 / finding D2: _write_dataset calls "
-    "Dataset.save_as directly on the target path, so a write that fails partway "
-    "leaves the original truncated/corrupted with no backup or temp file. Target "
-    "after fix: write to a temp file in the same directory then os.replace onto "
-    "the target, unlinking the temp on failure so the original is byte-for-byte "
-    "unchanged.",
-)
 def test_TC_SAVE_08_interrupted_write_destroys_original(qtbot, tmp_path, qmb, monkeypatch):
     qmb()
     path = _save_ds(ds_flat_multivr(), tmp_path / "in.dcm")
@@ -344,17 +335,9 @@ def test_TC_SAVE_14_round_trip_fidelity_all_vr_families_and_na(qtbot, tmp_path, 
     assert "n/a" in [str(v) for v in rd[0x00280030].value]
 
 
-# ── TC-SAVE-15 (EXPECTED-FAIL S3) ──────────────────────────────────────────
+# ── TC-SAVE-15 ──────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-032 Known deviation 3 / finding S3: a str (json.dumps result) is "
-    "assigned to the (3F93,1023) UN element on a sector edit, so Save either "
-    "raises at encode time or writes a file whose element type has changed from "
-    "bytes to str. Target after fix: the original bytes/UN type is captured on "
-    "read and restored on write so Save succeeds and the element keeps VR UN.",
-)
 def test_TC_SAVE_15_sector_json_payload_type_not_round_tripped(qtbot, tmp_path, qid, qmb):
     qid("80", True)
     qmb()
