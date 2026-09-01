@@ -30,6 +30,8 @@ limitations were surfaced or consolidated during test automation.
 | [L-SRS-014-017](l-srs-014-017-filter-not-reapplied-after-edit.md) | Low (documented limitation) | Usability | Limitation: an active tag filter is not re-applied after an edit |
 | [L-SRS-036](l-srs-036-quit-does-not-persist-geometry.md) | Low (documented limitation) | Usability | Limitation: File → Quit does not persist window geometry / splitter layout |
 
+> A phased implementation plan for all of these is in [`aidocs/FIX_PLAN.md`](../FIX_PLAN.md).
+
 ## Suggested order (from the code review's "What I would do first")
 
 1. **D2** — make saving atomic (temp file + `os.replace`). Removes the one failure mode that destroys a patient file.
