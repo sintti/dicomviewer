@@ -267,24 +267,13 @@ def test_TC_FOLDER_15_unsaved_changes_dialog_contents(qtbot, tmp_path, qmb):
 
 # ── TC-FOLDER-16 ─────────────────────────────────────────────────────────────
 
-_XF = pytest.mark.xfail(
-    strict=True,
-    reason="SRS-009 Known deviation / finding D1: the unsaved-edit guard is only "
-    "enforced on the folder prev/next path. File->Open, Open Recent, drag-and-drop "
-    "and the macOS FileOpen event all call load_file directly with no prompt, and "
-    "closeEvent never checks _modified. Target after fix: the guard runs at the "
-    "load_file entry point and in a closeEvent override that calls event.ignore() "
-    "when the guard aborts.",
-)
-
-
 @pytest.mark.parametrize("path_id", [
-    pytest.param("open_dialog", marks=_XF),
-    pytest.param("recent", marks=_XF),
-    pytest.param("drag_drop", marks=_XF),
-    pytest.param("file_open_event", marks=_XF),
+    "open_dialog",
+    "recent",
+    "drag_drop",
+    "file_open_event",
     "folder_nav",
-    pytest.param("close_event", marks=_XF),
+    "close_event",
 ])
 def test_TC_FOLDER_16_unsaved_guard_across_switch_paths(qtbot, tmp_path, qfd, path_id):
     app = _app(qtbot)

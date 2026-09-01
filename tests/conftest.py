@@ -38,6 +38,21 @@ def _qapp_session(qapp):
     return qapp
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _default_discard_on_close(_qapp_session):
+    """Give ``QMessageBox.question`` a non-blocking default for the whole session.
+
+    Finding D1's fix runs the unsaved-edit guard from ``closeEvent``, and
+    ``qtbot`` closes registered widgets *after* the per-test ``monkeypatch``
+    stubs have been undone -- so a test that ends dirty would reach the real
+    modal there and hang the run. Installing the default directly (not via
+    monkeypatch) means a test's own ``qmb`` stub still takes precedence and is
+    restored to this safe default rather than to the blocking original.
+    """
+    QMessageBox.question = staticmethod(
+        lambda *a, **k: QMessageBox.StandardButton.Discard)
+
+
 @pytest.fixture
 def app_module():
     """The imported application module (``main``)."""

@@ -1591,6 +1591,11 @@ class DicomViewerApp(QMainWindow):
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
             return
 
+        # Every way of switching files funnels through here, so this is the single
+        # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
+        if not self._confirm_discard_if_modified():
+            return
+
         try:
             ds = pydicom.dcmread(path, force=True)
         except Exception as e:
@@ -1676,9 +1681,7 @@ class DicomViewerApp(QMainWindow):
         new_index = self._folder_index + delta
         if not (0 <= new_index < len(self._folder_files)):
             return
-        if not self._confirm_discard_if_modified():
-            return
-        self.load_file(self._folder_files[new_index])
+        self.load_file(self._folder_files[new_index])   # guard runs inside load_file
 
     def _confirm_discard_if_modified(self) -> bool:
         """Prompt to save/discard unsaved edits. Returns False to cancel the switch."""
@@ -1865,6 +1868,9 @@ class DicomViewerApp(QMainWindow):
             self._splitter.setSizes([int(total * 0.4), int(total * 0.6)])
 
     def closeEvent(self, event):
+        if not self._confirm_discard_if_modified():
+            event.ignore()
+            return
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("splitter_state", self._splitter.saveState())
         super().closeEvent(event)
