@@ -25,7 +25,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QSize, QSettings, pyqtSignal, QRectF
 from PyQt6.QtGui import (
-    QAction, QDragEnterEvent, QDropEvent, QFont, QIcon,
+    QAction, QDragEnterEvent, QDropEvent, QFont, QFontDatabase, QIcon,
     QKeySequence, QPixmap, QImage,
     QPainter, QPen, QBrush, QColor
 )
@@ -43,6 +43,27 @@ except ImportError:                       # pydicom 2
         apply_color_lut, apply_modality_lut, convert_color_space,
     )
     _DECODER_CONVERTS_YBR = False
+
+
+def _monospace_font(point_size: int) -> QFont:
+    """The platform's own fixed-pitch UI face at the given size.
+
+    A specific macOS face was hardcoded here, which resolves to a proportional
+    fallback on other platforms and misaligns every tag-value column.
+    """
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    # Also state the intent on the request itself, so the substitution Qt picks
+    # when the exact system face is unavailable is still a monospaced one.
+    font.setStyleHint(QFont.StyleHint.Monospace)
+    font.setFixedPitch(True)
+    font.setPointSize(point_size)
+    return font
+
+
+def _key_hint(sequence) -> str:
+    """Render a shortcut in the platform's own key notation, e.g. " (Ctrl+O)"."""
+    text = QKeySequence(sequence).toString(QKeySequence.SequenceFormat.NativeText)
+    return f" ({text})" if text else ""
 
 
 def _resource_path(name: str) -> str:
@@ -229,7 +250,7 @@ class TagEditDialog(QDialog):
         elif vr == "SQ":
             layout.addWidget(QLabel("Sequence items as DICOM JSON (array of objects, one per item):"))
             self._edit_widget = QPlainTextEdit()
-            self._edit_widget.setFont(QFont("Menlo", 11))
+            self._edit_widget.setFont(_monospace_font(11))
             self._edit_widget.setMinimumHeight(320)
             try:
                 seq_list = [json.loads(item.to_json()) for item in (self._element.value or [])]
@@ -245,7 +266,7 @@ class TagEditDialog(QDialog):
                 layout.addWidget(QLabel(hint))
             layout.addWidget(QLabel("Value:"))
             self._edit_widget = QLineEdit()
-            self._edit_widget.setFont(QFont("Menlo", 12))
+            self._edit_widget.setFont(_monospace_font(12))
             self._edit_widget.setText(value_to_edit_str(self._element.value))
             layout.addWidget(self._edit_widget)
 
@@ -403,7 +424,7 @@ class DicomTagTree(QTreeWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.setColumnWidth(2, 240)
 
-        self.setFont(QFont("Menlo", 12))
+        self.setFont(_monospace_font(12))
         self.itemDoubleClicked.connect(self._on_double_click)
 
     def populate(self, dataset, parent_item=None):
@@ -1215,7 +1236,7 @@ class SectorConfigDialog(QDialog):
         self._val_edit.setPlaceholderText(
             ", ".join(["100"] * self._n)
         )
-        self._val_edit.setFont(QFont("Menlo", 11))
+        self._val_edit.setFont(_monospace_font(11))
         layout.addWidget(self._val_edit)
 
         buttons = QDialogButtonBox(
@@ -1679,7 +1700,8 @@ class DicomViewerApp(QMainWindow):
         self.addToolBar(toolbar)
 
         open_btn = QAction("Open…", self)
-        open_btn.setToolTip("Open DICOM file (⌘O)")
+        open_btn.setToolTip(
+            "Open DICOM file" + _key_hint(QKeySequence.StandardKey.Open))
         open_btn.triggered.connect(self.open_file_dialog)
         toolbar.addAction(open_btn)
 
@@ -1687,7 +1709,8 @@ class DicomViewerApp(QMainWindow):
 
         # Browse between DICOM files in the same folder
         self.prev_action = QAction("◀", self)
-        self.prev_action.setToolTip("Previous file in folder (⌥←)")
+        self.prev_action.setToolTip(
+            "Previous file in folder" + _key_hint("Alt+Left"))
         self.prev_action.setShortcut("Alt+Left")
         self.prev_action.setEnabled(False)
         self.prev_action.triggered.connect(lambda: self._navigate(-1))
@@ -1700,7 +1723,8 @@ class DicomViewerApp(QMainWindow):
         toolbar.addWidget(self.nav_label)
 
         self.next_action = QAction("▶", self)
-        self.next_action.setToolTip("Next file in folder (⌥→)")
+        self.next_action.setToolTip(
+            "Next file in folder" + _key_hint("Alt+Right"))
         self.next_action.setShortcut("Alt+Right")
         self.next_action.setEnabled(False)
         self.next_action.triggered.connect(lambda: self._navigate(1))

@@ -16,7 +16,7 @@ import pytest
 from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFontInfo
+from PyQt6.QtGui import QColor, QFontDatabase, QFontInfo
 from PyQt6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget
 
 from main import DicomTagTree, DicomViewerApp, format_value, tag_str
@@ -127,15 +127,12 @@ def test_TC_TREE_03_alternating_rows_and_single_selection():
 
 # ── TC-TREE-04 ───────────────────────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    sys.platform != "darwin",
-    strict=True,
-    reason="Known deviation (finding Q3): the tree hard-codes QFont('Menlo'), "
-    "which does not resolve to a fixed-pitch face off macOS. Target after fix: "
-    "QFontDatabase.systemFont(FixedFont) so QFontInfo(font).fixedPitch() is True "
-    "on every platform.",
-)
-def test_TC_TREE_04_rows_drawn_in_fixed_width_font():
+def test_TC_TREE_04_rows_drawn_in_fixed_width_font(qtbot):
+    # QFontDatabase must not be touched before a QGuiApplication exists, so this
+    # cannot be a collection-time skipif: requesting qtbot builds the app first.
+    if not QFontDatabase.families():
+        pytest.skip("this environment ships no fonts, so QFontInfo resolves to an "
+                    "empty family and reports fixedPitch False for every font")
     tree = DicomTagTree()
     assert QFontInfo(tree.font()).fixedPitch() is True
 

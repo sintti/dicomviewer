@@ -155,15 +155,8 @@ def test_TC_SHELL_10_shortcut_on_disabled_command_no_effect(qtbot, monkeypatch):
     assert calls == []
 
 
-# ── TC-SHELL-11 (EXPECTED-FAIL Q3) ────────────────────────────────────────
+# ── TC-SHELL-11 ────────────────────────────────────────
 
-@pytest.mark.xfail(
-    sys.platform != "darwin",
-    strict=True,
-    reason="SRS-038 Known deviation (finding Q3): toolbar tooltips hard-code macOS "
-    "key glyphs (⌘O, ⌥←/⌥→) on every platform. Target after fix: hints built from "
-    "QKeySequence.toString(NativeText) so a Windows tooltip shows Ctrl+O etc.",
-)
 def test_TC_SHELL_11_toolbar_tooltips_use_native_key_text(qtbot):
     app = _app(qtbot)
     tips = [app.prev_action.toolTip(), app.next_action.toolTip()]
