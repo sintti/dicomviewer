@@ -31,6 +31,12 @@ from PyQt6.QtGui import (
 )
 
 
+try:                                     # pydicom 3
+    from pydicom.pixels import apply_modality_lut
+except ImportError:                       # pydicom 2
+    from pydicom.pixel_data_handlers.util import apply_modality_lut
+
+
 def _resource_path(name: str) -> str:
     """Resolve a bundled resource path for dev runs and frozen builds."""
     base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
@@ -541,6 +547,15 @@ class DicomImagePanel(QWidget):
         photometric = photometric.strip()
 
         self._is_color = photometric not in ("MONOCHROME1", "MONOCHROME2")
+
+        # Modality LUT (Rescale Slope/Intercept) first, per the DICOM pipeline, so
+        # every later step -- inversion, windowing, the sliders -- works in the
+        # rescaled output units (Hounsfield for CT) the stored window refers to.
+        if not self._is_color:
+            try:
+                arr = apply_modality_lut(arr, ds)
+            except Exception:
+                pass                      # no / invalid modality LUT: use stored values
 
         # Convert YBR colour space → RGB
         if photometric in ("YBR_FULL", "YBR_FULL_422"):

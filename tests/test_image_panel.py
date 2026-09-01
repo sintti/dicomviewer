@@ -832,18 +832,9 @@ def test_TC_IMG_52_palette_lut_applied(qtbot):
     assert c.red() != c.green()              # colour, not grey
 
 
-# ── TC-IMG-53 (EXPECTED-FAIL M1) ────────────────────────────────────────────
+# ── TC-IMG-53 ────────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-024 Known deviation 3 / SRS-027 deviation 2 / finding M1: "
-    "RescaleSlope/RescaleIntercept are never applied, so a CT window "
-    "(centre 40, width 400 HU) is applied to raw stored values (~1064) and the "
-    "image renders in the wrong value space. Target after fix: slope*arr+intercept "
-    "(or apply_modality_lut) is applied once at load, before _raw_frames, so the "
-    "window operates in rescaled (Hounsfield) units.",
-)
 def test_TC_IMG_53_rescale_slope_intercept_applied(qtbot):
     # Stored ramp 0..2048; intercept -1024 -> HU range -1024..1024. A HU window
     # of centre 40 / width 400 covers HU [-160, 240] i.e. stored [864, 1264].
