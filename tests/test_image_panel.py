@@ -341,17 +341,8 @@ def test_TC_IMG_20_declared_multiframe_2d_array_falls_back_single(qtbot):
     assert len(p._raw_frames) == 1
 
 
-# ── TC-IMG-21 (EXPECTED-FAIL S1) ────────────────────────────────────────────
+# ── TC-IMG-21 ────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-025 Known deviation / finding S1: a 1-declared-frame dataset "
-    "whose decoded array is 3-D grayscale is not detected as multi-frame, is "
-    "passed on as one frame, and the renderer's two-dimension unpack raises "
-    "unguarded out of the panel. Target after fix: the rank mismatch is detected "
-    "or the render is guarded so the panel shows 'Cannot render image:' and the "
-    "load proceeds.",
-)
 def test_TC_IMG_21_one_declared_frame_3d_array_guarded(qtbot):
     arr = np.zeros((8, 64, 64), dtype=np.uint16)
     ds = _FakeDS(arr, PhotometricInterpretation="MONOCHROME2", NumberOfFrames=1)
@@ -628,16 +619,8 @@ def test_TC_IMG_44_pdf_opens_but_no_pages(qtbot, monkeypatch):
     assert p._image_label.text() == "PDF contains no renderable pages."
 
 
-# ── TC-IMG-45 (EXPECTED-FAIL S1) ────────────────────────────────────────────
+# ── TC-IMG-45 ────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-029 Known deviation / finding S1: the per-page rasterise loop is "
-    "outside any try, so a failure on one page propagates out of load_dataset "
-    "and doc.close() is skipped, leaking the MuPDF document and aborting the "
-    "rest of the load. Target after fix: per-page failures are caught, the "
-    "document is closed on every path, and the panel shows an in-place message.",
-)
 def test_TC_IMG_45_pdf_page_render_failure_guarded(qtbot, monkeypatch):
     import pymupdf
 

@@ -554,6 +554,16 @@ class DicomImagePanel(QWidget):
 
     # ── Public API ────────────────────────────────────────────────────────────
 
+    def _show_render_error(self, message: str):
+        """Show an in-place message in the display area, leaving _raw_frames alone."""
+        self._pixmaps = []
+        self._current_frame = 0
+        self._nav_widget.setVisible(False)
+        self._wl_widget.setVisible(False)
+        self._image_label.setPixmap(QPixmap())
+        self._image_label.setText(message)
+        self._image_label.setStyleSheet("color: gray; font-size: 13px;")
+
     def clear(self):
         self._raw_frames = []
         self._pixmaps = []
@@ -653,7 +663,14 @@ class DicomImagePanel(QWidget):
             self._wl_widget.setVisible(True)
 
         # ── Render & display ──
-        self._rebuild_pixmaps()
+        try:
+            self._rebuild_pixmaps()
+        except Exception as e:
+            # e.g. a 3-D array behind a declared NumberOfFrames of 1: the frame's
+            # rank does not match its photometric interpretation. The decode and
+            # the frame split did succeed, so _raw_frames is left as it is.
+            self._show_render_error(f"Cannot render image:\n{e}")
+            return
         self._nav_widget.setVisible(len(self._pixmaps) > 1)
         self._show_frame(0)
 
@@ -698,12 +715,28 @@ class DicomImagePanel(QWidget):
         self._is_color = True
         scale = fitz.Matrix(2.0, 2.0)  # 2× for crisp rendering
 
-        for page in doc:
-            pix = page.get_pixmap(matrix=scale, alpha=False)
-            arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.h, pix.w, 3)
-            self._raw_frames.append(arr.copy())
+        failed: list[int] = []
+        try:
+            for number, page in enumerate(doc, start=1):
+                try:
+                    pix = page.get_pixmap(matrix=scale, alpha=False)
+                    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+                        pix.h, pix.w, 3)
+                except Exception:
+                    failed.append(number)
+                    continue
+                self._raw_frames.append(arr.copy())
+        finally:
+            doc.close()      # never leak the MuPDF document, whatever happens above
 
-        doc.close()
+        if failed:
+            # Frame numbers would no longer line up with page numbers, so show what
+            # went wrong rather than a silently incomplete document.
+            pages = ", ".join(str(n) for n in failed)
+            self.clear()
+            self._image_label.setText(
+                f"Could not render PDF page(s): {pages}.")
+            return
 
         if not self._raw_frames:
             self._image_label.setText("PDF contains no renderable pages.")
