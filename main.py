@@ -1615,12 +1615,9 @@ class DicomViewerApp(QMainWindow):
 
     # ── Folder Browsing (◀ ▶) ───────────────────────────────────────────────────
 
-    # Extensions treated as DICOM. Extension-less files are also included, since
-    # many scanners write DICOM with no extension. Hidden dotfiles are skipped.
-    DICOM_EXTS = {".dcm", ".dicom"}
-
     # Kept as thin delegators to the module-level free functions so existing
-    # call sites and tests that target either form keep working.
+    # call sites and tests that target either form keep working. (DICOM_EXTS
+    # itself now lives only at module scope, next to _is_browsable/_natural_key.)
     _natural_key = staticmethod(_natural_key)
 
     def _is_browsable(self, name: str) -> bool:
