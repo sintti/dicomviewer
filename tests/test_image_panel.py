@@ -752,18 +752,9 @@ def test_TC_IMG_56_ybr_full_classed_colour_wl_hidden(qtbot):
     assert not p._image_label.pixmap().isNull()
 
 
-# ── TC-IMG-51 (EXPECTED-FAIL M3, conditional) ───────────────────────────────
+# ── TC-IMG-51 ───────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    reason="SRS-024 Known deviation 1 / finding M3: the YBR->RGB conversion "
-    "import path is pydicom-2 only; on pydicom 3 it moved to pydicom.pixels and "
-    "the bare 'except: pass' swallows the failure, so false colour is shown with "
-    "no message. Target after fix: module-scope import with a pydicom.pixels "
-    "fallback, an error shown on failure, and read-back pixels match the RGB "
-    "equivalents of the YBR input. Outcome is pydicom-version dependent.",
-    strict=False,
-)
 def test_TC_IMG_51_ybr_to_rgb_conversion_correct(qtbot):
     # YBR_FULL encoding of pure red (255,0,0) is approx (76, 85, 255). If the
     # conversion runs it reads back as red; if it is swallowed the raw YBR bytes

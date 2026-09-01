@@ -32,9 +32,17 @@ from PyQt6.QtGui import (
 
 
 try:                                      # pydicom 3
-    from pydicom.pixels import apply_color_lut, apply_modality_lut
+    from pydicom.pixels import (
+        apply_color_lut, apply_modality_lut, convert_color_space,
+    )
+    # pydicom 3's pixel backend decodes YBR_FULL/_422 straight to RGB
+    # (pixel_array's as_rgb default); converting again would corrupt the colours.
+    _DECODER_CONVERTS_YBR = True
 except ImportError:                       # pydicom 2
-    from pydicom.pixel_data_handlers.util import apply_color_lut, apply_modality_lut
+    from pydicom.pixel_data_handlers.util import (
+        apply_color_lut, apply_modality_lut, convert_color_space,
+    )
+    _DECODER_CONVERTS_YBR = False
 
 
 def _resource_path(name: str) -> str:
@@ -598,12 +606,14 @@ class DicomImagePanel(QWidget):
                 return
 
         # Convert YBR colour space → RGB
-        if photometric in ("YBR_FULL", "YBR_FULL_422"):
+        if photometric in ("YBR_FULL", "YBR_FULL_422") and not _DECODER_CONVERTS_YBR:
             try:
-                from pydicom.pixel_data_handlers.util import convert_color_space
                 arr = convert_color_space(arr, photometric, "RGB")
-            except Exception:
-                pass
+            except Exception as e:
+                # Never fall through silently: un-converted YBR renders as
+                # confident false colour, which is worse than no image at all.
+                self._image_label.setText(f"Cannot render image:\n{e}")
+                return
 
         # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
         # dataset's window is expressed against the stored (un-inverted) values,

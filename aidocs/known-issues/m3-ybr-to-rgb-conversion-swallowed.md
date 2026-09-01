@@ -1,4 +1,4 @@
-# M3 — YBR→RGB conversion failure is swallowed, via the legacy pydicom import path
+# M3 — YBR→RGB is converted twice on pydicom 3, giving false colour
 
 | | |
 |---|---|
@@ -15,15 +15,27 @@ On pydicom 3 a `YBR_FULL` image renders in false colour with no error message.
 
 ## Mechanism
 
-`load_dataset` does `from pydicom.pixel_data_handlers.util import convert_color_space` inside a `try` whose `except: pass` swallows any failure. That module is deprecated/relocated to `pydicom.pixels` on pydicom 3, so the import or the call fails and the raw YBR bytes are shown as RGB.
+Investigated during the fix; the original diagnosis below was wrong in its details.
+
+`load_dataset` called `convert_color_space` inside a `try` with a bare `except: pass`. The
+suspicion was that the legacy `pydicom.pixel_data_handlers.util` import fails on pydicom 3 and the
+failure is swallowed. It does not: on pydicom 3.0.2 that module is a working deprecation shim
+re-exporting `pydicom.pixels.processing.convert_color_space`.
+
+The real fault is a **double conversion**. pydicom 3's pixel backend decodes `YBR_FULL` /
+`YBR_FULL_422` straight to RGB (`pixel_array`'s `as_rgb=True` default), so `ds.pixel_array` already
+returns RGB. The app then ran YBR→RGB over data that was already RGB, and the second pass turned
+pure red (255, 0, 0) into roughly (75, 0, 0). The `except: pass` is still a real defect -- it would
+hide a genuine failure -- but it was not what produced the wrong colours here.
 
 ## Impact
 
-Wrong colours, silently, on a pydicom version bump. Confirmed still failing on the 3.0.2 deprecation shim in this repo's venv.
+Wrong colours, silently, on pydicom 3. Confirmed on 3.0.2 in this repo's venv.
 
 ## Target fix
 
-Module-scope import with a `pydicom.pixels` fallback; surface an in-place error on conversion failure instead of `except: pass`.
+Module-scope import with a `pydicom.pixels` fallback; convert only when the decoder has not
+already done so; and surface an in-place error on conversion failure instead of `except: pass`.
 
 ## Verification
 
