@@ -47,6 +47,34 @@ def _is_na(v) -> bool:
     return isinstance(v, str) and v.strip().lower() == "n/a"
 
 
+# Extensions treated as DICOM for folder browsing. Extension-less files are also
+# included, since many scanners write DICOM with no extension. Hidden dotfiles
+# are skipped.
+DICOM_EXTS = {".dcm", ".dicom"}
+
+
+def _natural_key(name: str):
+    """Sort key that orders file2 before file10 (number-aware).
+
+    Splits on digit runs; numeric runs compare as integers, alphabetic runs
+    compare case-folded.
+    """
+    return [int(t) if t.isdigit() else t.lower()
+            for t in re.split(r"(\d+)", name)]
+
+
+def _is_browsable(name: str) -> bool:
+    """True if *name* should appear in the folder-browsing sibling list.
+
+    Dotfiles are excluded; extension-less files and the DICOM_EXTS extensions
+    (case-insensitive) are included; every other extension is excluded.
+    """
+    if name.startswith("."):
+        return False
+    ext = os.path.splitext(name)[1].lower()
+    return ext == "" or ext in DICOM_EXTS
+
+
 def _parse_sector_value(v):
     """Parse a sector value: returns float for numbers, NA_VALUE for n/a markers."""
     if _is_na(v):
@@ -1591,17 +1619,12 @@ class DicomViewerApp(QMainWindow):
     # many scanners write DICOM with no extension. Hidden dotfiles are skipped.
     DICOM_EXTS = {".dcm", ".dicom"}
 
-    @staticmethod
-    def _natural_key(name: str):
-        """Sort key that orders file2 before file10 (number-aware)."""
-        return [int(t) if t.isdigit() else t.lower()
-                for t in re.split(r"(\d+)", name)]
+    # Kept as thin delegators to the module-level free functions so existing
+    # call sites and tests that target either form keep working.
+    _natural_key = staticmethod(_natural_key)
 
     def _is_browsable(self, name: str) -> bool:
-        if name.startswith("."):
-            return False
-        ext = os.path.splitext(name)[1].lower()
-        return ext == "" or ext in self.DICOM_EXTS
+        return _is_browsable(name)
 
     def _scan_folder(self, path: str):
         """Build the sorted list of sibling DICOM files and locate `path` in it."""
@@ -1861,10 +1884,38 @@ def main():
     app.set_window(window)
     window.show()
 
+    # Headless self-test seam: when DICOMVIEWER_SELFTEST is set, replace the
+    # blocking message boxes with stdout-printing shims, report the window
+    # title / tree state once the event loop is running, then quit. Lets a
+    # subprocess exercise the command-line argument path without a hung loop.
+    if os.environ.get("DICOMVIEWER_SELFTEST"):
+        _install_selftest_hooks(app, window)
+
     if len(sys.argv) > 1:
         window.load_file(sys.argv[1])
 
     sys.exit(app.exec())
+
+
+def _install_selftest_hooks(app, window):
+    from PyQt6.QtCore import QTimer
+
+    def _shim(*args, **kwargs):
+        title = args[1] if len(args) > 1 else kwargs.get("title", "")
+        print(f"DIALOG={title}", flush=True)
+        return QMessageBox.StandardButton.Ok
+
+    for _name in ("warning", "critical", "information", "question"):
+        setattr(QMessageBox, _name, staticmethod(_shim))
+
+    def _report():
+        root = window.tag_tree.invisibleRootItem()
+        row0 = root.child(0).text(0) if root.childCount() else ""
+        print(f"TITLE={window.windowTitle()}", flush=True)
+        print(f"TREE_ROW0={row0}", flush=True)
+        app.quit()
+
+    QTimer.singleShot(0, _report)
 
 
 if __name__ == "__main__":
