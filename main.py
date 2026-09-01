@@ -31,10 +31,10 @@ from PyQt6.QtGui import (
 )
 
 
-try:                                     # pydicom 3
-    from pydicom.pixels import apply_modality_lut
+try:                                      # pydicom 3
+    from pydicom.pixels import apply_color_lut, apply_modality_lut
 except ImportError:                       # pydicom 2
-    from pydicom.pixel_data_handlers.util import apply_modality_lut
+    from pydicom.pixel_data_handlers.util import apply_color_lut, apply_modality_lut
 
 
 def _resource_path(name: str) -> str:
@@ -283,15 +283,29 @@ class TagEditDialog(QDialog):
         return self._result_value
 
 
+def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
+    """Expand PALETTE COLOR indices to an 8-bit RGB frame via the dataset's LUT."""
+    rgb = apply_color_lut(arr, ds)
+    if rgb.dtype == np.uint8:
+        return rgb
+    # 16-bit LUT entries. The descriptor's declared bit depth is unreliable in the
+    # wild (files declare 16 while only populating the low byte), so scale by the
+    # LUT's actual peak, which is correct for both conventions.
+    peak = int(rgb.max()) if rgb.size else 0
+    if peak > 255:
+        rgb = rgb.astype(np.float32) * (255.0 / peak)
+    return rgb.astype(np.uint8)
+
+
 def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QPixmap:
     """Convert a numpy frame array to a QPixmap applying window/level for grayscale."""
     if is_color:
         arr8 = np.ascontiguousarray(arr.astype(np.uint8))
         h, w = arr8.shape[:2]
-        if arr8.ndim == 3 and arr8.shape[2] == 3:
-            img = QImage(arr8.tobytes(), w, h, w * 3, QImage.Format.Format_RGB888)
-        else:
-            img = QImage(arr8.tobytes(), w, h, w, QImage.Format.Format_Grayscale8)
+        if arr8.ndim != 3 or arr8.shape[2] != 3:
+            raise ValueError(
+                f"colour frame must be (H, W, 3), got shape {arr8.shape}")
+        img = QImage(arr8.tobytes(), w, h, w * 3, QImage.Format.Format_RGB888)
     else:
         lo = wc - ww / 2.0
         hi = wc + ww / 2.0
@@ -556,6 +570,15 @@ class DicomImagePanel(QWidget):
                 arr = apply_modality_lut(arr, ds)
             except Exception:
                 pass                      # no / invalid modality LUT: use stored values
+
+        # PALETTE COLOR stores palette indices, not intensities. Expand them
+        # through the LUT here or the renderer would paint the raw indices as grey.
+        if photometric == "PALETTE COLOR":
+            try:
+                arr = _palette_to_rgb8(arr, ds)
+            except Exception as e:
+                self._image_label.setText(f"Cannot render image:\n{e}")
+                return
 
         # Convert YBR colour space → RGB
         if photometric in ("YBR_FULL", "YBR_FULL_422"):

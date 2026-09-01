@@ -71,11 +71,8 @@ def test_TC_A2P_03_rgb_branch_keeps_channel_order():
 # ── TC-A2P-04 ────────────────────────────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(strict=True, reason="SRS-024 Known deviation 2 / finding M2: a single-channel "
-                   "array on the colour branch is painted as grayscale indices instead of being "
-                   "rejected. Target after fix: the function raises/rejects.")
 def test_TC_A2P_04_single_channel_on_colour_branch():
-    """TC-A2P-04 — single-channel array + is_color=True. Asserts the post-fix target; xfail today."""
+    """TC-A2P-04 — single-channel array + is_color=True. The colour branch must reject it."""
     arr = np.zeros((4, 6), dtype=np.uint8)
     with pytest.raises(Exception):
         array_to_qpixmap(arr, 0, 1, True)

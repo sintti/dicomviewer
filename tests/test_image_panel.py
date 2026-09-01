@@ -804,18 +804,9 @@ def test_TC_IMG_54_palette_colour_classed_colour_wl_hidden(qtbot):
     assert _hidden(p._wl_widget)
 
 
-# ── TC-IMG-52 (EXPECTED-FAIL M2) ────────────────────────────────────────────
+# ── TC-IMG-52 ────────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-024 Known deviation 2 / finding M2: the palette colour LUT is "
-    "never applied; the 2-D index array falls through array_to_qpixmap to "
-    "Format_Grayscale8 so the read-back pixel is the raw palette index as grey, "
-    "not the LUT colour. Target after fix: apply_color_lut(arr, ds) runs for "
-    "PALETTE COLOR before the renderer and the read-back pixel equals the LUT "
-    "colour.",
-)
 def test_TC_IMG_52_palette_lut_applied(qtbot):
     ds = ds_palette()
     # Red LUT maps index -> pure red ramp; green/blue LUT are zero so index N
