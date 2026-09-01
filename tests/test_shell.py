@@ -85,16 +85,8 @@ def test_TC_SHELL_04_settings_scope_is_dicomviewer():
     assert re.search(r'QSettings\(\s*["\']DicomViewer["\']\s*,\s*["\']DicomViewer["\']\s*\)', src)
 
 
-# ── TC-SHELL-05 (EXPECTED-FAIL — SRS-036 known deviation) ──────────────────
+# ── TC-SHELL-05 ──────────────────
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="SRS-036 Known deviation: File -> Quit is wired to QApplication.quit, "
-    "which ends the event loop without going through closeEvent, so the geometry "
-    "/ splitter_state write in closeEvent never runs and the session layout is "
-    "discarded. Target: Quit persists geometry (route via close() or an "
-    "aboutToQuit handler). Runtime-dependent across Qt 6 releases.",
-)
 def test_TC_SHELL_05_quit_does_not_persist_geometry(qtbot):
     app = _app(qtbot)
     app.resize(1300, 720)

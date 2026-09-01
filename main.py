@@ -418,6 +418,7 @@ class DicomTagTree(QTreeWidget):
         self.setRootIsDecorated(True)
         self.setUniformRowHeights(True)
         self.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
+        self._filter_text = ""      # the filter currently applied to the rows
 
         header = self.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -432,6 +433,7 @@ class DicomTagTree(QTreeWidget):
     def populate(self, dataset, parent_item=None):
         if parent_item is None:
             self.clear()
+            self._filter_text = ""      # fresh tree: no filter is applied to it
             root = self.invisibleRootItem()
         else:
             root = parent_item
@@ -496,6 +498,7 @@ class DicomTagTree(QTreeWidget):
 
     def filter(self, text: str):
         text = text.strip().lower()
+        self._filter_text = text
 
         def match_item(item: QTreeWidgetItem) -> bool:
             for col in range(item.columnCount()):
@@ -520,6 +523,11 @@ class DicomTagTree(QTreeWidget):
         root = self.invisibleRootItem()
         for i in range(root.childCount()):
             set_visible(root.child(i), False)
+
+    def reapply_filter(self):
+        """Re-run the active filter, e.g. after a row's value changed."""
+        if self._filter_text:
+            self.filter(self._filter_text)
 
 
 # ── Image Panel ───────────────────────────────────────────────────────────────
@@ -1679,7 +1687,7 @@ class DicomViewerApp(QMainWindow):
 
         quit_action = QAction("&Quit", self)
         quit_action.setShortcut(QKeySequence.StandardKey.Quit)
-        quit_action.triggered.connect(QApplication.instance().quit)
+        quit_action.triggered.connect(self._quit)
         file_menu.addAction(quit_action)
 
         # View
@@ -1907,6 +1915,10 @@ class DicomViewerApp(QMainWindow):
                     self.tag_tree.populate(seq_item, seq_node)
             tree_item.setExpanded(True)
 
+        # The edited value may no longer match the active filter (or may now
+        # match it), so re-apply the filter against the refreshed row.
+        self.tag_tree.reapply_filter()
+
         self._mark_modified()
 
     def _mark_modified(self):
@@ -1939,6 +1951,7 @@ class DicomViewerApp(QMainWindow):
             self._write_dataset(path)
 
     def _write_dataset(self, path: str):
+        previous_file = self.current_file
         # Write to a temp file alongside the target, then atomically replace it, so a
         # failure part-way through encoding can never truncate the original file.
         directory = os.path.dirname(os.path.abspath(path))
@@ -1967,6 +1980,7 @@ class DicomViewerApp(QMainWindow):
             QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
             return
 
+        folder_changed = os.path.dirname(path) != os.path.dirname(previous_file or "")
         self.current_file = path
         self._modified = False
         filename = os.path.basename(path)
@@ -1977,6 +1991,10 @@ class DicomViewerApp(QMainWindow):
             f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
         )
         self._add_to_recent(path)
+        if folder_changed:
+            # Save As into another directory: the sibling list and the prev/next
+            # targets still describe the directory we came from.
+            self._scan_folder(path)
 
     # ── Recent Files ──────────────────────────────────────────────────────────
 
@@ -2041,12 +2059,27 @@ class DicomViewerApp(QMainWindow):
             total = self.width()
             self._splitter.setSizes([int(total * 0.4), int(total * 0.6)])
 
+    def _save_session_layout(self):
+        self.settings.setValue("geometry", self.saveGeometry())
+        self.settings.setValue("splitter_state", self._splitter.saveState())
+
+    def _quit(self):
+        """File -> Quit: end the event loop, but not before saving the session.
+
+        Quit must end the event loop rather than close the window -- on macOS the
+        window is closable without quitting. It therefore never reaches
+        closeEvent, so the layout write and the unsaved-edit guard are done here.
+        """
+        if not self._confirm_discard_if_modified():
+            return
+        self._save_session_layout()
+        QApplication.instance().quit()
+
     def closeEvent(self, event):
         if not self._confirm_discard_if_modified():
             event.ignore()
             return
-        self.settings.setValue("geometry", self.saveGeometry())
-        self.settings.setValue("splitter_state", self._splitter.saveState())
+        self._save_session_layout()
         super().closeEvent(event)
 
 

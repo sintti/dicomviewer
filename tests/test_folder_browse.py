@@ -151,16 +151,8 @@ def test_TC_FOLDER_08_alt_arrows_bound_to_prev_next(qtbot):
     assert app.next_action.shortcut() == QKeySequence("Alt+Right")
 
 
-# ── TC-FOLDER-09 (EXPECTED-FAIL — SRS-008 known deviation) ──────────────────
+# ── TC-FOLDER-09 ──────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-008 Limitation: the sibling list / position indicator / prev-next "
-    "targets are rebuilt only in load_file, never after Save As. After Save As to "
-    "a different directory current_file points into the new folder while "
-    "_folder_files still lists the old one. Target after fix: Save As rescans the "
-    "new containing folder (or invalidates the indicator/targets).",
-)
 def test_TC_FOLDER_09_folder_list_stale_after_save_as_elsewhere(qtbot, tmp_path, qfd):
     dir_a = tmp_path / "dirA"
     dir_a.mkdir()

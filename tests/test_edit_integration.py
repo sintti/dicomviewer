@@ -119,16 +119,8 @@ def test_TC_EDIT_03_cancelled_edit_changes_nothing(qtbot, tmp_path, monkeypatch)
     assert BULLET not in app.windowTitle()
 
 
-# ── TC-EDIT-04 (EXPECTED-FAIL — SRS-014 / SRS-017 known gap) ────────────────
+# ── TC-EDIT-04 ────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-014 / SRS-017 Limitation: _on_edit_requested refreshes the row "
-    "and rebuilds SQ children but never re-applies the active tag filter, so an "
-    "edited value that no longer matches the filter stays visible (and new SQ "
-    "child rows appear regardless of the filter). Target after fix: the active "
-    "filter is re-applied after every edit.",
-)
 def test_TC_EDIT_04_edit_does_not_reapply_active_filter(qtbot, tmp_path, monkeypatch):
     app = _app(qtbot)
     app.load_file(_save(ds_flat_multivr(), tmp_path / "a.dcm"))   # PatientName == "Multi^VR"
