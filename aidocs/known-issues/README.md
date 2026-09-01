@@ -1,0 +1,40 @@
+# Known issues
+
+One file per open defect / documented limitation in the DICOM Viewer, as of the `test-automation`
+branch. Every entry is **locked in by an automated test** that asserts the post-fix target and is
+marked `xfail(strict=...)` until the fix lands — see each file's *Verification* section.
+
+Severity and category follow `aidocs/code-review.md`; the two `T*` entries and the `L-*`
+limitations were surfaced or consolidated during test automation.
+
+| ID | Severity | Category | Summary |
+|---|---|---|---|
+| [D1](d1-unsaved-edits-discarded-without-prompt.md) | Critical | Data safety | Unsaved edits are discarded without a prompt on five of six switch/close paths |
+| [D2](d2-non-atomic-save-destroys-original.md) | Critical | Data safety | Save writes in place; a failure mid-write destroys the original file |
+| [D3](d3-sector-edit-silent-noop-and-desync.md) | Critical | Data safety | Sector edits can silently no-op, and a failed write-back desynchronises the wheel |
+| [M1](m1-rescale-slope-intercept-never-applied.md) | Major | Medical correctness | Rescale Slope/Intercept is never applied — stored window settings used in the wrong value space |
+| [M2](m2-palette-color-renders-as-grey-indices.md) | Major | Medical correctness | PALETTE COLOR images render as raw palette indices in grayscale |
+| [M3](m3-ybr-to-rgb-conversion-swallowed.md) | Major | Medical correctness | YBR→RGB conversion failure is swallowed, via the legacy pydicom import path |
+| [M4](m4-edited-dataset-keeps-sop-instance-uid.md) | Minor (policy) | Medical correctness | Edited datasets keep the original SOP Instance UID |
+| [M5](m5-window-applied-to-inverted-mono1.md) | Major | Medical correctness | The dataset's window settings are applied to inverted MONOCHROME1 data |
+| [P1](p1-wl-tick-rewindows-every-frame.md) | Major (performance) | Performance | Every window/level slider tick re-windows and re-encodes every frame in the series |
+| [P3](p3-float64-intermediates.md) | Minor (performance, non-gating) | Performance | float64 intermediates and an avoidable full buffer copy per windowing pass |
+| [Q3](q3-hardcoded-menlo-and-macos-glyph-tooltips.md) | Minor | Code quality | Menlo is hardcoded as the monospace face; tooltips hardcode macOS key glyphs |
+| [Q6](q6-na-rejected-for-integer-vrs.md) | Minor | Code quality | `n/a` is accepted for DS/FL/FD but rejected for the integer VRs |
+| [Q7](q7-save-on-unmodified-and-cli-non-path-arg.md) | Minor | Code quality | Save is offered on an unmodified file; a non-path CLI argument pops a dialog at startup |
+| [S1](s1-pdf-loop-unguarded-and-3d-array-unhandled.md) | Major | Stability | The PDF render loop is unguarded and leaks the document on any error; a 3-D array under one declared frame raises |
+| [S3](s3-sector-writeback-assigns-str-to-un-element.md) | Critical (compounds D2) | Stability / Data safety | Sector write-back always assigns `str` to an element the read path expects may hold `bytes` |
+| [T1](t1-tag-tree-populate-sq-iteration-unguarded.md) | Major | Stability | DicomTagTree.populate() iterates an SQ value unguarded, so an un-iterable sequence aborts the whole tree |
+| [T2](t2-filter-does-not-expand-ancestors-of-a-match.md) | Minor | Usability | DicomTagTree.filter() does not expand the ancestor chain of a matching descendant |
+| [L-SRS-008](l-srs-008-folder-list-stale-after-save-as.md) | Low (documented limitation) | Usability | Limitation: the folder sibling list is not rebuilt after Save As to another directory |
+| [L-SRS-014-017](l-srs-014-017-filter-not-reapplied-after-edit.md) | Low (documented limitation) | Usability | Limitation: an active tag filter is not re-applied after an edit |
+| [L-SRS-036](l-srs-036-quit-does-not-persist-geometry.md) | Low (documented limitation) | Usability | Limitation: File → Quit does not persist window geometry / splitter layout |
+
+## Suggested order (from the code review's "What I would do first")
+
+1. **D2** — make saving atomic (temp file + `os.replace`). Removes the one failure mode that destroys a patient file.
+2. **D1** — call the unsaved-edit guard from `load_file()` and `closeEvent()`, not just folder nav.
+3. **D3** — write-back before repaint; message when a wheel has no editable tag.
+4. **M1** — apply Rescale Slope/Intercept before windowing.
+5. **P1** — lazy, per-frame pixmap cache.
+6. **S3** — preserve the `(3F93,1023)` element type on write (also defuses D2's realistic trigger).
