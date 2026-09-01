@@ -365,16 +365,8 @@ def test_TC_E2E_10_command_line_argument_handling_subprocess(qtbot, tmp_path):
     assert "TITLE=study.dcm" in out
 
 
-# ── TC-E2E-11 (EXPECTED-FAIL Q7) ──────────────────────────────────────────
+# ── TC-E2E-11 ──────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-003 Known deviation (finding Q7): main() passes the first argv "
-    "entry straight to load_file with no os.path.isfile guard, so a non-path "
-    "token like -psn_0_123 pops a File Not Found dialog at startup. Target after "
-    "fix: a non-path first argument is ignored and the app opens to the empty "
-    "placeholder state with no dialog.",
-)
 def test_TC_E2E_11_command_line_non_path_token_no_dialog():
     rc, out = _run_selftest("-psn_0_123")
     assert rc == 0

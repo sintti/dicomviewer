@@ -106,15 +106,8 @@ def test_TC_SAVE_03_save_actions_disabled_until_load(qtbot, tmp_path):
     assert app.save_as_action.isEnabled() is True
 
 
-# ── TC-SAVE-04 (EXPECTED-FAIL Q7) ──────────────────────────────────────────
+# ── TC-SAVE-04 ──────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-034 Known deviation 2 / finding Q7: save_action is not gated on "
-    "_modified, so Save on a loaded-but-untouched file runs _write_dataset and "
-    "rewrites the original for no reason. Target after fix: Save on an unmodified "
-    "file is a no-op (or the action is disabled).",
-)
 def test_TC_SAVE_04_save_on_unmodified_file_is_noop(qtbot, tmp_path, monkeypatch):
     app = _app(qtbot)
     app.load_file(_save_ds(ds_min(), tmp_path / "a.dcm"))

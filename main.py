@@ -1923,6 +1923,8 @@ class DicomViewerApp(QMainWindow):
         if not self.current_file:
             self.save_file_as()
             return
+        if not self._modified:
+            return      # nothing to write; do not rewrite the original for no reason
         self._write_dataset(self.current_file)
 
     def save_file_as(self):
@@ -2099,7 +2101,11 @@ def main():
     if os.environ.get("DICOMVIEWER_SELFTEST"):
         _install_selftest_hooks(app, window)
 
-    if len(sys.argv) > 1:
+    # Platforms pass option tokens of their own here (macOS' -psn_0_... among
+    # them) and those must not pop a dialog. Anything not shaped like an option
+    # is treated as a path, so a genuine but missing path still reports itself
+    # rather than being swallowed.
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
         window.load_file(sys.argv[1])
 
     sys.exit(app.exec())

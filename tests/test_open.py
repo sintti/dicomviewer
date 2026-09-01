@@ -487,13 +487,6 @@ def test_TC_OPEN_26_command_line_first_argument(tmp_path):
     assert rc == 0 and "TITLE=study.dcm" in out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-003 Known deviation (finding Q7): main() passes the first argv "
-    "entry straight to load_file with no os.path.isfile guard, so a non-path "
-    "token like -psn_0_123 pops a File Not Found dialog at startup. Target after "
-    "fix: the non-path first argument is ignored and the app opens empty.",
-)
 def test_TC_OPEN_27_command_line_non_path_token_pops_dialog():
     rc, out = _selftest("-psn_0_123")
     assert rc == 0
