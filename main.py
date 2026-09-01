@@ -197,7 +197,9 @@ def parse_edit_str(text: str, vr: str):
         # Devices may use "n/a" for missing values in private tags.
         converted = [NA_VALUE if _is_na(p) else _lenient_float(p) for p in parts if p]
     elif vr in {"IS", "SL", "SS", "UL", "US", "SV", "UV"}:
-        converted = [int(p) for p in parts if p]
+        # Same "n/a" allowance as the float VRs above: devices write it into
+        # private integer tags too, and rejecting it there was inconsistent.
+        converted = [NA_VALUE if _is_na(p) else int(p) for p in parts if p]
     else:
         converted = [p for p in parts]
 

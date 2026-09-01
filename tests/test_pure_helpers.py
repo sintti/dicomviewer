@@ -328,8 +328,6 @@ def test_TC_PARSE_11_unconvertible_text_raises(vr, text, token):
     assert token in str(exc.value)
 
 
-@pytest.mark.xfail(strict=True, reason="SRS-019 Known deviation / finding Q6: "
-                   "integer branch has no _is_na check; target is to return 'n/a'")
 def test_TC_PARSE_12_na_into_integer_vr():
     """TC-PARSE-12 — n/a into an integer VR (Q6). Asserts the post-fix target; xfail today."""
     assert parse_edit_str("n/a", "IS") == "n/a"
