@@ -283,6 +283,23 @@ class TagEditDialog(QDialog):
         return self._result_value
 
 
+def _window_value(v) -> float | None:
+    """First usable number from a WindowCenter/WindowWidth attribute, else None.
+
+    Multi-valued windows are DICOM MultiValue/list; a bare ``str`` is not a
+    conformant value here, so it is rejected rather than parsed (taking its first
+    character, as an ``__iter__`` check would) or silently mis-read.
+    """
+    if isinstance(v, (MultiValue, list, tuple)):
+        v = v[0] if len(v) else None
+    if v is None or isinstance(v, (str, bytes)):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
     """Expand PALETTE COLOR indices to an 8-bit RGB frame via the dataset's LUT."""
     rgb = apply_color_lut(arr, ds)
@@ -588,8 +605,12 @@ class DicomImagePanel(QWidget):
             except Exception:
                 pass
 
-        # Invert MONOCHROME1 so bright = high value
+        # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
+        # dataset's window is expressed against the stored (un-inverted) values,
+        # so it has to be reflected through the same pivot to stay meaningful.
+        mono1_pivot = None
         if photometric == "MONOCHROME1":
+            mono1_pivot = float(arr.max())
             arr = arr.max() - arr
 
         # ── Split into frames ──
@@ -611,14 +632,11 @@ class DicomImagePanel(QWidget):
 
         # ── Window / Level defaults ──
         if not self._is_color:
-            wc = getattr(ds, "WindowCenter", None)
-            ww = getattr(ds, "WindowWidth", None)
+            wc = _window_value(getattr(ds, "WindowCenter", None))
+            ww = _window_value(getattr(ds, "WindowWidth", None))
             if wc is not None and ww is not None:
-                try:
-                    self._wc = float(list(wc)[0]) if hasattr(wc, "__iter__") else float(wc)
-                    self._ww = float(list(ww)[0]) if hasattr(ww, "__iter__") else float(ww)
-                except (TypeError, ValueError):
-                    self._auto_window()
+                self._wc = mono1_pivot - wc if mono1_pivot is not None else wc
+                self._ww = ww
             else:
                 self._auto_window()
             self._init_wl_controls()

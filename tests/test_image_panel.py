@@ -164,18 +164,9 @@ def test_TC_IMG_07_placeholder_before_any_load(qtbot):
     assert "gray" in p._image_label.styleSheet()
 
 
-# ── TC-IMG-08 (EXPECTED-FAIL M5) ─────────────────────────────────────────────
+# ── TC-IMG-08 ─────────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-027 Known deviation 1 / finding M5: for MONOCHROME1 the whole-array "
-    "inversion 'arr = arr.max() - arr' runs before the dataset WindowCenter/Width "
-    "are read, so the device window is applied to inverted values and the image "
-    "opens mis-windowed. Target after fix: window is read before inversion (or "
-    "inverted alongside the data) so a windowed MONOCHROME1 file renders as the "
-    "acquiring device intended — the window-centre pixel renders mid-grey.",
-)
 def test_TC_IMG_08_mono1_explicit_window_applied_to_stored_values(qtbot):
     arr = np.full((4, 4), 2000, dtype=np.uint16)
     arr[0, 1], arr[0, 2] = 1500, 2500
@@ -268,17 +259,9 @@ def test_TC_IMG_13_non_numeric_window_falls_back_to_derived(qtbot):
     assert p._ww == pytest.approx(100)
 
 
-# ── TC-IMG-14 (EXPECTED-FAIL M5) ─────────────────────────────────────────────
+# ── TC-IMG-14 ─────────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-027 robustness note / finding M5 (third fault): multi-value is "
-    "detected with hasattr(x, '__iter__'), which is True for a bare str, so a "
-    "string WindowCenter takes list(wc)[0] -> its first character -> float('1'). "
-    "Target after fix: an explicit MultiValue/list check; a bare str triggers the "
-    "AC-027-4 fallback and yields the derived window.",
-)
 def test_TC_IMG_14_string_window_center_takes_multivalue_path(qtbot):
     # A real pydicom DS attribute coerces to DSfloat, which is not iterable; the
     # spec's "plain str" only reaches load_dataset from a non-standard source, so
