@@ -193,17 +193,8 @@ def test_TC_SPANEL_08_prompt_title_and_prefilled_value(qtbot, monkeypatch):
     assert captured[2][1]["text"] == ""            # unset -> empty
 
 
-# ── TC-SPANEL-09 (EXPECTED-FAIL D3) ─────────────────────────────────────────
+# ── TC-SPANEL-09 ─────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-032 Known deviation 1 / finding D3: when a wheel has no "
-    "originating tag (item_idx None or empty json_keys), _edit_sector still "
-    "repaints the sector to the new value and then returns silently — no "
-    "write-back, no data_modified, no message — so the user believes an edit was "
-    "saved that was not. Target after fix: an explicit 'not backed by an "
-    "editable tag' message and the sector is not repainted.",
-)
 def test_TC_SPANEL_09_wheel_without_tag_is_not_silent(qtbot, qid, qmb):
     qid("77", True)
     calls = qmb()
@@ -241,17 +232,9 @@ def test_TC_SPANEL_13_writeback_failure_shows_save_failed_warning(qtbot, qid, qm
     assert "disk on fire" in warns[0][1][2]
 
 
-# ── TC-SPANEL-10 (EXPECTED-FAIL D3) ─────────────────────────────────────────
+# ── TC-SPANEL-10 ─────────────────────────────────────────
 
 @pytest.mark.medical_correctness
-@pytest.mark.xfail(
-    strict=True,
-    reason="SRS-032 Known deviation 2 / finding D3: _edit_sector repaints the "
-    "wheel (widget.set_values) before it attempts the JSON write-back, so a "
-    "write that raises leaves the wheel showing the new value while the dataset "
-    "still holds the old one — display and dataset diverge. Target after fix: "
-    "the write is attempted first and the sector is repainted only on success.",
-)
 def test_TC_SPANEL_10_writeback_failure_leaves_wheel_consistent(qtbot, qid, qmb, monkeypatch):
     qid("81", True)
     qmb()

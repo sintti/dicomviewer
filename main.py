@@ -1257,13 +1257,14 @@ class SectorPanel(QWidget):
                 QMessageBox.warning(self, "Invalid Value", "Please enter a number or n/a.")
                 return
 
-        # Update widget display
-        new_values = list(widget._values)
-        new_values[sector_idx] = new_val
-        widget.set_values(new_values)
-
-        # Write back to DICOM JSON tag
+        # Write back to the DICOM JSON tag FIRST; the wheel is repainted only once
+        # the dataset actually holds the new value, so display and data cannot diverge.
         if item_idx is None or not json_keys or sector_idx >= len(json_keys):
+            QMessageBox.warning(
+                self, "Not Editable",
+                "This wheel is not backed by an editable tag, so the value "
+                "cannot be changed.",
+            )
             return
         try:
             json_elem = self._dataset[0x3F93, 0x101F].value[item_idx][0x3F93, 0x1023]
@@ -1275,9 +1276,14 @@ class SectorPanel(QWidget):
             data[json_keys[sector_idx]] = str(new_val)
             payload = json.dumps(data)
             json_elem.value = payload.encode() if was_bytes else payload
-            self.data_modified.emit()
         except Exception as e:
             QMessageBox.warning(self, "Save Failed", f"Could not update DICOM tag:\n{e}")
+            return
+
+        new_values = list(widget._values)
+        new_values[sector_idx] = new_val
+        widget.set_values(new_values)
+        self.data_modified.emit()
 
     @staticmethod
     def _try_auto_macula(ds):
