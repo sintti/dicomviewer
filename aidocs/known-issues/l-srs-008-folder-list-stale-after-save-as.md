@@ -7,7 +7,7 @@
 | **Requirement** | SRS-008 (Limitation) |
 | **Source** | aidocs/code-review.md / TEST_CASES.md § SRS-008 |
 | **Locked in by** | TC-FOLDER-09 — xfail(strict) in tests/test_folder_browse.py; Save As success itself is covered by TC-SAVE-12 |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

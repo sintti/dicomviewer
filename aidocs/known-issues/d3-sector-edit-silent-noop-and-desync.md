@@ -7,7 +7,7 @@
 | **Requirement** | SRS-032 (Deviation — Known deviations 1 & 2) |
 | **Source** | aidocs/code-review.md § Data safety |
 | **Locked in by** | TC-SPANEL-09, TC-SPANEL-10 — xfail(strict) in tests/test_sector_panel.py; the Save Failed dialog itself is covered positively by TC-SPANEL-13 |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

@@ -7,7 +7,7 @@
 | **Requirement** | SRS-032 (Known deviation 3) |
 | **Source** | aidocs/code-review.md § Security & privacy |
 | **Locked in by** | TC-SPANEL-11, TC-SAVE-15, TC-E2E-08 (un_vr) — xfail(strict) in tests/test_sector_panel.py / tests/test_save.py / tests/test_e2e.py |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

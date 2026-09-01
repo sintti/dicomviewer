@@ -7,7 +7,7 @@
 | **Requirement** | SRS-034 (Known deviation 2) / SRS-003 (Known deviation) |
 | **Source** | aidocs/code-review.md § Code quality ("Assorted small things") |
 | **Locked in by** | TC-SAVE-04 and TC-OPEN-27 / TC-E2E-11 — xfail(strict) in tests/test_save.py / tests/test_open.py / tests/test_e2e.py |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

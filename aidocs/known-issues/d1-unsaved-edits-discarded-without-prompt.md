@@ -7,7 +7,7 @@
 | **Requirement** | SRS-009 (Deviation) |
 | **Source** | aidocs/code-review.md § Data safety |
 | **Locked in by** | TC-FOLDER-16 (5 params) — xfail(strict) in tests/test_folder_browse.py; positive coverage of the one working path in TC-E2E-06 |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

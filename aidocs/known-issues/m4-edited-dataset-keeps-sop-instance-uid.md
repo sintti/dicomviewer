@@ -7,7 +7,7 @@
 | **Requirement** | SRS-034 (Known deviation 3) |
 | **Source** | aidocs/code-review.md § Medical correctness |
 | **Locked in by** | TC-SAVE-16 — xfail(strict) in tests/test_save.py |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | Open — **deferred**: the UID policy is a requirements decision, not a code choice. TC-SAVE-16 stays `xfail(strict=True)` until the requirements owner rules |
 
 ## Symptom
 

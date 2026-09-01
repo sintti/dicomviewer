@@ -7,7 +7,7 @@
 | **Requirement** | SRS-024 (Known deviation 2) |
 | **Source** | aidocs/code-review.md § Medical correctness |
 | **Locked in by** | TC-IMG-52 and TC-A2P-04 — xfail(strict) in tests/test_image_panel.py / tests/test_rendering_math.py. Classification (colour, W/L hidden) conforms today — TC-IMG-54. |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

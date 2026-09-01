@@ -7,7 +7,7 @@
 | **Requirement** | SRS-019 (Known deviation) |
 | **Source** | aidocs/code-review.md § Code quality |
 | **Locked in by** | TC-PARSE-12 — xfail(strict) in tests/test_pure_helpers.py; the DS/FL/FD path is covered by TC-PARSE-13 |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

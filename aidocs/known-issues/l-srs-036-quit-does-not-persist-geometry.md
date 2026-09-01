@@ -7,7 +7,7 @@
 | **Requirement** | SRS-036 (Known deviation) |
 | **Source** | TEST_CASES.md § SRS-036 |
 | **Locked in by** | TC-SHELL-05 — xfail(strict=False, Qt-version-dependent) in tests/test_shell.py; the geometry round-trip on `closeEvent` is covered by TC-SHELL-01 |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

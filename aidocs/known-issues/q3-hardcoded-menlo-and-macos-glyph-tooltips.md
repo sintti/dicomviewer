@@ -7,7 +7,7 @@
 | **Requirement** | SRS-010 (Known deviation) / SRS-038 (Known deviation) |
 | **Source** | aidocs/code-review.md § Code quality |
 | **Locked in by** | TC-TREE-04 (font) and TC-SHELL-11 (tooltips) — xfail(strict, non-darwin) in tests/test_tag_tree.py / tests/test_shell.py |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

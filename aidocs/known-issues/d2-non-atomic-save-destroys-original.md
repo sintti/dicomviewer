@@ -7,7 +7,7 @@
 | **Requirement** | SRS-034 (Deviation — Known deviation 1) |
 | **Source** | aidocs/code-review.md § Data safety |
 | **Locked in by** | TC-SAVE-08 — xfail(strict) in tests/test_save.py; successful-save path covered by TC-SAVE-05/06/12 |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

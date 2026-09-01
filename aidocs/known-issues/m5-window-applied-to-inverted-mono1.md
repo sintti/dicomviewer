@@ -7,7 +7,7 @@
 | **Requirement** | SRS-027 (Known deviation 1 + robustness note) |
 | **Source** | aidocs/code-review.md § Medical correctness |
 | **Locked in by** | TC-IMG-08, TC-IMG-14 — xfail(strict) in tests/test_image_panel.py. Inversion *direction* and the whole-array reference conform today — TC-IMG-02 / TC-IMG-09 / TC-IMG-55. |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

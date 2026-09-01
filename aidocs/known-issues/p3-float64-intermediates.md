@@ -7,7 +7,7 @@
 | **Requirement** | — (no requirement; Phase 7 guard) |
 | **Source** | aidocs/code-review.md § Performance |
 | **Locked in by** | TC-A2P-06 — xfail(strict) in tests/test_rendering_math.py |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 

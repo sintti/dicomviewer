@@ -7,7 +7,7 @@
 | **Requirement** | SRS-014 / SRS-017 (Limitation) |
 | **Source** | TEST_CASES.md § SRS-014 / SRS-017 |
 | **Locked in by** | TC-EDIT-04 — xfail(strict) in tests/test_edit_integration.py |
-| **Status** | Open — automated test asserts the post-fix target and is `xfail` until then |
+| **Status** | **Fixed** on branch `test-automation`; the linked test(s) now pass with the xfail marker removed |
 
 ## Symptom
 
