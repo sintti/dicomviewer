@@ -22,6 +22,7 @@ limitations were surfaced or consolidated during test automation.
 | [Q3](q3-hardcoded-menlo-and-macos-glyph-tooltips.md) | Minor | Code quality | Menlo is hardcoded as the monospace face; tooltips hardcode macOS key glyphs |
 | [Q6](q6-na-rejected-for-integer-vrs.md) | Minor | Code quality | `n/a` is accepted for DS/FL/FD but rejected for the integer VRs |
 | [Q7](q7-save-on-unmodified-and-cli-non-path-arg.md) | Minor | Code quality | Save is offered on an unmodified file; a non-path CLI argument pops a dialog at startup |
+| [Q8](q8-stale-pydicom-hidden-imports-in-spec.md) | Minor | Code quality / Build | `dicomviewer.spec` lists pydicom hidden imports (`pydicom.encoders*`) removed in pydicom 3.x |
 | [S1](s1-pdf-loop-unguarded-and-3d-array-unhandled.md) | Major | Stability | The PDF render loop is unguarded and leaks the document on any error; a 3-D array under one declared frame raises |
 | [S3](s3-sector-writeback-assigns-str-to-un-element.md) | Critical (compounds D2) | Stability / Data safety | Sector write-back always assigns `str` to an element the read path expects may hold `bytes` |
 | [T1](t1-tag-tree-populate-sq-iteration-unguarded.md) | Major | Stability | DicomTagTree.populate() iterates an SQ value unguarded, so an un-iterable sequence aborts the whole tree |
