@@ -411,11 +411,17 @@ class DicomTagTree(QTreeWidget):
             except Exception:
                 is_sq_with_items = False
             if is_sq_with_items:
-                for i, seq_item in enumerate(element.value):
-                    seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
-                    seq_node.setForeground(0, self.palette().mid())
-                    item.addChild(seq_node)
-                    self.populate(seq_item, seq_node)
+                try:
+                    for i, seq_item in enumerate(element.value):
+                        seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
+                        seq_node.setForeground(0, self.palette().mid())
+                        item.addChild(seq_node)
+                        self.populate(seq_item, seq_node)
+                except Exception:
+                    # The sequence cannot be inspected. Drop whatever was built
+                    # from it and leave the element as a single leaf row, so the
+                    # rest of the dataset still renders.
+                    item.takeChildren()
 
         if parent_item is None:
             self.expandToDepth(0)
@@ -446,7 +452,9 @@ class DicomTagTree(QTreeWidget):
                     child_match = True
             visible = not text or self_match or child_match or parent_match
             item.setHidden(not visible)
-            if self_match and text:
+            # Expand on a descendant match too, so every ancestor of a match is
+            # opened and the match is actually reachable.
+            if text and (self_match or child_match):
                 item.setExpanded(True)
             return visible
 

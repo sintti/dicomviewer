@@ -240,15 +240,6 @@ def test_TC_TREE_09_comma_decimal_ds_one_error_row_rest_complete():
 
 # ── TC-TREE-10 ───────────────────────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known deviation (finding T1): populate()'s SQ branch iterates "
-    "element.value unguarded ('for i, seq_item in enumerate(element.value)'), so "
-    "an SQ whose iteration raises propagates out of populate(), violating "
-    "SRS-013 AC-013-6. Target after fix: that element renders as a single "
-    "non-expandable row, the rest of the dataset still renders, populate() does "
-    "not raise.",
-)
 def test_TC_TREE_10_uninspectable_sq_non_expandable_tree_survives():
     ds = ds_bad_element("sq_len_raises")
     tree = DicomTagTree()
@@ -408,14 +399,6 @@ def test_TC_TREE_18_filter_all_descendants_of_match_stay_visible():
 
 # ── TC-TREE-19 ───────────────────────────────────────────────────────────────
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known deviation (finding T2): filter() calls setExpanded(True) only "
-    "on rows that match the text themselves, never on the ancestor chain of a "
-    "matching descendant. A match nested under a collapsed SQ/Item has its "
-    "hidden flag cleared but stays unreachable, violating SRS-014 AC-014-8. "
-    "Target after fix: every ancestor of a match is expanded.",
-)
 def test_TC_TREE_19_filter_matching_rows_auto_expand():
     ds = ds_min()
     it = Dataset()
