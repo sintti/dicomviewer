@@ -368,7 +368,9 @@ def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> Q
     else:
         lo = wc - ww / 2.0
         hi = wc + ww / 2.0
-        arr_f = np.clip((arr.astype(float) - lo) / max(hi - lo, 1) * 255, 0, 255)
+        # float32 is ample for an 8-bit result and halves the intermediate buffers.
+        scale = np.float32(255.0 / max(hi - lo, 1))
+        arr_f = np.clip((arr.astype(np.float32) - np.float32(lo)) * scale, 0, 255)
         arr8 = np.ascontiguousarray(arr_f.astype(np.uint8))
         h, w = arr8.shape
         img = QImage(arr8.tobytes(), w, h, w, QImage.Format.Format_Grayscale8)
@@ -792,8 +794,8 @@ class DicomImagePanel(QWidget):
 
     def _auto_window(self):
         if self._raw_frames:
-            f = self._raw_frames[0].astype(float)
-            lo, hi = float(f.min()), float(f.max())
+            f = self._raw_frames[0]
+            lo, hi = float(f.min()), float(f.max())   # no cast: only min/max is read
             self._wc = (lo + hi) / 2.0
             self._ww = max(hi - lo, 1.0)
 

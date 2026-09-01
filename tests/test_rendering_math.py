@@ -98,10 +98,8 @@ class _SpyArray(np.ndarray):
         return np.ndarray.astype(self, dtype, *a, **k)
 
 
-@pytest.mark.xfail(strict=True, reason="finding P3 (non-functional, Phase 7, not release-gating): "
-                   "grayscale windowing casts to float64. Target after fix: np.float32.")
 def test_TC_A2P_06_float32_intermediates_perf_guard():
-    """TC-A2P-06 — float32, not float64, intermediates. Asserts the post-fix target; xfail today."""
+    """TC-A2P-06 — float32, not float64, intermediates. Guards against float64 intermediates."""
     _SpyArray.dtypes = []
     arr = np.zeros((512, 512), dtype=np.int16).view(_SpyArray)
     array_to_qpixmap(arr, 1000, 400, False)
