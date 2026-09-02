@@ -17,7 +17,8 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
 from PyQt6.QtWidgets import QApplication, QFileDialog
 
-from main import DicomApplication, DicomViewerApp
+from dicomviewer.app.application import DicomApplication
+from dicomviewer.app.window import DicomViewerApp
 from factory import ds_min, ds_nested_sq, ds_topcon
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -81,7 +82,7 @@ def test_TC_SHELL_03_minimum_window_size(qtbot):
 # ── TC-SHELL-04 ──────────────────────────────────────────────────────────────
 
 def test_TC_SHELL_04_settings_scope_is_dicomviewer():
-    src = open("main.py", encoding="utf-8").read()
+    src = open("dicomviewer/app/window.py", encoding="utf-8").read()
     assert re.search(r'QSettings\(\s*["\']DicomViewer["\']\s*,\s*["\']DicomViewer["\']\s*\)', src)
 
 

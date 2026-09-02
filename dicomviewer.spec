@@ -39,7 +39,8 @@ all_hidden   = pydicom_hidden   + fitz_hidden   + pymupdf_hidden + [
 
 a = Analysis(
     ["main.py"],
-    pathex=[],
+    # The repo root, so the dicomviewer package next to main.py is found.
+    pathex=["."],
     binaries=all_binaries,
     datas=all_datas,
     hiddenimports=all_hidden,

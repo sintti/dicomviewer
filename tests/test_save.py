@@ -18,8 +18,9 @@ from pydicom import Sequence
 from pydicom.dataelem import DataElement
 from PyQt6.QtWidgets import QDialog, QFileDialog
 
-import main
-from main import DicomViewerApp, _set_element_value
+from dicomviewer.app import window as winmod
+from dicomviewer.core.values import _set_element_value
+from dicomviewer.app.window import DicomViewerApp
 from factory import ds_flat_multivr, ds_min, ds_topcon
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -53,7 +54,7 @@ def _fake_dialog(monkeypatch, value, accepted=True):
         def get_result_value(self):
             return value
 
-    monkeypatch.setattr(main, "TagEditDialog", _D)
+    monkeypatch.setattr(winmod, "TagEditDialog", _D)
 
 
 def _row(app, tag_text):

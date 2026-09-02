@@ -1,0 +1,66 @@
+"""Command-line entry point and the headless self-test seam."""
+
+import os
+import sys
+
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QMessageBox
+
+from dicomviewer.app.application import DicomApplication
+from dicomviewer.app.window import DicomViewerApp
+from dicomviewer.platform import _resource_path
+
+
+def main():
+    app = DicomApplication(sys.argv)
+    app.setApplicationName("DicomViewer")
+    app.setOrganizationName("DicomViewer")
+    app.setApplicationDisplayName("DICOM Viewer")
+    app.setWindowIcon(QIcon(_resource_path("icon.svg")))
+
+    # macOS: closing the window (red dot / Cmd+W) should not quit the app —
+    # it stays running in the Dock, and reactivating reopens the window.
+    # Other platforms keep the standard "quit on last window closed" behavior.
+    if sys.platform == "darwin":
+        app.setQuitOnLastWindowClosed(False)
+
+    window = DicomViewerApp()
+    app.set_window(window)
+    window.show()
+
+    # Headless self-test seam: when DICOMVIEWER_SELFTEST is set, replace the
+    # blocking message boxes with stdout-printing shims, report the window
+    # title / tree state once the event loop is running, then quit. Lets a
+    # subprocess exercise the command-line argument path without a hung loop.
+    if os.environ.get("DICOMVIEWER_SELFTEST"):
+        _install_selftest_hooks(app, window)
+
+    # Platforms pass option tokens of their own here (macOS' -psn_0_... among
+    # them) and those must not pop a dialog. Anything not shaped like an option
+    # is treated as a path, so a genuine but missing path still reports itself
+    # rather than being swallowed.
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+        window.load_file(sys.argv[1])
+
+    sys.exit(app.exec())
+
+
+def _install_selftest_hooks(app, window):
+    from PyQt6.QtCore import QTimer
+
+    def _shim(*args, **kwargs):
+        title = args[1] if len(args) > 1 else kwargs.get("title", "")
+        print(f"DIALOG={title}", flush=True)
+        return QMessageBox.StandardButton.Ok
+
+    for _name in ("warning", "critical", "information", "question"):
+        setattr(QMessageBox, _name, staticmethod(_shim))
+
+    def _report():
+        root = window.tag_tree.invisibleRootItem()
+        row0 = root.child(0).text(0) if root.childCount() else ""
+        print(f"TITLE={window.windowTitle()}", flush=True)
+        print(f"TREE_ROW0={row0}", flush=True)
+        app.quit()
+
+    QTimer.singleShot(0, _report)

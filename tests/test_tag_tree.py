@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget
 
 from dicomviewer.core.values import format_value, tag_str
 from dicomviewer.ui.tag_tree import DicomTagTree
-from main import DicomViewerApp
+from dicomviewer.app.window import DicomViewerApp
 from factory import (
     ds_bad_element,
     ds_flat_multivr,

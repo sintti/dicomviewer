@@ -56,7 +56,8 @@ PLIST = {
 OPTIONS = {
     "argv_emulation": False,   # Must be False for PyQt6
     "plist": PLIST,
-    "packages": ["pydicom", "PyQt6", "fitz", "pymupdf"],
+    # "dicomviewer" is the application package that main.py launches.
+    "packages": ["dicomviewer", "pydicom", "PyQt6", "fitz", "pymupdf"],
     "iconfile": "icon.icns",
     "optimize": 1,
 }

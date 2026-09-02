@@ -24,8 +24,8 @@ from pydicom.dataelem import DataElement
 from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import QDialog, QMessageBox
 
-import main
-from main import DicomViewerApp
+from dicomviewer.app import window as winmod
+from dicomviewer.app.window import DicomViewerApp
 from factory import (
     ds_encap_pdf,
     ds_flat_multivr,
@@ -75,7 +75,7 @@ def _fake_dialog(monkeypatch, value, accepted=True):
         def get_result_value(self):
             return value
 
-    monkeypatch.setattr(main, "TagEditDialog", _D)
+    monkeypatch.setattr(winmod, "TagEditDialog", _D)
 
 
 def _write_comma_ds(path):

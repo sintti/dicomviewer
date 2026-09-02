@@ -17,8 +17,9 @@ import pytest
 from PyQt6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
 
-import main
-from main import DicomApplication, DicomViewerApp
+from dicomviewer.app import window as winmod
+from dicomviewer.app.application import DicomApplication
+from dicomviewer.app.window import DicomViewerApp
 from factory import ds_flat_multivr, ds_min, write_malformed
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -167,7 +168,7 @@ def test_TC_OPEN_07_dcmread_raises_critical_state_intact(qtbot, qmb, tmp_path, m
 
     bad = tmp_path / "bad.dcm"
     bad.write_bytes(b"not dicom at all")
-    monkeypatch.setattr(main.pydicom, "dcmread",
+    monkeypatch.setattr(winmod.pydicom, "dcmread",
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom parse")))
     app.load_file(str(bad))
 
@@ -215,7 +216,7 @@ def test_TC_OPEN_10_lenient_incomplete_file_meta(qtbot, tmp_path):
 
 def test_TC_OPEN_11_successful_load_updates_all_surfaces(qtbot, tmp_path):
     path = _write(ds_flat_multivr(), tmp_path / "study.dcm", enforce=False)
-    K = len(main.pydicom.dcmread(path, force=True))
+    K = len(winmod.pydicom.dcmread(path, force=True))
     S = os.path.getsize(path)
     app = _app(qtbot)
     app.load_file(path)

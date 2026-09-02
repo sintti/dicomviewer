@@ -27,7 +27,8 @@ import pydicom  # noqa: E402
 # the suite pins RAISE so that contract is exercised deterministically.
 pydicom.config.settings.reading_validation_mode = pydicom.config.RAISE
 
-import main as appmod  # noqa: E402  (the application under test)
+from dicomviewer.app import window as appmod  # noqa: E402  (holds the
+# window's QSettings reference, which iso_settings redirects)
 from PyQt6.QtWidgets import QFileDialog, QMessageBox, QInputDialog  # noqa: E402
 from PyQt6.QtCore import QSettings  # noqa: E402
 
@@ -55,7 +56,7 @@ def _default_discard_on_close(_qapp_session):
 
 @pytest.fixture
 def app_module():
-    """The imported application module (``main``)."""
+    """The module holding the main window (``dicomviewer.app.window``)."""
     return appmod
 
 
