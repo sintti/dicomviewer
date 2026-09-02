@@ -3,11 +3,11 @@
 One file per defect / documented limitation in the DICOM Viewer. Every entry is **locked in by an
 automated test** that asserts the post-fix target — see each file's *Verification* section.
 
-**All of these are fixed on branch `test-automation` except M4 and Q8.** Each fix removed the
+**All of these are fixed on branch `test-automation` except M4, Q8 and Q9.** Each fix removed the
 `xfail` marker from its linked test(s), so the suite now guards the fixed behaviour; the full run
 is 356 passed, 2 skipped, 1 xfailed. The one remaining `xfail` is M4, deferred because the
-SOPInstanceUID policy is a requirements decision rather than a code choice. Q8 is a build-time
-diagnostic with no linked test.
+SOPInstanceUID policy is a requirements decision rather than a code choice. Q8 and Q9 are
+build-time concerns with no linked test.
 
 Severity and category follow `aidocs/code-review.md`; the two `T*` entries and the `L-*`
 limitations were surfaced or consolidated during test automation.
@@ -28,6 +28,7 @@ limitations were surfaced or consolidated during test automation.
 | [Q6](q6-na-rejected-for-integer-vrs.md) | Minor | Code quality | `n/a` is accepted for DS/FL/FD but rejected for the integer VRs | Fixed |
 | [Q7](q7-save-on-unmodified-and-cli-non-path-arg.md) | Minor | Code quality | Save is offered on an unmodified file; a non-path CLI argument pops a dialog at startup | Fixed |
 | [Q8](q8-stale-pydicom-hidden-imports-in-spec.md) | Minor | Code quality / Build | `dicomviewer.spec` lists pydicom hidden imports (`pydicom.encoders*`) removed in pydicom 3.x | Open |
+| [Q9](q9-frozen-build-unverified-after-package-split.md) | Minor | Code quality / Build | The PyInstaller / py2app builds are unverified since the split into the `dicomviewer` package | Open |
 | [S1](s1-pdf-loop-unguarded-and-3d-array-unhandled.md) | Major | Stability | The PDF render loop is unguarded and leaks the document on any error; a 3-D array under one declared frame raises | Fixed |
 | [S3](s3-sector-writeback-assigns-str-to-un-element.md) | Critical (compounds D2) | Stability / Data safety | Sector write-back always assigns `str` to an element the read path expects may hold `bytes` | Fixed |
 | [T1](t1-tag-tree-populate-sq-iteration-unguarded.md) | Major | Stability | DicomTagTree.populate() iterates an SQ value unguarded, so an un-iterable sequence aborts the whole tree | Fixed |
