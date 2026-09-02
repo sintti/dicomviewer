@@ -22,6 +22,8 @@ import pytest
 from pydicom.dataelem import DataElement
 
 import main
+from dicomviewer.render import pdf as pdfmod
+from dicomviewer.render import pixmap as pixmapmod
 from main import DicomImagePanel
 from factory import (
     _apply_pixels,
@@ -517,31 +519,31 @@ def test_TC_IMG_35_wl_change_rewindows_only_visible_frame(qtbot):
     p = _panel(qtbot)
     p.load_dataset(ds_multiframe_gray(20))
     calls = []
-    orig = main.array_to_qpixmap
-    main.array_to_qpixmap = lambda *a, **k: (calls.append(1), orig(*a, **k))[1]
+    orig = pixmapmod.array_to_qpixmap
+    pixmapmod.array_to_qpixmap = lambda *a, **k: (calls.append(1), orig(*a, **k))[1]
     try:
         p._wc_slider.setValue(p._wc_slider.value() + 50)
     finally:
-        main.array_to_qpixmap = orig
+        pixmapmod.array_to_qpixmap = orig
     assert len(calls) == 1
 
 
 # ── TC-IMG-36..38 : encapsulated-PDF detection ──────────────────────────────
 
 def test_TC_IMG_36_encap_pdf_detected_by_sop_class():
-    assert DicomImagePanel._is_encapsulated_pdf(ds_encap_pdf(pages=1)) is True
+    assert pdfmod._is_encapsulated_pdf(ds_encap_pdf(pages=1)) is True
 
 
 def test_TC_IMG_37_encap_pdf_detected_by_mime_substring():
     ds = ds_min()
     ds.MIMETypeOfEncapsulatedDocument = "Application/PDF"
-    assert DicomImagePanel._is_encapsulated_pdf(ds) is True
+    assert pdfmod._is_encapsulated_pdf(ds) is True
 
 
 def test_TC_IMG_38_encap_pdf_detected_by_magic_bytes():
     ds = ds_min()
     ds.add(DataElement(0x00420011, "OB", b"%PDF-1.7 rest"))
-    assert DicomImagePanel._is_encapsulated_pdf(ds) is True
+    assert pdfmod._is_encapsulated_pdf(ds) is True
 
 
 # ── TC-IMG-39 ────────────────────────────────────────────────────────────────
@@ -606,7 +608,7 @@ def test_TC_IMG_44_pdf_opens_but_no_pages(qtbot, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr(main.fitz, "open", lambda *a, **k: _EmptyDoc())
+    monkeypatch.setattr(pdfmod.fitz, "open", lambda *a, **k: _EmptyDoc())
     p = _panel(qtbot)
     p.load_dataset(ds_encap_pdf(pages=1))
     assert p._image_label.text() == "PDF contains no renderable pages."
