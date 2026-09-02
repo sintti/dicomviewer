@@ -175,7 +175,15 @@ Windows Registry Editor Version 5.00
 
 ```
 dicomviewer/
-├── main.py                  # entire application (single file)
+├── main.py                  # launcher; calls dicomviewer.app.main
+├── dicomviewer/             # the application package
+│   ├── compat.py            # pydicom 2/3 shim for the pixel helpers
+│   ├── platform.py          # fonts, native key notation, bundled resources
+│   ├── core/                # Qt-free: value formatting/parsing, path rules
+│   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
+│   ├── ui/                  # tag tree, image panel, tag edit dialog
+│   ├── sectors/             # sector wheels, detection, panel, config dialog
+│   └── app/                 # main window, file IO, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
 ├── dicomviewer.spec         # PyInstaller spec (Windows / macOS)
 ├── build_mac.sh             # macOS build helper

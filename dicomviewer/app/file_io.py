@@ -1,0 +1,201 @@
+"""File opening, tag-edit dispatch, dirty state and saving.
+
+A mixin rather than a collaborator: every method here needs the window's
+widgets and acts as the parent of the modal dialogs it raises, and keeping
+the methods on the window preserves the names the rest of the app calls.
+"""
+
+import os
+import tempfile
+from pathlib import Path
+
+import pydicom
+
+from PyQt6.QtWidgets import (
+    QDialog, QFileDialog, QMessageBox, QTreeWidgetItem,
+)
+
+from dicomviewer.core.values import (
+    format_value, parse_edit_str, tag_str, _set_element_value,
+)
+from dicomviewer.ui.tag_edit_dialog import TagEditDialog
+
+
+class FileIoMixin:
+    """Opening, editing and saving the dataset shown by the window."""
+
+    def open_file_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open DICOM File", "",
+            "DICOM Files (*.dcm *.DCM *.dicom *.DICOM);;All Files (*)"
+        )
+        if path:
+            self.load_file(path)
+
+    def load_file(self, path: str):
+        path = str(Path(path).resolve())
+        if not os.path.isfile(path):
+            QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
+            return
+
+        # Every way of switching files funnels through here, so this is the single
+        # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
+        if not self._confirm_discard_if_modified():
+            return
+
+        try:
+            ds = pydicom.dcmread(path, force=True)
+        except Exception as e:
+            QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
+            return
+
+        self.current_file = path
+        self._dataset = ds
+        self._modified = False
+        filename = os.path.basename(path)
+        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
+
+        self.filter_box.blockSignals(True)
+        self.filter_box.clear()
+        self.filter_box.blockSignals(False)
+
+        self.tag_tree.populate(ds)
+        self.image_panel.load_dataset(ds)
+        has_sector_data = self._sector_panel.load_dataset(ds)
+        # Show whichever tab is more useful for this file
+        self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
+
+        self.save_action.setEnabled(True)
+        self.save_as_action.setEnabled(True)
+
+        file_size = os.path.getsize(path)
+        tag_count = len(ds)
+        self.status_label.setText(
+            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
+        )
+        self._add_to_recent(path)
+        self._scan_folder(path)
+
+    def _confirm_discard_if_modified(self) -> bool:
+        """Prompt to save/discard unsaved edits. Returns False to cancel the switch."""
+        if not self._modified:
+            return True
+        resp = QMessageBox.question(
+            self, "Unsaved Changes",
+            "You have unsaved changes to this file.\nSave before switching?",
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if resp == QMessageBox.StandardButton.Cancel:
+            return False
+        if resp == QMessageBox.StandardButton.Save:
+            self.save_file()
+            # Abort the switch if the save was cancelled or failed.
+            return not self._modified
+        return True  # Discard
+
+    def _on_edit_requested(self, element, tree_item: QTreeWidgetItem):
+        dlg = TagEditDialog(element, parent=self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        new_value = dlg.get_result_value()
+        _set_element_value(element, new_value)
+
+        # Refresh the Value column in the tree
+        tree_item.setText(3, format_value(element))
+
+        # For SQ, rebuild children so the tree reflects structural changes
+        if element.VR == "SQ":
+            # Remove old child nodes
+            while tree_item.childCount():
+                tree_item.removeChild(tree_item.child(0))
+            # Re-populate children
+            if element.value:
+                for i, seq_item in enumerate(element.value):
+                    seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
+                    seq_node.setForeground(0, self.tag_tree.palette().mid())
+                    tree_item.addChild(seq_node)
+                    self.tag_tree.populate(seq_item, seq_node)
+            tree_item.setExpanded(True)
+
+        # The edited value may no longer match the active filter (or may now
+        # match it), so re-apply the filter against the refreshed row.
+        self.tag_tree.reapply_filter()
+
+        self._mark_modified()
+
+    def _mark_modified(self):
+        self._modified = True
+        if self.current_file:
+            filename = os.path.basename(self.current_file)
+            self.setWindowTitle(f"• {filename} — {self.APP_NAME}")
+
+    def save_file(self):
+        if self._dataset is None:
+            return
+        if not self.current_file:
+            self.save_file_as()
+            return
+        if not self._modified:
+            return      # nothing to write; do not rewrite the original for no reason
+        self._write_dataset(self.current_file)
+
+    def save_file_as(self):
+        if self._dataset is None:
+            return
+        default = self.current_file or ""
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save DICOM File As", default,
+            "DICOM Files (*.dcm *.dicom);;All Files (*)"
+        )
+        if path:
+            self._write_dataset(path)
+
+    def _write_dataset(self, path: str):
+        previous_file = self.current_file
+        # Write to a temp file alongside the target, then atomically replace it, so a
+        # failure part-way through encoding can never truncate the original file.
+        directory = os.path.dirname(os.path.abspath(path))
+        try:
+            fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".dcmsave-", suffix=".tmp")
+            os.close(fd)
+        except Exception as e:
+            QMessageBox.critical(self, "Save Failed", f"Could not create temp file:\n{e}")
+            return
+
+        try:
+            self._dataset.save_as(tmp_path)
+            # mkstemp creates the temp 0600; carry the target's own mode across so a
+            # save does not silently tighten permissions on an existing file.
+            if os.path.exists(path):
+                try:
+                    os.chmod(tmp_path, os.stat(path).st_mode & 0o7777)
+                except OSError:
+                    pass
+            os.replace(tmp_path, path)
+        except Exception as e:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
+            return
+
+        folder_changed = os.path.dirname(path) != os.path.dirname(previous_file or "")
+        self.current_file = path
+        self._modified = False
+        filename = os.path.basename(path)
+        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
+        file_size = os.path.getsize(path)
+        tag_count = len(self._dataset)
+        self.status_label.setText(
+            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
+        )
+        self._add_to_recent(path)
+        if folder_changed:
+            # Save As into another directory: the sibling list and the prev/next
+            # targets still describe the directory we came from.
+            self._scan_folder(path)

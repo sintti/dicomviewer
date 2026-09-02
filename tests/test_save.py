@@ -18,7 +18,7 @@ from pydicom import Sequence
 from pydicom.dataelem import DataElement
 from PyQt6.QtWidgets import QDialog, QFileDialog
 
-from dicomviewer.app import window as winmod
+from dicomviewer.app import file_io as fileiomod
 from dicomviewer.core.values import _set_element_value
 from dicomviewer.app.window import DicomViewerApp
 from factory import ds_flat_multivr, ds_min, ds_topcon
@@ -54,7 +54,7 @@ def _fake_dialog(monkeypatch, value, accepted=True):
         def get_result_value(self):
             return value
 
-    monkeypatch.setattr(winmod, "TagEditDialog", _D)
+    monkeypatch.setattr(fileiomod, "TagEditDialog", _D)
 
 
 def _row(app, tag_text):

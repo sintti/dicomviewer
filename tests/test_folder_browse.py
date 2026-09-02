@@ -16,7 +16,7 @@ from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
 from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCore import QEvent
 
-from dicomviewer.app import window as winmod
+from dicomviewer.app import folder_nav as navmod
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from factory import ds_min
@@ -92,7 +92,7 @@ def test_TC_FOLDER_04_unlistable_folder_single_file_nav_disabled(qtbot, tmp_path
     def boom(*a, **k):
         raise PermissionError("nope")
 
-    monkeypatch.setattr(winmod.os, "listdir", boom)
+    monkeypatch.setattr(navmod.os, "listdir", boom)
     app._scan_folder(app.current_file)
 
     assert app._folder_files == [app.current_file]
