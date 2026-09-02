@@ -1,221 +1,477 @@
 # Feature Ideas
 
-A backlog of candidate features and research topics for the DICOM Viewer. Nothing
-here is committed work — items graduate into `aidocs/requirements/` as SRS
-documents once they are accepted.
+Candidate features and research topics for the DICOM Viewer. Nothing here is
+committed work — items graduate into `aidocs/requirements/` as SRS documents
+once accepted. **ID numbers are stable**; new ideas are appended, never
+renumbered, so cross-references keep working.
 
-Status legend: **Idea** (raw), **Research** (needs investigation before it can be
-specified), **Ready** (well enough understood to write requirements for).
+**Status:** *Idea* (raw) · *Research* (needs investigation first) · *Ready*
+(understood well enough to specify).
+
+## What this product is
+
+A **file-level DICOM inspector** — open a file, understand it, verify it, fix
+it. That is a different product from a radiology workstation, and the
+difference decides most of this backlog.
+
+Deliberately out of scope: PACS networking (C-FIND/C-MOVE/C-STORE), 3D/MPR and
+volume rendering, hanging protocols, ROI measurement and annotation with
+Presentation State persistence, reporting workflow. Viewers that do those things
+(Weasis, Horos, MicroDicom) compete on the image; this one competes on the
+header.
+
+## Themes
+
+| Theme | Items |
+|---|---|
+| Understanding a file | 15 search · 16 validation · 19 header strip · 20 raw inspector · 9 diff |
+| Trusting the display | 17 display fundamentals · 18 ophthalmic specifics |
+| Naming the unknown | 3 private dictionaries |
+| Working at scale | 14 study/series browsing · 8 batch · 10 export |
+| Safety and privacy | 7 anonymisation · 11 undo/redo · 2 editing gate |
+| Product plumbing | 1 settings · 12 logging · 5 updates · 6 monetisation · 13 telemetry |
+| Reach | 4 broader DICOM support |
+
+## Priority
+
+Tiers, not a ranked list — items move between tiers as things are learned, and
+the order within a tier is not meaningful. The test applied throughout: **does
+this help verify a file?** That is what the tool is used for daily, so it beats
+breadth every time.
+
+### Now — small, self-contained, immediately useful
+
+| Item | Why now |
+|---|---|
+| 15 search | The core inspector gesture, and it is missing. Days of work, not weeks. |
+| 19 header strip | Orients the reader before three thousand elements. Cheap. |
+| 12 logging | Greenfield, and 16 needs somewhere to report through. |
+| 2 editing gate | Already specified and ready to write requirements for. |
+| *version constant* | Item 5's prerequisite, but a half-day on its own and needed by 12's diagnostics. Worth doing even if updates never ship. |
+
+### Next — the payoff work, once Now is in place
+
+| Item | Why here |
+|---|---|
+| 16 validation | The strongest item on the list, but wants 12 underneath it. |
+| 20 raw inspector | Small, and it is where 16's findings get investigated. |
+| 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
+| 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
+| 17 display fundamentals | After the known-issue display bugs are fixed, not before. |
+
+### Later — valuable, but each is blocked or bigger
+
+| Item | Blocked on / why later |
+|---|---|
+| 3 private dictionaries | Feeds 7. Topcon coverage has to be built by observation. |
+| 9 diff | Most useful once there is something to verify — 7 or 8. |
+| 14 study/series | Precondition for 8 feeling safe. |
+| 11 undo/redo | Real value, but only once editing is used more than occasionally. |
+| 18 ophthalmic | Laterality rides along with 19; the wheel generalisation is a real build. |
+| 7 anonymisation | Needs 3, and needs the PDF question answered before any of it ships. |
+| 8 batch | Needs 14 to see the set and 7 to have something worth batching. |
+
+### Not yet — research, or waiting on a decision that has not been made
+
+| Item | Why |
+|---|---|
+| 4 broader support | Research first; the answer may be "stay narrow". |
+| 5 remote updates | The version constant is the useful part today; the rest waits on distribution actually hurting. |
+| 6 monetisation | Follows 2, and needs the regulatory question answered first. |
+| 13 telemetry | Lowest value here, highest trust cost. |
+
+### Dependencies worth remembering
+
+- **7 needs 3** — and needs the encapsulated-PDF question settled before anything ships.
+- **8 needs 14 and 7.**
+- **6 needs 2** — it changes how one predicate resolves, nothing more.
+- **16 reports through 12.**
+- **17 follows the known-issue fixes**, or it builds features on a wrong pipeline.
 
 ---
 
-## 1. Dedicated settings view and settings architecture
+## 1. Settings architecture and a settings view
 
 **Status:** Idea
 
-The application currently has no user-visible configuration surface. This item
-covers both halves of the problem:
+**What.** One typed settings store with defaults, persistence, change
+notification and schema migration — plus a dialog grouping settings by category
+instead of scattering them through menus.
 
-- A settings **architecture** — a single typed settings store with defaults,
-  persistence (QSettings or a JSON file in the per-user config directory),
-  change notification so open views update live, and migration when the schema
-  changes between releases.
-- A settings **view** — a dedicated dialog or panel grouping settings by
-  category (general, viewing, dictionaries, updates), rather than scattering
-  options through menus.
+**Why now.** Persistence already exists ad hoc: `QSettings` holds window
+geometry in [session.py](dicomviewer/app/session.py) and the recent-files list
+in [recent.py](dicomviewer/app/recent.py). The architecture is half-built by
+accident; making it deliberate now avoids items 3, 5 and 7 each inventing their
+own keys.
 
-Open questions: per-user vs. per-machine scope, whether settings should be
-exportable/importable for deployment across a clinic.
+**Likely categories,** taking the cue from generic viewers: startup behaviour
+and default tab, display defaults (window/level presets, invert, fit mode),
+dictionary paths (item 3), anonymisation profiles (item 7), logging verbosity
+(item 12), update checks (item 5).
 
-## 2. Setting for viewing/editing mode
+**Decisions:** per-user vs. per-machine scope; whether a settings file can be
+exported and dropped onto other machines for clinic deployment; whether any
+setting may be locked by an administrator.
+
+## 2. Viewing vs. editing mode
 
 **Status:** Ready
 
-An explicit gate that puts the application into read-only viewing or full
-editing. In viewing mode every mutation path is disabled — double-click editing
-in the tag tree, the edit dialog, sector value editing, and save — so a file
-cannot be modified by accident.
+**What.** One `editing_enabled` predicate that disables every mutation path —
+double-click editing, the edit dialog, sector value editing, save — when off.
 
-This matters because editing began as a verification aid for one specific work
-project, not as a capability the general user of this viewer needs. The gate is
-therefore not protecting access to editing; anyone who wants to edit a DICOM
-file can do it in three lines of pydicom. Its job is to prevent accidents and to
-define what the product is. An environment variable does both of those
-completely, so that is the mechanism.
+**Why an environment variable, not a licence or a build split.** The threat is
+accident, not adversary: anyone who wants to edit a DICOM file can do it in
+three lines of pydicom. Editing began as a verification aid for one work
+project, not as something the general user needs. A build split would mean four
+release artifacts instead of two. The market already divides this way —
+read-only inspectors on one side, editors like DicomBrowser on the other — so
+the gate also states what the product is.
 
-**Mechanism.** A single environment variable, `DICOMVIEWER_EDITING`, read once
-at startup and resolved into one `editing_enabled` predicate. Editing is off
-unless the variable is set to a truthy value. There is no UI for it and it is
-not documented for end users. A single build ships to everyone; there is no
-viewer/editor build split, which would otherwise mean four release artifacts
-across Windows and macOS instead of two.
+**Mechanism.** `DICOMVIEWER_EDITING`, read once at startup, resolved in exactly
+one place into an immutable session property. Off unless truthy.
 
-**Management.**
+- Accept `1`/`true`/`yes` case-insensitively; treat unset, empty, `0`, `false`,
+  `no` and anything unrecognised as off, logging the unrecognised value.
+- Read once — re-reading would let the mode change under open windows.
+- Gate at **construction**: with editing off, the Edit and Save menu entries and
+  toolbar buttons are never created, so there is nothing greyed-out to ask about.
+- Belt and braces: the save routine asserts the predicate independently.
+- Show the active mode unobtrusively (status bar or title) so a session is never
+  ambiguous.
+- Tests set the variable and cover both states — cheaper than a build flag.
 
-- Resolve the variable in exactly one place at startup and expose the result as
-  an immutable property on the session; nothing else reads the environment.
-- Treat unset, empty, `0`, `false`, and `no` as disabled; accept `1`, `true`,
-  and `yes` as enabled, case-insensitively. Anything unrecognised is disabled,
-  and says so in the log rather than failing silently.
-- Read it once. Re-reading mid-session would let the mode change under open
-  windows.
-- Gate at construction, not just at invocation: when editing is off, the Edit
-  and Save menu entries and toolbar buttons are not created at all, so there is
-  nothing disabled-looking to ask about.
-- Belt and braces on the write path — the save routine asserts the predicate
-  independently, so that a missed UI gate cannot produce a file write.
-- Surface the active mode somewhere unobtrusive, such as the status bar or the
-  window title, so it is never ambiguous which mode a session is in.
-- Tests should cover both states by setting the variable, which is why this is
-  cheaper to verify than a build flag.
+**Not doing:** obfuscating the variable, hashing it, or compiling the check to
+resist tampering.
 
-Explicitly **not** doing: obfuscating the variable name, hashing it, or
-compiling the check to resist tampering. None of those change what a determined
-user can do, and the threat model here is accident, not adversary.
+This predicate is the seam item 6 reuses.
 
-This predicate is the seam that item 6 later reuses.
-
-## 3. Support for private dictionaries
+## 3. Private dictionaries
 
 **Status:** Idea
 
-Vendor private tags currently display as unknown elements with raw values. The
-application should be able to load private data dictionaries so private blocks
-resolve to readable names and VRs.
+**What.** Load private data dictionaries so vendor blocks resolve to readable
+names and VRs instead of unknown elements with raw values.
 
-Points to settle: dictionary file format (pydicom's private dictionary structure,
-or an importable JSON/CSV), where dictionaries are stored and how users add them,
-how the private creator string is matched to the right dictionary, and whether
-shipped dictionaries for common vendors (Topcon first) are bundled.
+**How private tags actually work.** An element `gggg,00xx` reserves the range
+`gggg,xx00`–`gggg,xxFF` for the private creator string it holds. Lookup is
+therefore keyed on *(creator string, group, element offset)* — never on the tag
+number alone, because two vendors can own the same group in different files.
 
-## 4. Research: broader DICOM support to generalise the application
+**Decisions:**
+
+- **Format.** DCMTK's `private.dic` is the de facto interchange format, and GDCM
+  ships a large derived set covering Philips, Siemens and Toshiba — parsing it
+  buys existing content for free. A JSON form is nicer to hand-edit. Possibly
+  both: import `private.dic`, store normalised.
+- **Runtime.** pydicom supports registering private dictionary entries at
+  runtime, so the display path changes little once entries are loaded.
+- **Storage.** A bundled baseline plus a user dictionary folder (path set under
+  item 1); a "reload dictionaries" action beats restarting.
+- **Ophthalmic gap.** Public dictionaries are thin on Topcon; expect to build
+  that one by observation from real files. Topcon first, since that is where the
+  sector work already lives.
+
+**Composes with item 7** — private blocks are exactly what naive anonymisers
+miss, and PS3.15's *Retain Safe Private* option needs to know which private tags
+are safe.
+
+## 4. Research: broader DICOM support
 
 **Status:** Research
 
-The viewer is presently shaped around OCT reports and encapsulated PDF. Research
-what it would take to serve a wider user base — which modalities, SOP classes,
-and transfer syntaxes are worth supporting, what decompression dependencies each
-implies, and which of them justify the added surface area.
+The viewer is shaped around OCT reports and encapsulated PDF. This research asks
+what serving a wider user base actually costs, on three separate axes:
 
-Output of this research should be a written recommendation listing candidate
-capabilities in priority order with rough effort estimates, not an
-implementation.
+- **SOP classes.** Ophthalmic Photography 8/16-bit, Ophthalmic Tomography,
+  Ophthalmic Thickness Map (Sup 152), Wide Field Ophthalmic Photography
+  (Sup 173), Secondary Capture, Structured Reporting, Encapsulated PDF/CDA. Each
+  is a display problem, not only a parsing problem — an SR is a tree, not an
+  image.
+- **Transfer syntaxes.** Implicit/explicit VR is free; JPEG baseline, JPEG-LS
+  and JPEG 2000 each mean a decoder dependency (pylibjpeg, GDCM, Pillow) with
+  real cost in frozen-build size, licensing and per-platform wheel availability.
+  This is the axis most likely to hurt.
+- **Data shapes.** Multi-frame with per-frame functional groups, waveforms,
+  segmentation, colour spaces beyond the current path.
+
+**Output:** a written recommendation ranking candidates by user reach against
+effort and dependency weight. Not an implementation.
 
 ## 5. Remote update support
 
 **Status:** Research
 
-Frozen builds are distributed manually today. Investigate an update mechanism:
-an update check against a published manifest, download, signature verification,
-and in-place replacement on both Windows and macOS. Note that macOS updates
-interact with code signing and notarisation, and Windows updates interact with
-the installer layout — the two platforms may need different mechanisms behind
-one user-facing "check for updates" action.
+Frozen builds are distributed by hand. Investigate check, download, signature
+verification and in-place replacement.
 
-Must be optional and disclosed, since it means the application talks to the
-network.
+**Prerequisite:** there is no version constant in the codebase today. Release
+identity — one version string surfaced in About, logs and diagnostics — must
+exist before any of this means anything, and is worth doing on its own.
 
-## 6. Research: monetisation possibilities and architecture
+**Staging.** A "check for updates" that compares against a published manifest
+and opens a download page delivers most of the value with almost none of the
+risk. In-place replacement is the expensive half, and it is platform-split:
+macOS interacts with code signing and notarisation (Sparkle-style appcast),
+Windows with the installer layout. One user-facing action, two mechanisms behind
+it.
+
+Must be optional, disclosed and off by default — it means the application talks
+to the network.
+
+## 6. Research: monetisation
 
 **Status:** Research
 
-Investigate viable commercial models (one-off licence, subscription, free viewer
-with paid editing, site licence) and what each demands technically: licence key
-issue and validation, offline grace periods, feature gating, and a trial mode.
+Models to weigh: one-off licence, subscription, free viewer with paid editing,
+site licence. Each implies key issue and validation, offline grace, feature
+gating and a trial mode.
 
-**Architecture.** The question to answer first is where the feature gate lives,
-and item 2 answers it: the `editing_enabled` predicate established there is the
-gate. Monetisation does not add a second gating mechanism — it changes how that
-one predicate is resolved, from an environment variable to a licence check. If
-item 2 is built as described, this is a change to one resolver function rather
-than a change threaded through the codebase.
+**Architecture.** Item 2 already answers where the gate lives. Monetisation adds
+no second gating mechanism — it changes how the one predicate resolves, from
+environment variable to licence check. Resolver order: valid licence →
+environment variable → off.
 
-**Environment variable management under a licensed build.** The variable does
-not simply disappear when licensing arrives; it needs a defined relationship to
-the licence.
+- Decide deliberately whether the variable survives in release builds. Leaving it
+  in makes the paid feature free to anyone who reads this file, so it is likely
+  honoured only in development and internal builds, behind a build-time constant.
+- Keep a developer path that does not require issuing yourself a licence — the
+  original verification-testing use must keep working.
+- Log which resolver granted editing; that line answers the support question.
 
-- Keep resolution in the same single place. The resolver becomes: a valid
-  licence enables editing; failing that, the environment variable enables it;
-  failing both, editing is off.
-- Decide deliberately whether the variable stays an override in released builds.
-  Leaving it in makes the paid feature free to anyone who reads this document,
-  so the likely answer is that it is compiled out or ignored in release builds
-  and honoured only in development and internal builds — distinguished by a
-  build-time constant, which is a reasonable use of a build flag even though
-  gating the whole feature that way is not.
-- Keep a developer path that does not require issuing yourself a licence, since
-  the original purpose — verification testing for the work project — must keep
-  working regardless of what the commercial model becomes.
-- Log which resolver granted editing. When a support question arrives about why
-  editing is or is not available, that line is the answer.
+If licensing happens: signed tokens (Ed25519, public key in the binary, offline
+verification, grace period). A client-side check is breakable; its job is making
+forgery infeasible and keeping honest customers honest. No obfuscation.
 
-If licensing is adopted, the mechanism should be signed tokens (Ed25519, public
-key in the binary, offline verification, grace period), accepting that a
-client-side check is breakable. Its real job is making licence forgery
-infeasible and keeping honest customers honest; institutional buyers do not run
-cracked builds. Obfuscation and anti-tampering are not worth the effort.
+**Regulatory framing belongs in this research.** Selling a tool that edits
+clinical data raises questions this backlog does not attempt to answer.
 
-Regulatory framing belongs in this research too: selling a tool that edits
-clinical data raises questions this document does not attempt to answer.
+## 7. Anonymisation / de-identification
+
+**Status:** Idea
+
+**What.** One action that removes or replaces identifying elements per a
+configurable profile, with a preview of every change before anything is written.
+
+**Anchor it to the standard.** PS3.15 Annex E defines the Basic Application
+Level Confidentiality Profile plus named options — *Retain Safe Private*,
+*Retain UIDs*, *Retain Longitudinal Temporal Information*, *Retain Patient
+Characteristics*, *Retain Device Identity*, *Retain Institution Identity*,
+*Clean Descriptors*, *Clean Pixel Data*. Express a profile as "basic profile +
+these options" so the result is describable to whoever asks, and so
+`De-identification Method` can be written honestly into the output.
+
+**The PDF trap, and it is the important one.** This viewer's primary content is
+encapsulated PDF reports. The patient name is rendered *inside the PDF stream*
+and inside burned-in report images. Clearing tags produces a file that looks
+anonymised and is not. Any anonymisation feature here must either handle the
+encapsulated document and burned-in pixels, or refuse loudly and say why.
+Shipping the tag-only half silently would be worse than shipping nothing.
+
+**Also settle:** UID remapping that stays consistent across a set of files
+(item 8); whether dates are shifted by a constant offset rather than blanked, to
+keep intervals meaningful; what happens to private blocks (item 3).
+
+## 8. Batch operations across a folder
+
+**Status:** Idea
+
+Apply an edit, an anonymisation profile or an export to every file in a folder —
+the DicomBrowser model. Sibling-file browsing already implies users work in
+folders, not single files.
+
+**What makes it safe:** a dry run listing affected files and elements; writing to
+an output folder rather than in place by default (in-place batch writing
+multiplies the non-atomic-save problem already tracked in known issues); a
+per-file success/failure report that can be saved; a stop that does not leave the
+set half-converted.
+
+## 9. Tag diff between two files
+
+**Status:** Idea
+
+Two datasets side by side, differing elements highlighted in three states —
+only-in-A, only-in-B, changed. An ignore list for UIDs, timestamps and file meta
+keeps the diff readable.
+
+**Why it earns its place:** it is how you verify item 7 did what it claimed, how
+you check an export pipeline against a reference file, and how you compare two
+vendor exports of the same study. It turns the viewer into a verification tool
+rather than a reading tool.
+
+## 10. Export and reporting
+
+**Status:** Idea
+
+- **Tag tree → CSV/JSON.** Prefer the DICOM JSON Model (PS3.18) for the JSON
+  side; an interoperable format costs no more than an ad-hoc one.
+- **Extract the encapsulated PDF to a `.pdf` file.** Small, obvious, and today
+  the embedded report can only be viewed in-app.
+- **Rendered frame → PNG**, with the current window/level applied.
+- **Sector values → CSV** for downstream analysis.
+
+Respect the active tag filter when exporting the tree — "export what I am
+looking at" is the expected behaviour.
+
+## 11. Undo/redo for edits
+
+**Status:** Idea
+
+A real edit history (Qt's undo stack) rather than the current
+modified/unmodified flag, plus a visible list of pending changes and a "revert to
+file on disk" action. Confidence in editing is a prerequisite for editing being
+the paid half in item 6, and a reviewable change list pairs naturally with the
+anonymisation preview in item 7.
+
+## 12. Structured logging and a diagnostics view
+
+**Status:** Idea
+
+**Greenfield:** the codebase has no logging framework at all today, so this is
+cheap to do properly rather than expensive to retrofit.
+
+- Rotating log file in the per-user log directory; verbosity settable (item 1).
+- An in-app "recent problems" view, so a user hitting an unusual file has
+  something to send.
+- A **copy diagnostics** action producing app version, Python/PyQt/pydicom
+  versions, OS, and the failing file's SOP class and transfer syntax.
+- **Never log element values by default.** Logs from a clinical tool must be safe
+  to email; tag numbers and VRs are fine, values are not.
+
+Value grows with file variety under item 4, and this is the substrate item 16
+reports through.
+
+## 13. Crash and usage telemetry
+
+**Status:** Research
+
+Opt-in, disclosed, off by default. Shares the network and privacy story with
+item 5, and would tell item 6 which features are actually used. Lowest priority
+here and the highest trust cost — for a tool handling patient data, "does it
+phone home" is a question that must be answerable in one sentence.
 
 ---
 
-## Additional suggestions
+## Additions from a look at generic viewers
 
-These were not on the original list but fit the same direction.
-
-### 7. Anonymisation / de-identification
+### 14. Study/series hierarchy and DICOMDIR
 
 **Status:** Idea
 
-One action that strips or replaces patient-identifying elements per a
-configurable profile, with a preview of what will change before it is written.
-This is the single most commonly requested capability in DICOM tooling and it
-composes well with the private-dictionary work (private tags are exactly what
-naive anonymisers miss).
+Every general viewer (MicroDicom, Weasis, Slicer) presents a folder as
+Patient → Study → Series → Image rather than as a flat file list, either by
+reading a `DICOMDIR` index or by scanning headers. Sibling browsing here is
+currently flat.
 
-### 8. Batch operations across a folder
+**Smallest useful version:** scan headers only (no pixel data) for the open
+folder, group by PatientID / StudyInstanceUID / SeriesInstanceUID, show the tree
+beside the file list, cache the scan. `DICOMDIR` parsing is a separate later
+step and matters mainly for media exports.
 
-**Status:** Idea
+Turns "a folder of exports" into something navigable, and is a precondition for
+item 8 feeling safe — you can see the set before you act on it.
 
-Apply an edit, an anonymisation profile, or an export to every file in a folder,
-with a summary report of successes and failures. The sibling-file browsing
-already in place implies users work with folders, not single files.
-
-### 9. Tag diff between two files
-
-**Status:** Idea
-
-Open two datasets side by side and highlight elements that differ. Useful when
-checking that an edit or an export pipeline did what was intended.
-
-### 10. Export and reporting
+### 15. Search across the dataset
 
 **Status:** Idea
 
-Export the tag tree to CSV or JSON, export the rendered image to PNG, and export
-sector analysis values in a tabular form for downstream analysis.
+The current filter narrows the tag tree by name. Add:
 
-### 11. Undo/redo for edits
+- **Value search** — find any element whose value contains a string, including
+  inside sequences and private blocks. This is how you answer "where is this
+  patient ID actually stored?"
+- **Lookup by tag number or keyword** — type `0010,0010` or `PatientName` and
+  jump there, expanding ancestors.
+- Match count with next/previous navigation.
+
+Small, self-contained, and it is what a header inspector is *for*.
+
+### 16. Validation and conformance checking
 
 **Status:** Idea
 
-A proper edit history rather than the current modified/unmodified flag. Raises
-user confidence in editing, which is a prerequisite for editing being the paid
-half of the product in item 6.
+A panel listing what is wrong with the file, in the spirit of `dciodvfy`
+(dicom3tools), which checks a file against the IOD requirements of PS3.3, the
+encoding rules of PS3.5 and the dictionary of PS3.6.
 
-### 12. Structured logging and a diagnostics view
+**A useful subset is achievable in-process,** without shipping a validator:
+
+- VR and value multiplicity against pydicom's dictionary;
+- malformed DA/TM/DT/UI/IS/DS values;
+- missing Type 1 / Type 2 elements for the file's SOP class;
+- file-meta consistency — Media Storage SOP Class UID vs. SOP Class UID,
+  declared vs. actual transfer syntax;
+- pixel-data sanity — declared rows × columns × frames × bits vs. actual length.
+
+**Why this may be the strongest item on the list.** The tool's real job today is
+verifying vendor exports for a work project. A "what is wrong with this file"
+panel is that job, automated — and it is the feature the free competing tag
+viewers do not have.
+
+### 17. Display fundamentals
 
 **Status:** Idea
 
-A log file plus an in-app view of recent warnings, so that a user reporting a
-problem with an unusual file can send something actionable. This becomes more
-valuable as the file variety widens under item 4.
+The known-issues folder already tracks the correctness bugs here (rescale
+slope/intercept, palette colour, MONOCHROME1 inversion, YBR conversion). This
+item is the feature layer above them — what a radiology-trained user expects
+before trusting an image at all:
 
-### 13. Crash and usage telemetry (opt-in)
+- the full modality LUT → VOI LUT → presentation pipeline, honouring
+  `VOILUTSequence` and named `WindowCenterWidthExplanation` presets rather than
+  only the numeric pair;
+- drag-to-window with the mouse, the near-universal gesture;
+- zoom and pan, with fit / 1:1 / actual-size;
+- **pixel probe** — stored value, rescaled value and display value under the
+  cursor, which doubles as the debugging tool for everything above;
+- frame navigation by keyboard, with a frame position indicator.
 
-**Status:** Research
+### 18. Ophthalmic specifics
 
-Opt-in, disclosed, and off by default. Worth researching alongside item 5 since
-both need the same network and privacy story, and item 6 benefits from knowing
-which features are actually used.
+**Status:** Idea
+
+The niche the viewer already occupies, made explicit:
+
+- **Laterality.** Surface `Image Laterality` / `Laterality` prominently. OD/OS
+  confusion is the classic error in ophthalmology, and every ophthalmic viewer
+  labels it in the corner of the image.
+- **Generalise the sector wheels.** RNFL-12 and Macula-6 are Topcon layouts
+  hard-wired today. A config-driven layout definition would let the same widget
+  render the **ETDRS 9-subfield grid** — the standard macular layout — and other
+  vendors' schemes.
+- **Thickness maps** as a display type (Sup 152), tied to item 4.
+
+### 19. Header summary strip
+
+**Status:** Idea
+
+A compact, always-visible strip: patient name and ID, study date, modality,
+laterality, manufacturer and model, SOP class, transfer syntax, frame count,
+file size. Today file identity lives in the status bar only and everything else
+needs hunting through the tree.
+
+Cheap, and it orients the reader before they face three thousand elements. It is
+also, by construction, exactly the field list item 7 must clear — which makes it
+a ready-made before/after view for anonymisation.
+
+### 20. Raw element inspector
+
+**Status:** Idea
+
+A hex/byte view for binary, UN and undecodable elements, showing declared length,
+actual length and a best-effort text rendering. Binary elements are correctly not
+editable, but they are currently not *inspectable* either, which is where
+investigations of odd vendor files tend to stall.
+
+---
+
+## References
+
+- [PS3.15 Annex E — Attribute Confidentiality Profiles](https://dicom.nema.org/medical/dicom/current/output/chtml/part15/chapter_e.html)
+- [dciodvfy — DICOM validator (dicom3tools)](https://www.dclunie.com/dicom3tools/dciodvfy.html)
+- [pydicom — private data elements](https://pydicom.github.io/pydicom/stable/guides/user/private_data_elements.html)
+- [DCMTK `private.dic`](https://github.com/InsightSoftwareConsortium/DCMTK/blob/master/dcmdata/data/private.dic)
+- [Weasis DICOM Explorer — patient/study/series model](https://weasis.org/en/tutorials/dicom-explorer/)
+- [MicroDicom — browsing images](https://www.microdicom.com/dicom-viewer-user-manual/browse-images.html)
+- [Supplement 110 — Ophthalmic Tomography Image Storage](https://www.dicomstandard.org/News/ftsup/docs/sups/sup110.pdf)
+- [Supplement 152 — Ophthalmic Thickness Map Storage](https://www.dicomstandard.org/News-dir/ftsup/docs/sups/sup152.pdf)
