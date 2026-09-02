@@ -6,14 +6,19 @@
 
 ## Symptom
 
-None observed. This entry records a *gap in verification*, not a reproduced
-failure: no PyInstaller or py2app build has been run since the application was
-split out of the single-file `main.py` into the `dicomviewer` package, so the
-packaging changes that split required are unproven.
+Reviewing this gap found one real defect, now fixed: on **macOS py2app builds
+only**, the window icon would not load, because `_resource_path` resolved
+`icon.svg` against the wrong directory (see *Cause*). PyInstaller builds and
+source runs were unaffected. It is covered by `TC-RES-03` in
+`tests/test_platform.py`, which fails against the previous implementation.
 
-Everything else about the split is covered by the automated suite (356 passed,
-2 skipped, 1 xfailed, unchanged across every step of the refactor), but the
-suite runs from source. Nothing in it exercises a frozen build.
+What remains open is the verification gap itself: no PyInstaller or py2app
+build has been produced since the application was split out of the single-file
+`main.py` into the `dicomviewer` package, so the packaging changes that split
+required are still unproven end to end.
+
+The automated suite runs from source. It now covers each `_resource_path`
+branch directly, but nothing in it builds or launches a bundle.
 
 ## Cause
 
@@ -24,11 +29,20 @@ one directory down, and each is invisible to a source run:
 |---|---|---|
 | `"packages": ["dicomviewer", …]` | `setup.py` | py2app bundles the app package by name; without it the launcher imports a package that is not in the bundle. |
 | `pathex=["."]` | `dicomviewer.spec` | PyInstaller resolves `dicomviewer` relative to the analysed script; the repo root must be on the analysis path. |
-| dev branch resolves the parent directory | `dicomviewer/platform.py` | `_resource_path` finds `icon.svg` at the repo root, which is now the *parent* of the package. The frozen branch (`sys._MEIPASS`) is unchanged, so only the dev branch was edited — but the two branches are only ever exercised one at a time. |
+| resource base resolved per layout | `dicomviewer/platform.py` | See below — this is where the defect was. |
 
-The `_resource_path` split is the one worth attention: a mistake there is
-silent. The window simply appears without its icon, and no test can see it,
-because the frozen branch never runs under pytest.
+`_resource_path` originally derived its base from `main.py`'s own directory.
+That happened to be correct for py2app, which puts both the main script and
+`data_files` in `Contents/Resources`. Once the code moved into a package, the
+equivalent walk up from `dicomviewer/platform.py` lands in
+`Contents/Resources/lib/python3.X/` — two directories short of the resources,
+because py2app extracts the package under `lib/`, not beside the script.
+
+`sys._MEIPASS` did not mask this: that is a PyInstaller-only attribute, so
+py2app builds always took the second branch, which is precisely the one the
+split changed. The fix resolves an ordered list of candidate bases —
+`sys._MEIPASS` (PyInstaller), then `RESOURCEPATH` (py2app's own export for
+this purpose), then the repo root (dev) — and takes the first that exists.
 
 ## Fix
 
@@ -54,10 +68,16 @@ is the existing manual-tier packaged-build smoke test.
 
 ## Verification
 
-No automated test. Like Q8, this is a build-time concern and the test
+`tests/test_platform.py` (TC-RES-01 … TC-RES-05) drives each layout branch by
+simulating it in a `tmp_path`, so the defect above cannot return unnoticed.
+
+The *build* itself still has no automated test. Like Q8, this is a build-time
+concern and the test
 environment has neither build output nor a display — the packaged-build smoke
 test `TC-E2E-09` carries an unconditional `pytest.mark.skip` for exactly
 that reason (`tests/test_e2e.py`).
 
 This entry can be closed once both builds have been produced and launched
-once against the package layout.
+once against the package layout. The macOS build is the one that matters most:
+it is the layout the defect above affected, and the only one no contributor on
+Windows can exercise.

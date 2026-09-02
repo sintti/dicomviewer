@@ -29,10 +29,35 @@ def _key_hint(sequence) -> str:
 
 
 def _resource_path(name: str) -> str:
-    """Resolve a bundled resource path for dev runs and frozen builds.
+    """Resolve a bundled resource path for dev runs and both frozen builds.
 
-    Frozen builds unpack resources next to ``sys._MEIPASS``; in a dev run the
-    resources sit at the repo root, which is the *parent* of this package.
+    The three layouts put resources in three different places, and only one of
+    them can be derived from this file's own location:
+
+    * **PyInstaller** unpacks them next to ``sys._MEIPASS``.
+    * **py2app** never sets ``_MEIPASS``. It puts ``data_files`` in the bundle's
+      ``Contents/Resources`` but the application package under
+      ``Contents/Resources/lib/python3.X/``, so walking up from ``__file__``
+      lands two directories short. py2app exports ``RESOURCEPATH`` for exactly
+      this reason.
+    * **A dev run** has them at the repo root, the parent of this package.
+
+    Candidates are tried in that order and the first that exists wins, so a
+    layout that does not apply simply falls through.
     """
-    base = getattr(sys, "_MEIPASS", None) or str(Path(__file__).resolve().parent.parent)
-    return os.path.join(base, name)
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)        # PyInstaller
+    if meipass:
+        candidates.append(str(meipass))
+    resources = os.environ.get("RESOURCEPATH")      # py2app
+    if resources:
+        candidates.append(resources)
+    candidates.append(str(Path(__file__).resolve().parent.parent))   # dev run
+
+    for base in candidates:
+        path = os.path.join(base, name)
+        if os.path.exists(path):
+            return path
+    # Nothing found: still return a definite path, from the most specific base,
+    # so the caller reports a location rather than an empty string.
+    return os.path.join(candidates[0], name)
