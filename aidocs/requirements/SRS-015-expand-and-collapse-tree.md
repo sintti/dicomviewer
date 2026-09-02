@@ -5,7 +5,7 @@
 | **ID** | SRS-015 |
 | **Category** | Tag browsing |
 | **Verification method** | Test |
-| **Source** | `main.py:1477-1489` |
+| **Source** | `dicomviewer/app/window.py` |
 | **Status** | Implemented |
 
 ## Requirement

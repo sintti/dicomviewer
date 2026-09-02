@@ -5,7 +5,7 @@
 | **ID** | SRS-033 |
 | **Category** | Sector analysis |
 | **Verification method** | Test |
-| **Source** | `main.py:1570-1576`, `main.py:1403-1417` |
+| **Source** | `dicomviewer/app/file_io.py`, `dicomviewer/app/window.py` |
 | **Status** | Implemented |
 
 ## Requirement

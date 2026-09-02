@@ -5,7 +5,7 @@
 | **ID** | SRS-037 |
 | **Category** | Application behaviour |
 | **Verification method** | Test |
-| **Source** | `main.py:1837-1844`, `main.py:1857-1858`, `main.py:1467-1475` |
+| **Source** | `dicomviewer/app/application.py`, `dicomviewer/app/main.py`, `dicomviewer/app/window.py` |
 | **Status** | Implemented |
 
 ## Requirement

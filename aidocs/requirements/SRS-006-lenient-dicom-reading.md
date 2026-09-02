@@ -5,7 +5,7 @@
 | **ID** | SRS-006 |
 | **Category** | File access |
 | **Verification method** | Test |
-| **Source** | `main.py:1556` |
+| **Source** | `dicomviewer/app/file_io.py` |
 | **Status** | Implemented |
 
 ## Requirement

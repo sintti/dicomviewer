@@ -5,7 +5,7 @@
 | **ID** | SRS-005 |
 | **Category** | File access |
 | **Verification method** | Test |
-| **Source** | `main.py:1753-1782`, `main.py:1445-1446`, `main.py:1462-1464` |
+| **Source** | `dicomviewer/app/window.py`, `dicomviewer/app/recent.py` |
 | **Status** | Implemented |
 
 ## Requirement

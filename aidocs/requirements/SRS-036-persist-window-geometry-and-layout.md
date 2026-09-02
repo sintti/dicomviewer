@@ -5,7 +5,7 @@
 | **ID** | SRS-036 |
 | **Category** | Application behaviour |
 | **Verification method** | Test |
-| **Source** | `main.py:1799-1817`, `main.py:1370`, `main.py:1386-1387`, `main.py:1414-1416` |
+| **Source** | `dicomviewer/app/window.py`, `dicomviewer/app/session.py` |
 | **Status** | Implemented with known deviation |
 
 ## Requirement

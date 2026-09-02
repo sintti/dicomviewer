@@ -107,8 +107,9 @@ Batch these; low individual risk.
 
 - **TC-E2E-09** (packaged-build cold-launch smoke) stays a manual / packaging-CI check — no build
   output or display in the test environment.
-- The code review's suggestion to **split `main.py` into modules** is orthogonal to these fixes.
-  If done, do it after Phase 2, when the render path stops changing.
+- The code review's suggestion to **split `main.py` into modules** was orthogonal
+  to these fixes and has since been done: the application is now the
+  `dicomviewer` package and `main.py` is only the launcher.
 
 ## Rough effort
 

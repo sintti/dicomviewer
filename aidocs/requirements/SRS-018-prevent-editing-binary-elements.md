@@ -5,7 +5,7 @@
 | **ID** | SRS-018 |
 | **Category** | Tag editing, Data safety |
 | **Verification method** | Test |
-| **Source** | `main.py:349-356`, `main.py:175-184`, `main.py:214-215` |
+| **Source** | `dicomviewer/ui/tag_tree.py`, `dicomviewer/ui/tag_edit_dialog.py` |
 | **Status** | Implemented |
 
 ## Requirement

@@ -5,7 +5,7 @@
 | **ID** | SRS-017 |
 | **Category** | Tag editing |
 | **Verification method** | Test |
-| **Source** | `main.py:349-356`, `main.py:150-248`, `main.py:1679-1704` |
+| **Source** | `dicomviewer/ui/tag_tree.py`, `dicomviewer/ui/tag_edit_dialog.py`, `dicomviewer/app/file_io.py` |
 | **Status** | Implemented |
 
 ## Requirement

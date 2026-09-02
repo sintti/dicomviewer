@@ -5,7 +5,7 @@
 | **ID** | SRS-026 |
 | **Category** | Image viewing |
 | **Verification method** | Test |
-| **Source** | `main.py:440-479`, `main.py:630-650`, `main.py:683-693`, `main.py:260-266` |
+| **Source** | `dicomviewer/ui/image_panel.py`, `dicomviewer/render/pixmap.py` |
 | **Status** | Implemented |
 
 ## Requirement

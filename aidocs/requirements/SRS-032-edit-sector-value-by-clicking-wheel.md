@@ -5,7 +5,7 @@
 | **ID** | SRS-032 |
 | **Category** | Sector analysis, Tag editing |
 | **Verification method** | Test |
-| **Source** | `main.py:1205-1247`, `main.py:800-812`, `main.py:907-919` |
+| **Source** | `dicomviewer/sectors/panel.py`, `dicomviewer/sectors/widgets.py` |
 | **Status** | Implemented with known deviations |
 
 ## Requirement

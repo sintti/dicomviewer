@@ -5,7 +5,7 @@
 | **ID** | SRS-009 |
 | **Category** | Folder navigation, Data safety |
 | **Verification method** | Test |
-| **Source** | `main.py:1652-1670`, `main.py:1642-1650` |
+| **Source** | `dicomviewer/app/file_io.py`, `dicomviewer/app/folder_nav.py` |
 | **Status** | Implemented with known deviation |
 
 ## Requirement

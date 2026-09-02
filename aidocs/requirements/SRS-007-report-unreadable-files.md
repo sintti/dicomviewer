@@ -5,7 +5,7 @@
 | **ID** | SRS-007 |
 | **Category** | File access, Robustness |
 | **Verification method** | Test |
-| **Source** | `main.py:1549-1559` |
+| **Source** | `dicomviewer/app/file_io.py` |
 | **Status** | Implemented |
 
 ## Requirement

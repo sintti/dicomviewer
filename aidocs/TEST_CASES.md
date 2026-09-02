@@ -7,6 +7,13 @@ organised under the same subsection headings as TEST_PLAN §3 (3.1 … 3.14). Re
 cited as `SRS-0xx` with `AC-0xx-n` acceptance criteria; code-review findings as `D2` / `M5` /
 `P1` / `S3` / `Q6`.
 
+> **Note on file references.** This document was written against commit
+> `e10dfd5`, when the whole application was a single 1,871-line `main.py`, and
+> its `main.py:<line>` citations are preserved as the record of that analysis.
+> The code now lives in the `dicomviewer` package; see the project structure in
+> [../README.md](../README.md) for where each area moved, or
+> [requirements/](requirements/), whose sources name the current modules.
+
 ---
 
 ## Revision history

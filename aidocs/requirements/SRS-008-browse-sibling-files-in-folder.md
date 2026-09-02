@@ -5,7 +5,7 @@
 | **ID** | SRS-008 |
 | **Category** | Folder navigation |
 | **Verification method** | Test |
-| **Source** | `main.py:1590-1650`, `main.py:1503-1522` |
+| **Source** | `dicomviewer/app/window.py`, `dicomviewer/app/folder_nav.py`, `dicomviewer/core/paths.py` |
 | **Status** | Implemented |
 
 ## Requirement

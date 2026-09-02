@@ -27,7 +27,7 @@ same dead entries.
 | `pydicom.pixel_data_handlers` (+ `.numpy_handler`, `.pillow_handler`, `.util`) | Still importable but deprecated; scheduled for removal in a later 3.x |
 
 The application itself only uses `pydicom.pixel_data_handlers.util.convert_color_space`
-(main.py:547), and that via a `try`/`except` fallback path.
+(`dicomviewer/compat.py`), and that via a `try`/`except` fallback path.
 
 ## Fix
 
@@ -35,8 +35,8 @@ The application itself only uses `pydicom.pixel_data_handlers.util.convert_color
   encoding is ever needed in the frozen app, add `pydicom.pixels.encoders` and
   `pydicom.pixels.encoders.native` instead.
 - Keep the `pixel_data_handlers` entries for now, but track pydicom's deprecation
-  and move to the `pydicom.pixels` equivalents when the app's own import at
-  main.py:547 is updated.
+  and move to the `pydicom.pixels` equivalents when the app's own import in
+  `dicomviewer/compat.py` is updated.
 - Consider replacing the hand-maintained list with `collect_submodules("pydicom")`,
   which `collect_all("pydicom")` in the spec already partly does.
 

@@ -5,7 +5,7 @@
 | **ID** | SRS-020 |
 | **Category** | Tag editing, Device compatibility |
 | **Verification method** | Test |
-| **Source** | `main.py:42`, `main.py:45-54`, `main.py:109-125`, `main.py:131-134`, `main.py:144` |
+| **Source** | `dicomviewer/core/values.py` |
 | **Status** | Implemented |
 
 ## Requirement

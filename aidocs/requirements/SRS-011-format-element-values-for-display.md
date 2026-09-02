@@ -5,7 +5,7 @@
 | **ID** | SRS-011 |
 | **Category** | Tag browsing |
 | **Verification method** | Test |
-| **Source** | `main.py:59-88`, `main.py:39-40` |
+| **Source** | `dicomviewer/core/values.py` |
 | **Status** | Implemented |
 
 ## Requirement

@@ -5,7 +5,7 @@
 | **ID** | SRS-028 |
 | **Category** | Image viewing |
 | **Verification method** | Test |
-| **Source** | `main.py:662-675`, `main.py:695-697`, `main.py:407-417` |
+| **Source** | `dicomviewer/ui/image_panel.py` |
 | **Status** | Implemented |
 
 ## Requirement

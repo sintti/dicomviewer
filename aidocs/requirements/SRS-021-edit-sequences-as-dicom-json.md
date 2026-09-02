@@ -5,7 +5,7 @@
 | **ID** | SRS-021 |
 | **Category** | Tag editing |
 | **Verification method** | Test |
-| **Source** | `main.py:186-197`, `main.py:225-236`, `main.py:1691-1704` |
+| **Source** | `dicomviewer/ui/tag_edit_dialog.py`, `dicomviewer/app/file_io.py` |
 | **Status** | Implemented with known deviation |
 
 ## Requirement

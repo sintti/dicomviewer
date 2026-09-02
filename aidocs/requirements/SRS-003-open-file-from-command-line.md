@@ -5,7 +5,7 @@
 | **ID** | SRS-003 |
 | **Category** | File access |
 | **Verification method** | Test |
-| **Source** | `main.py:1862-1865` |
+| **Source** | `dicomviewer/app/main.py` |
 | **Status** | Implemented with known deviation |
 
 ## Requirement

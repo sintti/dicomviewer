@@ -5,7 +5,7 @@
 | **ID** | SRS-034 |
 | **Category** | Saving, Data safety |
 | **Verification method** | Test |
-| **Source** | `main.py:1714-1749`, `main.py:1449-1453` |
+| **Source** | `dicomviewer/app/window.py`, `dicomviewer/app/file_io.py` |
 | **Status** | Implemented with known deviation |
 
 ## Requirement

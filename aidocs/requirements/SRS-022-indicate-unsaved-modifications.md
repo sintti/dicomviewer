@@ -5,7 +5,7 @@
 | **ID** | SRS-022 |
 | **Category** | Tag editing, Data safety |
 | **Verification method** | Test |
-| **Source** | `main.py:1706-1711`, `main.py:1561-1565`, `main.py:1737-1743` |
+| **Source** | `dicomviewer/app/window.py`, `dicomviewer/app/file_io.py` |
 | **Status** | Implemented |
 
 ## Requirement

@@ -5,7 +5,7 @@
 | **ID** | SRS-030 |
 | **Category** | Sector analysis |
 | **Verification method** | Test |
-| **Source** | `main.py:1303-1359`, `main.py:768-874`, `main.py:1155-1188` |
+| **Source** | `dicomviewer/sectors/panel.py`, `dicomviewer/sectors/detection.py`, `dicomviewer/sectors/widgets.py` |
 | **Status** | Implemented |
 
 ## Requirement

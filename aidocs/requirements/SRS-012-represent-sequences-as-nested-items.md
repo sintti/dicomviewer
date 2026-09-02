@@ -5,7 +5,7 @@
 | **ID** | SRS-012 |
 | **Category** | Tag browsing |
 | **Verification method** | Test |
-| **Source** | `main.py:335-344`, `main.py:346-347` |
+| **Source** | `dicomviewer/ui/tag_tree.py` |
 | **Status** | Implemented |
 
 ## Requirement

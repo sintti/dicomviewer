@@ -5,7 +5,7 @@
 | **ID** | SRS-004 |
 | **Category** | File access |
 | **Verification method** | Test |
-| **Source** | `main.py:1827-1836`, `setup.py:19-54` |
+| **Source** | `dicomviewer/app/application.py`, `setup.py:19-54` |
 | **Status** | Implemented |
 
 ## Requirement

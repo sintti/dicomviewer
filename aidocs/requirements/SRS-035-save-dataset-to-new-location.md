@@ -5,7 +5,7 @@
 | **ID** | SRS-035 |
 | **Category** | Saving |
 | **Verification method** | Test |
-| **Source** | `main.py:1722-1731`, `main.py:1733-1749`, `main.py:1455-1459` |
+| **Source** | `dicomviewer/app/file_io.py`, `dicomviewer/app/window.py` |
 | **Status** | Implemented |
 
 ## Requirement

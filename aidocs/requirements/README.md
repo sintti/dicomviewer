@@ -12,6 +12,11 @@ tests.
   intentional constraint from an accident of implementation.
 - **Acceptance criteria** — independently verifiable statements, identified as
   `AC-<req>-<n>` so a test can cite exactly what it covers.
+- **Source** — the modules implementing the requirement. These name modules
+  rather than line ranges, so that ordinary edits do not silently invalidate
+  them. The application was a single `main.py` when these requirements were
+  written; it is now the `dicomviewer` package, and the sources were remapped
+  when it was split.
 - **Known deviation** — where the current code does not satisfy the requirement
   as stated. The requirement records the intended behaviour and the deviation
   records the gap, with a cross-reference to the finding in
@@ -104,9 +109,9 @@ regression baseline rather than a description of current bugs.
 
 ## Unreachable code
 
-`SectorConfigDialog` (`main.py:998-1115`) implements a dialog for choosing a
-numeric element or typing values to populate a sector wheel by hand. It is never
-instantiated anywhere in `main.py`, so it is unreachable and deliberately has no
+`SectorConfigDialog` (`dicomviewer/sectors/config_dialog.py`) implements a dialog
+for choosing a numeric element or typing values to populate a sector wheel by
+hand. It is never instantiated anywhere, so it is unreachable and has no
 requirement. It is recorded here so its absence from the specification is not
 mistaken for an oversight; it should either be wired up or removed.
 

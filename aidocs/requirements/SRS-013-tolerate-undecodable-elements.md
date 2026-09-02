@@ -5,7 +5,7 @@
 | **ID** | SRS-013 |
 | **Category** | Tag browsing, Robustness |
 | **Verification method** | Test |
-| **Source** | `main.py:308-327`, `main.py:335-338` |
+| **Source** | `dicomviewer/ui/tag_tree.py` |
 | **Status** | Implemented |
 
 ## Requirement

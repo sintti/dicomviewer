@@ -5,7 +5,7 @@
 | **ID** | SRS-016 |
 | **Category** | Tag browsing |
 | **Verification method** | Test |
-| **Source** | `main.py:1580-1584`, `main.py:1742-1748` |
+| **Source** | `dicomviewer/app/file_io.py` |
 | **Status** | Implemented |
 
 ## Requirement
