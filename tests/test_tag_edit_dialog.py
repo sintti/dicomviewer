@@ -18,7 +18,7 @@ from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
 from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QLabel, QDialogButtonBox
 
-from main import TagEditDialog
+from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
 pytestmark = pytest.mark.usefixtures("qapp")
 

@@ -24,7 +24,7 @@ from pydicom.dataelem import DataElement
 import main
 from dicomviewer.render import pdf as pdfmod
 from dicomviewer.render import pixmap as pixmapmod
-from main import DicomImagePanel
+from dicomviewer.ui.image_panel import DicomImagePanel
 from factory import (
     _apply_pixels,
     ds_encap_pdf,

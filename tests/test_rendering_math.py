@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from PyQt6.QtGui import QImage
 
-from main import array_to_qpixmap
+from dicomviewer.render.pixmap import array_to_qpixmap
 
 pytestmark = pytest.mark.usefixtures("qapp")
 

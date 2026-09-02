@@ -19,7 +19,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFontDatabase, QFontInfo
 from PyQt6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget
 
-from main import DicomTagTree, DicomViewerApp, format_value, tag_str
+from dicomviewer.core.values import format_value, tag_str
+from dicomviewer.ui.tag_tree import DicomTagTree
+from main import DicomViewerApp
 from factory import (
     ds_bad_element,
     ds_flat_multivr,
