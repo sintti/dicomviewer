@@ -20,7 +20,7 @@ from factory import (
     ds_topcon, topcon_seq, rnfl_item, macula_item, filler_item,
     rnfl_payload, macula_payload, RNFL_KEYS, RNFL_LABELS, MACULA_KEYS,
 )
-from main import SectorPanel
+from dicomviewer.sectors.panel import SectorPanel
 
 rnfl = SectorPanel._try_auto_rnfl
 macula = SectorPanel._try_auto_macula

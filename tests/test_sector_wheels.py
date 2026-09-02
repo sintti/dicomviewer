@@ -21,7 +21,8 @@ import pytest
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QMouseEvent, QPainter
 
-from main import Macula6Widget, RNFL12Widget, SectorPanel
+from dicomviewer.sectors.panel import SectorPanel
+from dicomviewer.sectors.widgets import Macula6Widget, RNFL12Widget
 from factory import (
     ds_topcon,
     macula_item,

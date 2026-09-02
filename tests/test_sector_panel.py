@@ -14,8 +14,8 @@ import json
 import pytest
 from PyQt6.QtWidgets import QInputDialog
 
-import main
-from main import SectorPanel
+from dicomviewer.sectors import panel as panelmod
+from dicomviewer.sectors.panel import SectorPanel
 from factory import (
     ds_min,
     ds_topcon,
@@ -223,7 +223,7 @@ def test_TC_SPANEL_13_writeback_failure_shows_save_failed_warning(qtbot, qid, qm
     def boom(*a, **k):
         raise RuntimeError("disk on fire")
 
-    monkeypatch.setattr(main.json, "dumps", boom)
+    monkeypatch.setattr(panelmod.json, "dumps", boom)
     p._on_rnfl_sector_clicked(7)
 
     warns = [c for c in calls if c[0] == "warning"]
@@ -243,7 +243,7 @@ def test_TC_SPANEL_10_writeback_failure_leaves_wheel_consistent(qtbot, qid, qmb,
     ridx = p._rnfl_item_idx
     old_json = _json_of(p, ridx)["12_IT"]        # sector 7 key
 
-    monkeypatch.setattr(main.json, "dumps", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no write")))
+    monkeypatch.setattr(panelmod.json, "dumps", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no write")))
     p._on_rnfl_sector_clicked(7)
 
     assert _json_of(p, ridx)["12_IT"] == old_json
