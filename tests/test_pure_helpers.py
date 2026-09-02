@@ -23,11 +23,11 @@ from pydicom.dataset import Dataset
 from pydicom.multival import MultiValue
 from pydicom.sequence import Sequence
 
-import main
-from main import (
+from dicomviewer.core.paths import _is_browsable, _natural_key
+from dicomviewer.core.values import (
     format_value, tag_str, value_to_edit_str, _lenient_float,
     _is_na, _has_na, _parse_sector_value, _set_element_value, parse_edit_str,
-    _natural_key, _is_browsable, NA_VALUE,
+    NA_VALUE,
 )
 
 
@@ -91,7 +91,7 @@ def test_TC_FMT_06b_binary_value_falsy_reports_zero():
 def test_TC_FMT_06c_sq_len_raises_propagates():
     """TC-FMT-06 (b) — SQ whose value.__len__ raises propagates out of format_value.
 
-    The SQ branch (main.py) computes ``len(element.value)`` with no try/except,
+    The SQ branch (dicomviewer/core/values.py) computes ``len(element.value)`` with no try/except,
     unlike the Pixel-Data / binary branches — see TC-TREE-10.
     """
     import factory
