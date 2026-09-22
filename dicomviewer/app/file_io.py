@@ -60,6 +60,7 @@ class FileIoMixin:
         self.filter_box.blockSignals(False)
 
         self.tag_tree.populate(ds)
+        self.header_strip.load_dataset(ds)
         self.image_panel.load_dataset(ds)
         has_sector_data = self._sector_panel.load_dataset(ds)
         # Show whichever tab is more useful for this file
@@ -129,6 +130,9 @@ class FileIoMixin:
 
     def _mark_modified(self):
         self._modified = True
+        # An edit may have changed one of the summarised elements, and a stale
+        # patient name on screen is exactly the error the strip exists to catch.
+        self.header_strip.load_dataset(self._dataset)
         if self.current_file:
             filename = os.path.basename(self.current_file)
             self.setWindowTitle(f"• {filename} — {self.APP_NAME}")

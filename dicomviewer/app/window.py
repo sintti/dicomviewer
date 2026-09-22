@@ -19,6 +19,7 @@ from dicomviewer.app.session import SessionMixin
 from dicomviewer.platform import _key_hint, _resource_path
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
+from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.image_panel import DicomImagePanel
 from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.version import APP_NAME as _APP_NAME
@@ -57,6 +58,11 @@ class DicomViewerApp(
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+
+        # Orients the reader before they face three thousand elements, so it
+        # sits above both panels rather than inside either.
+        self.header_strip = HeaderSummaryStrip()
+        layout.addWidget(self.header_strip)
 
         # Horizontal splitter: tag tree (left) | image panel (right)
         self._splitter = QSplitter(Qt.Orientation.Horizontal)

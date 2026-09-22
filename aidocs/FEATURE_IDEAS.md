@@ -44,7 +44,7 @@ breadth every time.
 | Item | Why now |
 |---|---|
 | 15 search | The core inspector gesture, and it is missing. Days of work, not weeks. |
-| 19 header strip | Orients the reader before three thousand elements. Cheap. |
+| ~~19 header strip~~ | **Done** — graduated to [SRS-040](requirements/SRS-040-present-header-summary-strip.md). Seven fields above the tree, less the four dropped from the original sketch (see item 19); carries 18's laterality bullet and gives 7 its before/after view. |
 | 12 logging | Greenfield, and 16 needs somewhere to report through. |
 | 2 editing gate | Already specified and ready to write requirements for. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
@@ -67,7 +67,7 @@ breadth every time.
 | 9 diff | Most useful once there is something to verify — 7 or 8. |
 | 14 study/series | Precondition for 8 feeling safe. |
 | 11 undo/redo | Real value, but only once editing is used more than occasionally. |
-| 18 ophthalmic | Laterality rides along with 19; the wheel generalisation is a real build. |
+| 18 ophthalmic | Laterality shipped with SRS-040; what is left — the wheel generalisation and thickness maps — is a real build. |
 | 7 anonymisation | Needs 3, and needs the PDF question answered before any of it ships. |
 | 8 batch | Needs 14 to see the set and 7 to have something worth batching. |
 
@@ -87,6 +87,7 @@ breadth every time.
 - **6 needs 2** — it changes how one predicate resolves, nothing more.
 - **16 reports through 12.**
 - **12's diagnostics build on SRS-039's `build_environment`** rather than gathering versions again.
+- **7's before/after view is SRS-040's field list** — and its absent/empty distinction is what shows which of the two PS3.15 does to each element.
 - **17 follows the known-issue fixes**, or it builds features on a wrong pipeline.
 
 ---
@@ -450,16 +451,29 @@ The niche the viewer already occupies, made explicit:
 
 ### 19. Header summary strip
 
-**Status:** Idea
+**Status:** Done — [SRS-040](requirements/SRS-040-present-header-summary-strip.md)
 
 A compact, always-visible strip: patient name and ID, study date, modality,
-laterality, manufacturer and model, SOP class, transfer syntax, frame count,
-file size. Today file identity lives in the status bar only and everything else
-needs hunting through the tree.
+laterality, manufacturer and model. Today file identity lives in the status bar
+only and everything else needs hunting through the tree.
 
 Cheap, and it orients the reader before they face three thousand elements. It is
 also, by construction, exactly the field list item 7 must clear — which makes it
 a ready-made before/after view for anonymisation.
+
+**Cut from the original sketch:** SOP class, transfer syntax, frame count and
+file size. The strip answers *whose scan is this, and what made it*; those four
+are encoding facts, they push the fields a reader actually scans off to the
+right, and each is already reachable — file size in the status bar under
+SRS-016, the rest in the tree. Should they earn their way back, they belong in
+20's raw inspector or in 16's validation panel, where the encoding is the
+subject rather than a caption.
+
+**What shipping it settled.** Absent, present-but-empty and undecodable are
+rendered as three different things, because PS3.15 removes some elements and
+blanks others and item 7 will need to show which happened. Laterality reads
+`Image Laterality` and falls back to `Laterality`, shown as stored — the OD/OS
+mapping stays with item 18.
 
 ### 20. Raw element inspector
 

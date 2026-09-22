@@ -59,6 +59,7 @@ regression baseline rather than a description of current bugs.
 | [SRS-014](SRS-014-filter-tag-tree.md) | Filter the tag tree by substring | Implemented |
 | [SRS-015](SRS-015-expand-and-collapse-tree.md) | Expand and collapse the whole tag tree | Implemented |
 | [SRS-016](SRS-016-report-file-identity-in-status-bar.md) | Report file identity and size in the status bar | Implemented |
+| [SRS-040](SRS-040-present-header-summary-strip.md) | Present a header summary strip | Implemented |
 
 ### Tag editing
 
@@ -126,7 +127,9 @@ version a bundle declares is observable to the user who reads it in About or in
 the operating system's own file information, so a packaging script restating it
 is a defect in behaviour rather than in the build.
 
-SRS-001 to SRS-038 were reverse-engineered from the implementation. SRS-039 was
-written alongside the feature it specifies, from the *Now* tier of
-[`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md), and is the first requirement here
-to have been written before its code rather than after it.
+SRS-001 to SRS-038 were reverse-engineered from the implementation. SRS-039 and
+SRS-040 were written alongside the features they specify, from the *Now* tier of
+[`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md), and are the requirements here
+written before their code rather than after it. SRS-040 is filed under *Tag
+browsing* beside SRS-016 because the two divide one question — SRS-016 reports
+the file, SRS-040 reports what is in it.
