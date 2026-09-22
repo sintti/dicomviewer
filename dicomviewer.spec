@@ -21,14 +21,25 @@ pymupdf_datas,    pymupdf_bins,  pymupdf_hidden  = collect_all("pymupdf")
 
 all_datas    = pydicom_datas    + fitz_datas    + pymupdf_datas + [("icon.svg", ".")]
 all_binaries = pydicom_bins     + fitz_bins     + pymupdf_bins
+# Hand-maintained additions to what collect_all() finds. Every name here must be
+# importable: tests/test_packaging_spec.py asserts it, so an entry that a
+# dependency release removes fails the suite instead of degrading to a silent
+# "Hidden import not found" line in the build log.
+#
+# Deliberately absent: "pydicom.encoders" and "pydicom.encoders.native". Both
+# were written against pydicom 2.x. In pydicom 3 the package is a deprecation
+# shim scheduled for removal in v4.0 and the .native submodule is already gone,
+# so PyInstaller reported it as not found on every build. The application does
+# not encode pixel data at all; should it ever need to, the replacements are
+# "pydicom.pixels.encoders" and "pydicom.pixels.encoders.native".
 all_hidden   = pydicom_hidden   + fitz_hidden   + pymupdf_hidden + [
-    # pydicom pixel-data handlers (loaded dynamically at runtime)
+    # pydicom pixel-data handlers (loaded dynamically at runtime).
+    # Deprecated in pydicom 3 in favour of pydicom.pixels; kept until the app's
+    # own import in dicomviewer/compat.py moves, and guarded by the test above.
     "pydicom.pixel_data_handlers",
     "pydicom.pixel_data_handlers.numpy_handler",
     "pydicom.pixel_data_handlers.pillow_handler",
     "pydicom.pixel_data_handlers.util",
-    "pydicom.encoders",
-    "pydicom.encoders.native",
     # PyQt6 extras that PyInstaller may miss
     "PyQt6.QtPrintSupport",
     "PyQt6.QtSvg",

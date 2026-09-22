@@ -3,11 +3,14 @@
 One file per defect / documented limitation in the DICOM Viewer. Every entry is **locked in by an
 automated test** that asserts the post-fix target — see each file's *Verification* section.
 
-**All of these are fixed on branch `test-automation` except M4, Q8 and Q9.** Each fix removed the
-`xfail` marker from its linked test(s), so the suite now guards the fixed behaviour; the full run
-is 361 passed, 2 skipped, 1 xfailed. The one remaining `xfail` is M4, deferred because the
-SOPInstanceUID policy is a requirements decision rather than a code choice. Q8 and Q9 are
-build-time concerns with no linked test.
+**All of these are fixed except M4 and Q9.** Each fix removed the `xfail` marker from its linked
+test(s), so the suite now guards the fixed behaviour. The one remaining `xfail` is M4, deferred
+because the SOPInstanceUID policy is a requirements decision rather than a code choice.
+
+Q9 is the last open entry, and it is the one no test can close: it needs a bundle produced and
+launched on macOS and on Windows. Q8 was the other build-time concern and it now does carry a
+test — `tests/test_packaging_spec.py` asserts the spec's hand-listed hidden imports against the
+installed dependencies, which is the spec's *contents* rather than a build.
 
 Severity and category follow `aidocs/code-review.md`; the two `T*` entries and the `L-*`
 limitations were surfaced or consolidated during test automation.
@@ -27,7 +30,7 @@ limitations were surfaced or consolidated during test automation.
 | [Q3](q3-hardcoded-menlo-and-macos-glyph-tooltips.md) | Minor | Code quality | Menlo is hardcoded as the monospace face; tooltips hardcode macOS key glyphs | Fixed |
 | [Q6](q6-na-rejected-for-integer-vrs.md) | Minor | Code quality | `n/a` is accepted for DS/FL/FD but rejected for the integer VRs | Fixed |
 | [Q7](q7-save-on-unmodified-and-cli-non-path-arg.md) | Minor | Code quality | Save is offered on an unmodified file; a non-path CLI argument pops a dialog at startup | Fixed |
-| [Q8](q8-stale-pydicom-hidden-imports-in-spec.md) | Minor | Code quality / Build | `dicomviewer.spec` lists pydicom hidden imports (`pydicom.encoders*`) removed in pydicom 3.x | Open |
+| [Q8](q8-stale-pydicom-hidden-imports-in-spec.md) | Minor | Code quality / Build | `dicomviewer.spec` lists pydicom hidden imports (`pydicom.encoders*`) removed in pydicom 3.x | Fixed |
 | [Q9](q9-frozen-build-unverified-after-package-split.md) | Minor | Code quality / Build | The PyInstaller / py2app builds are unverified since the split into the `dicomviewer` package (one macOS-only resource-path defect found and fixed) | Open |
 | [S1](s1-pdf-loop-unguarded-and-3d-array-unhandled.md) | Major | Stability | The PDF render loop is unguarded and leaks the document on any error; a 3-D array under one declared frame raises | Fixed |
 | [S3](s3-sector-writeback-assigns-str-to-un-element.md) | Critical (compounds D2) | Stability / Data safety | Sector write-back always assigns `str` to an element the read path expects may hold `bytes` | Fixed |
