@@ -12,10 +12,13 @@ from PyQt6.QtWidgets import (
 from dicomviewer.compat import (
     _DECODER_CONVERTS_YBR, apply_modality_lut, convert_color_space,
 )
+from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
     _FramePixmaps, _palette_to_rgb8, _window_value,
 )
+
+log = get_logger(__name__)
 
 
 class DicomImagePanel(QWidget):
@@ -148,6 +151,8 @@ class DicomImagePanel(QWidget):
         try:
             arr = ds.pixel_array
         except Exception as e:
+            log.warning("Pixel data could not be decoded: %s: %s",
+                        type(e).__name__, e)
             self._image_label.setText(f"Cannot render image:\n{e}")
             return
 
@@ -164,8 +169,12 @@ class DicomImagePanel(QWidget):
         if not self._is_color:
             try:
                 arr = apply_modality_lut(arr, ds)
-            except Exception:
-                pass                      # no / invalid modality LUT: use stored values
+            except Exception as e:
+                # Not a failure the user sees: the image renders in stored
+                # values instead. Logged because a wrong window on a CT is
+                # traced back to exactly this line.
+                log.debug("No modality LUT applied: %s: %s",
+                          type(e).__name__, e)
 
         # PALETTE COLOR stores palette indices, not intensities. Expand them
         # through the LUT here or the renderer would paint the raw indices as grey.
@@ -173,6 +182,8 @@ class DicomImagePanel(QWidget):
             try:
                 arr = _palette_to_rgb8(arr, ds)
             except Exception as e:
+                log.warning("PALETTE COLOR LUT could not be applied: %s: %s",
+                            type(e).__name__, e)
                 self._image_label.setText(f"Cannot render image:\n{e}")
                 return
 
@@ -183,6 +194,8 @@ class DicomImagePanel(QWidget):
             except Exception as e:
                 # Never fall through silently: un-converted YBR renders as
                 # confident false colour, which is worse than no image at all.
+                log.warning("%s could not be converted to RGB: %s: %s",
+                            photometric, type(e).__name__, e)
                 self._image_label.setText(f"Cannot render image:\n{e}")
                 return
 
@@ -230,6 +243,8 @@ class DicomImagePanel(QWidget):
             # e.g. a 3-D array behind a declared NumberOfFrames of 1: the frame's
             # rank does not match its photometric interpretation. The decode and
             # the frame split did succeed, so _raw_frames is left as it is.
+            log.warning("Frame could not be rendered: %s: %s",
+                        type(e).__name__, e)
             self._show_render_error(f"Cannot render image:\n{e}")
             return
         self._nav_widget.setVisible(len(self._pixmaps) > 1)
@@ -244,12 +259,16 @@ class DicomImagePanel(QWidget):
         try:
             pdf_bytes = bytes(ds.EncapsulatedDocument)
         except Exception as e:
+            log.warning("Encapsulated document could not be read: %s: %s",
+                        type(e).__name__, e)
             self._image_label.setText(f"Cannot extract PDF data:\n{e}")
             return
 
         try:
             frames, failed = render_pdf_frames(pdf_bytes)
         except Exception as e:
+            log.warning("Encapsulated PDF could not be opened: %s: %s",
+                        type(e).__name__, e)
             self._image_label.setText(f"Cannot open PDF:\n{e}")
             return
 
@@ -260,6 +279,9 @@ class DicomImagePanel(QWidget):
             # Frame numbers would no longer line up with page numbers, so show what
             # went wrong rather than a silently incomplete document.
             pages = ", ".join(str(n) for n in failed)
+            log.warning("PDF page(s) %s could not be rendered; "
+                        "showing none, because the frame numbers would no "
+                        "longer be the page numbers", pages)
             self.clear()
             self._image_label.setText(
                 f"Could not render PDF page(s): {pages}.")

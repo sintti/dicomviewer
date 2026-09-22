@@ -29,7 +29,7 @@ header.
 | Naming the unknown | 3 private dictionaries |
 | Working at scale | 14 study/series browsing · 8 batch · 10 export |
 | Safety and privacy | 7 anonymisation · 11 undo/redo · 2 editing gate |
-| Product plumbing | 1 settings · 12 logging · 5 updates · 6 monetisation · 13 telemetry |
+| Product plumbing | 1 settings · ~~12 logging~~ · 5 updates · 6 monetisation · 13 telemetry |
 | Reach | 4 broader DICOM support |
 
 ## Priority
@@ -45,18 +45,18 @@ breadth every time.
 |---|---|
 | ~~15 search~~ | **Done** — graduated to [SRS-041](requirements/SRS-041-search-across-the-dataset.md). The two blind spots in the existing filter closed, plus a match count and next/previous. See item 15. |
 | ~~19 header strip~~ | **Done** — graduated to [SRS-040](requirements/SRS-040-present-header-summary-strip.md). Seven fields above the tree, less the four dropped from the original sketch (see item 19); carries 18's laterality bullet and gives 7 its before/after view. |
-| 12 logging | Greenfield, and 16 needs somewhere to report through. |
+| ~~12 logging~~ | **Done** — graduated to [SRS-042](requirements/SRS-042-structured-logging-and-diagnostics.md). A rotating per-user log, a Recent Problems view, and a diagnostics report that adds the per-file context around SRS-039's environment block. See item 12. |
 | 2 editing gate | Already specified and ready to write requirements for. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
 
-**12 and 2 are what is left in this tier.** Doing 12 next is what unblocks 16,
-which is still the strongest item on the list.
+**2 is what is left in this tier.** With 12 done, 16 — still the strongest item
+on the list — has somewhere to report through.
 
 ### Next — the payoff work, once Now is in place
 
 | Item | Why here |
 |---|---|
-| 16 validation | The strongest item on the list, but wants 12 underneath it. |
+| 16 validation | The strongest item on the list, and 12 is now underneath it. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
 | 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
 | 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
@@ -88,8 +88,9 @@ which is still the strongest item on the list.
 - **7 needs 3** — and needs the encapsulated-PDF question settled before anything ships.
 - **8 needs 14 and 7.**
 - **6 needs 2** — it changes how one predicate resolves, nothing more.
-- **16 reports through 12.**
-- **12's diagnostics build on SRS-039's `build_environment`** rather than gathering versions again.
+- **16 reports through 12** — SRS-042's problem record and log are what its findings go to.
+- **12's diagnostics build on SRS-039's `build_environment`** rather than gathering versions again, and SRS-042's report is a superset of what About copies.
+- **1 takes over 12's verbosity setting** — `DICOMVIEWER_LOG_LEVEL` is the stopgap, and moving it into a settings store changes one function.
 - **7's before/after view is SRS-040's field list** — and its absent/empty distinction is what shows which of the two PS3.15 does to each element.
 - **17 follows the known-issue fixes**, or it builds features on a wrong pipeline.
 - **3 composes with SRS-041** — search now reaches *into* private blocks, and 3
@@ -116,7 +117,7 @@ own keys.
 **Likely categories,** taking the cue from generic viewers: startup behaviour
 and default tab, display defaults (window/level presets, invert, fit mode),
 dictionary paths (item 3), anonymisation profiles (item 7), logging verbosity
-(item 12), update checks (item 5).
+(item 12, currently `DICOMVIEWER_LOG_LEVEL`), update checks (item 5).
 
 **Decisions:** per-user vs. per-machine scope; whether a settings file can be
 exported and dropped onto other machines for clinic deployment; whether any
@@ -337,24 +338,31 @@ anonymisation preview in item 7.
 
 ## 12. Structured logging and a diagnostics view
 
-**Status:** Idea
+**Status:** Done — [SRS-042](requirements/SRS-042-structured-logging-and-diagnostics.md)
 
-**Greenfield:** the codebase has no logging framework at all today, so this is
-cheap to do properly rather than expensive to retrofit.
+Greenfield, as recorded: the codebase had no logging framework at all, which is
+what made it cheap to do properly. All four bullets shipped.
 
-- Rotating log file in the per-user log directory; verbosity settable (item 1).
-- An in-app "recent problems" view, so a user hitting an unusual file has
-  something to send.
-- A **copy diagnostics** action producing app version, Python/PyQt/pydicom
-  versions, OS, and the failing file's SOP class and transfer syntax. *The
-  environment half of this is built:* `dicomviewer.version.build_environment`
-  returns those fields and the About dialog already copies them (SRS-039). What
-  12 adds is the per-file context and the recent-problems list around it.
-- **Never log element values by default.** Logs from a clinical tool must be safe
-  to email; tag numbers and VRs are fine, values are not.
+- A rotating log file in the per-user log directory of each platform, verbosity
+  from `DICOMVIEWER_LOG_LEVEL` until item 1 has somewhere better to keep it.
+- **Help → Recent Problems**, listing this session's warnings and errors, with
+  the log file's location and a *Copy Diagnostics* button.
+- **Copy diagnostics** is SRS-039's environment block plus what 12 adds around
+  it: the open file's SOP class, transfer syntax, device, geometry and element
+  count, and the problem record.
+- **No element values, by default no paths.** The rule the backlog asked for
+  turned out to need one more step than it stated. A filesystem path is an
+  element value by another route — a clinical export is routinely named for the
+  patient — so every path in a record, including one inside a third-party
+  exception message, is replaced by a stable digest of itself. The digest, not
+  a placeholder, so that two lines about one file are still recognisable as
+  such. `DICOMVIEWER_LOG_PATHS=1` turns it off for someone debugging their own
+  machine.
 
-Value grows with file variety under item 4, and this is the substrate item 16
-reports through.
+One thing the sketch did not anticipate and the requirement states plainly: an
+exception message may quote the value a decoder rejected, and that text is
+recorded because it *is* the finding. Everything the application composes
+itself names tags, VRs and SOP classes only.
 
 ## 13. Crash and usage telemetry
 

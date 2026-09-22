@@ -109,6 +109,7 @@ regression baseline rather than a description of current bugs.
 | [SRS-037](SRS-037-macos-window-lifecycle.md) | Provide macOS window lifecycle behaviour | Implemented |
 | [SRS-038](SRS-038-keyboard-shortcuts.md) | Provide keyboard shortcuts for primary commands | Implemented |
 | [SRS-039](SRS-039-report-release-identity.md) | Report the release identity | Implemented |
+| [SRS-042](SRS-042-structured-logging-and-diagnostics.md) | Record what happened, and make it sendable | Implemented |
 
 ## Unreachable code
 
@@ -128,14 +129,17 @@ version a bundle declares is observable to the user who reads it in About or in
 the operating system's own file information, so a packaging script restating it
 is a defect in behaviour rather than in the build.
 
-SRS-001 to SRS-038 were reverse-engineered from the implementation. SRS-039,
-SRS-040 and SRS-041 were written alongside the features they specify, from the
-*Now* tier of [`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md), and are the
-requirements here written before their code rather than after it. SRS-040 is
+SRS-001 to SRS-038 were reverse-engineered from the implementation. SRS-039 to
+SRS-042 were written alongside the features they specify, from the *Now* tier of
+[`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md), and are the requirements here
+written before their code rather than after it. SRS-040 is
 filed under *Tag browsing* beside SRS-016 because the two divide one question —
 SRS-016 reports the file, SRS-040 reports what is in it. SRS-041 sits beside
 SRS-014 for the same reason: SRS-014 narrows the tree, SRS-041 widens what
-narrowing it looks at and adds the step through what is left.
+narrowing it looks at and adds the step through what is left. SRS-042 is filed
+under *Application behaviour* beside SRS-039, which it extends: SRS-039 says
+which build is running, SRS-042 says what that build did and to what kind of
+file.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -18,7 +18,12 @@ from PyQt6.QtWidgets import (
 from dicomviewer.core.values import (
     parse_edit_str, tag_str, _set_element_value,
 )
+from dicomviewer.diagnostics import (
+    context_summary, describe_dataset, get_logger,
+)
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
+
+log = get_logger(__name__)
 
 
 class FileIoMixin:
@@ -35,6 +40,7 @@ class FileIoMixin:
     def load_file(self, path: str):
         path = str(Path(path).resolve())
         if not os.path.isfile(path):
+            log.warning("File not found: %s", path)
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
             return
 
@@ -46,12 +52,18 @@ class FileIoMixin:
         try:
             ds = pydicom.dcmread(path, force=True)
         except Exception as e:
+            log.error("Could not read %s: %s: %s", path, type(e).__name__, e)
             QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
             return
 
         self.current_file = path
         self._dataset = ds
         self._modified = False
+        # The per-file half of a diagnostics report: what kind of file this is,
+        # written how and by what, recorded once here so that a later problem
+        # can be read against it and the Recent Problems dialog can carry it.
+        self._dataset_context = describe_dataset(ds, path)
+        log.info("Opened %s", context_summary(self._dataset_context))
         filename = os.path.basename(path)
         self.setWindowTitle(f"{filename} — {self.APP_NAME}")
 
@@ -104,6 +116,9 @@ class FileIoMixin:
 
         new_value = dlg.get_result_value()
         _set_element_value(element, new_value)
+        # The tag and its VR, never the value: this is the line that says a
+        # file was altered, and it has to be safe to send with the rest.
+        log.info("Edited element %s VR %s", tag_str(element.tag), element.VR)
 
         # Refresh the Value column in the tree, and with it the search text
         # behind the row, which would otherwise go on matching the old value.
@@ -168,6 +183,8 @@ class FileIoMixin:
             fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".dcmsave-", suffix=".tmp")
             os.close(fd)
         except Exception as e:
+            log.error("Could not create a temp file beside %s: %s: %s",
+                      path, type(e).__name__, e)
             QMessageBox.critical(self, "Save Failed", f"Could not create temp file:\n{e}")
             return
 
@@ -186,12 +203,14 @@ class FileIoMixin:
                 os.unlink(tmp_path)
             except OSError:
                 pass
+            log.error("Could not save %s: %s: %s", path, type(e).__name__, e)
             QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
             return
 
         folder_changed = os.path.dirname(path) != os.path.dirname(previous_file or "")
         self.current_file = path
         self._modified = False
+        log.info("Saved %s (%d top-level elements)", path, len(self._dataset))
         filename = os.path.basename(path)
         self.setWindowTitle(f"{filename} — {self.APP_NAME}")
         file_size = os.path.getsize(path)
