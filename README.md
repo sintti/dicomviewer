@@ -7,7 +7,10 @@ Built with Python, PyQt6, pydicom, and PyMuPDF.
 
 ## Features
 
-- **Tag browser** — full DICOM tag tree with real-time filtering and double-click editing
+- **Read-only by default** — the viewer cannot change a file unless editing is
+  switched on for the session; see [Viewing and editing](#viewing-and-editing)
+- **Tag browser** — full DICOM tag tree with real-time filtering, and double-click editing
+  in an editing session
 - **Search** — Cmd/Ctrl+F searches tag numbers, keywords and values, reaching past the
   display truncation and into private binary blocks; Enter or Cmd/Ctrl+G steps the matches
 - **Image viewer** — pixel data rendering with multi-frame navigation and window/level controls
@@ -15,8 +18,9 @@ Built with Python, PyQt6, pydicom, and PyMuPDF.
 - **Sector Analysis** — automatic detection and visualisation of:
   - **RNFL-12** — 12-sector retinal nerve fibre layer wheel (Topcon TSNIT/RNFL)
   - **Macula-6** — 6-sector macular GCL wheel (Topcon Macula6 GCL+)
-  - Click any sector to edit its value; changes are saved back to the DICOM tag
-- **Save** — Cmd/Ctrl+S writes edits back to the original file
+  - In an editing session, click any sector to edit its value; changes are saved back
+    to the DICOM tag
+- **Save** — in an editing session, Cmd/Ctrl+S writes edits back to the original file
 - **Diagnostics** — a rotating per-user log, a *Recent Problems* view, and a one-click
   report combining the build environment, the open file's technical identity and this
   session's problems; no element values, and no file paths, ever reach it
@@ -59,6 +63,41 @@ build is actually running against, is in **Help → About DICOM Viewer** (the
 application menu on macOS), which offers a *Copy Diagnostics* button for
 pasting into a bug report. Release identity is declared once, in
 `dicomviewer/version.py`.
+
+---
+
+## Viewing and editing
+
+**The viewer is read-only unless you say otherwise.** Opening, browsing,
+searching, rendering and the sector wheels all work as usual; what a read-only
+session cannot do is change a file. The *Save* and *Save As* commands are not
+built at all, a double-click on a tag row is not an edit gesture, and a click on
+a sector wheel does nothing. There is nothing greyed-out, so the status bar says
+which mode is in force — **Read-only** or **Editing enabled** — at its right-hand
+end, and the mode is in the start-up log and in *Copy Diagnostics* too.
+
+To edit, set the variable before launching:
+
+```bash
+# macOS / Linux
+DICOMVIEWER_EDITING=1 python main.py /path/to/file.dcm
+
+# Windows (cmd)
+set DICOMVIEWER_EDITING=1
+python main.py C:\path\to\file.dcm
+```
+
+| Variable | Effect |
+|---|---|
+| `DICOMVIEWER_EDITING` | `1` / `true` / `yes` / `on` enables editing and saving for the session. Unset, empty, `0` / `false` / `no` / `off` keep it read-only; anything else logs a warning and stays read-only. |
+
+It is read once, at start-up: changing it while the application is running has no
+effect, because the window it would change was already built for the other mode.
+
+Why a variable rather than a separate build: editing began as a verification aid
+for one work project, and the risk it has to answer for is an accidental
+double-click on a clinical file, not a determined one. Anyone who wants to edit a
+DICOM file can do it in three lines of pydicom — this is a guard rail, not a lock.
 
 ---
 
@@ -225,6 +264,7 @@ dicomviewer/
 │   ├── platform.py          # fonts, native key notation, bundled resources
 │   ├── version.py           # the release version, and the build diagnostics
 │   ├── diagnostics.py       # logging, redaction, recent problems, the report
+│   ├── editing.py           # the read-only / editing session mode
 │   ├── core/                # Qt-free: value formatting/parsing, path rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
 │   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
@@ -256,6 +296,7 @@ The viewer auto-detects the following private tag path:
       └── (3F93,1023)  JSON  {"Total":…, "S":…, "NS":…, "NI":…, "I":…, "TI":…, "TS":…}
 ```
 
-Click any sector on the wheel to edit its value.
+In an editing session, click any sector on the wheel to edit its value.
 The edited value is written back into the JSON string in that tag and marked as unsaved (`•` in the title bar).
-Save with **File → Save** or **Cmd/Ctrl+S**.
+Save with **File → Save** or **Cmd/Ctrl+S**. A read-only session shows the same
+wheels and the same numbers, and offers no edit.

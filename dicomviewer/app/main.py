@@ -11,6 +11,7 @@ from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.diagnostics import (
     configure_logging, environment_line, get_logger, install_excepthook,
 )
+from dicomviewer.editing import EDITING_ENV, editing_mode
 from dicomviewer.platform import _resource_path
 from dicomviewer.version import version_string
 
@@ -43,6 +44,16 @@ def main():
     # to ask, and a rotation can drop the line that said so.
     log.info("Starting %s", version_string())
     log.info("Environment: %s", environment_line())
+
+    # Resolved here, before the window exists, so that the session's mode is
+    # fixed by the time anything is built from it -- and so the line saying
+    # which mode it is sits at the head of the log, beside the build that ran
+    # in it. "Could this user have changed the file?" is a support question.
+    mode = editing_mode()
+    if mode.unrecognised is not None:
+        log.warning("Unrecognised %s value %r; this session is %s",
+                    EDITING_ENV, mode.unrecognised, mode.label)
+    log.info("Mode: %s (from %s)", mode.label, mode.source)
 
     app = DicomApplication(sys.argv)
     app.setApplicationName("DicomViewer")

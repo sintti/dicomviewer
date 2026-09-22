@@ -12,6 +12,7 @@ from dicomviewer.core.values import (
     NA_VALUE, _is_na, _lenient_float, _set_element_value,
 )
 from dicomviewer.diagnostics import get_logger
+from dicomviewer.editing import editing_enabled
 from dicomviewer.sectors.config_dialog import SectorConfigDialog
 from dicomviewer.sectors.detection import _try_auto_macula, _try_auto_rnfl
 from dicomviewer.sectors.widgets import (
@@ -26,9 +27,13 @@ class SectorPanel(QWidget):
 
     data_modified = pyqtSignal()   # emitted whenever a sector value is saved
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, editable: bool = True):
         super().__init__(parent)
         self._dataset = None
+        # Whether a sector click offers to change the value behind it. The
+        # wheels themselves stay readable either way -- this panel's first job
+        # is showing the numbers, and only its second is correcting them.
+        self._editable = editable
         # Stored so click handlers know where to write back
         self._macula_item_idx: int | None = None
         self._macula_json_keys: list[str] = []
@@ -43,6 +48,7 @@ class SectorPanel(QWidget):
 
         for attr, cls in [("_rnfl", RNFL12Widget), ("_macula", Macula6Widget)]:
             widget = cls()
+            widget.set_editable(self._editable)
             setattr(self, attr + "_widget", widget)
             root.addWidget(widget, stretch=1)
 
@@ -53,8 +59,9 @@ class SectorPanel(QWidget):
             setattr(self, attr + "_info", info)
             root.addWidget(info)
 
-        self._rnfl_widget.sector_clicked.connect(self._on_rnfl_sector_clicked)
-        self._macula_widget.sector_clicked.connect(self._on_macula_sector_clicked)
+        if self._editable:
+            self._rnfl_widget.sector_clicked.connect(self._on_rnfl_sector_clicked)
+            self._macula_widget.sector_clicked.connect(self._on_macula_sector_clicked)
 
     def load_dataset(self, ds) -> bool:
         """Populate both wheels from ds.  Returns True if any data was found."""
@@ -110,6 +117,12 @@ class SectorPanel(QWidget):
                      display_label: str, item_idx: int | None,
                      json_keys: list[str]):
         if self._dataset is None:
+            return
+        # Belt and braces, as in the save path: a read-only session neither
+        # connects this nor lets the wheel emit, and the value it would change
+        # is in the dataset that gets written to disk.
+        if not self._editable or not editing_enabled():
+            log.warning("Sector edit refused: this session is read-only")
             return
         current = widget._values[sector_idx]
         current_str = f"{current:.2f}" if isinstance(current, float) else (str(current) if current is not None else "")

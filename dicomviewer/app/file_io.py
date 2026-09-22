@@ -21,6 +21,7 @@ from dicomviewer.core.values import (
 from dicomviewer.diagnostics import (
     context_summary, describe_dataset, get_logger,
 )
+from dicomviewer.editing import editing_enabled
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
 log = get_logger(__name__)
@@ -78,8 +79,9 @@ class FileIoMixin:
         # Show whichever tab is more useful for this file
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
-        self.save_action.setEnabled(True)
-        self.save_as_action.setEnabled(True)
+        if self.editing_enabled:
+            self.save_action.setEnabled(True)
+            self.save_as_action.setEnabled(True)
 
         file_size = os.path.getsize(path)
         tag_count = len(ds)
@@ -110,6 +112,15 @@ class FileIoMixin:
         return True  # Discard
 
     def _on_edit_requested(self, element, tree_item: QTreeWidgetItem):
+        # Belt and braces. In a read-only session the tree does not ask for an
+        # edit and this is not connected to it; the check is here because the
+        # dialog it opens is the first step of a mutation, and a mutation path
+        # should not depend on a signal connection being the only thing between
+        # it and the user.
+        if not editing_enabled():
+            log.warning("Edit refused: this session is read-only")
+            return
+
         dlg = TagEditDialog(element, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -175,6 +186,14 @@ class FileIoMixin:
             self._write_dataset(path)
 
     def _write_dataset(self, path: str):
+        # The independent half of the gate: this is the one place the
+        # application writes a DICOM file, so it asks the session mode itself
+        # rather than trusting that the command which reached it was one of the
+        # ones the window agreed to build.
+        if not editing_enabled():
+            log.error("Save refused: this session is read-only")
+            return
+
         previous_file = self.current_file
         # Write to a temp file alongside the target, then atomically replace it, so a
         # failure part-way through encoding can never truncate the original file.

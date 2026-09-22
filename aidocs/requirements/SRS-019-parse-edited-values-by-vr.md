@@ -21,6 +21,13 @@ DICOM value representations are typed. Assigning a string where a float is
 required produces a file other parsers reject, so the conversion must happen at
 the point of entry, where the user can still correct it.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session no
+value reaches this parsing, because no edit is accepted.
+
 ## Acceptance criteria
 
 | # | Criterion |

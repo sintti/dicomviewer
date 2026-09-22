@@ -22,9 +22,20 @@ class _SectorBase(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._values: list = [None] * self.N
+        self._editable = True
         self.setMinimumSize(160, 180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def set_editable(self, editable: bool):
+        """Whether clicking a sector offers to change it.
+
+        The cursor goes with the gesture: a pointing hand over a wheel that
+        cannot be edited advertises an action the session does not have.
+        """
+        self._editable = editable
+        self.setCursor(Qt.CursorShape.PointingHandCursor if editable
+                       else Qt.CursorShape.ArrowCursor)
 
     def set_values(self, values: list):
         self._values = list(values[: self.N])
@@ -109,7 +120,7 @@ class RNFL12Widget(_SectorBase):
         self._sector_labels = list(self.SECTOR_LABELS)
 
     def mousePressEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton:
+        if not self._editable or event.button() != Qt.MouseButton.LeftButton:
             return
         cx, cy, r, _ = self._geometry()
         dx = event.position().x() - cx
@@ -215,7 +226,7 @@ class Macula6Widget(_SectorBase):
         self._total = None
 
     def mousePressEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton:
+        if not self._editable or event.button() != Qt.MouseButton.LeftButton:
             return
         cx, cy, r, _ = self._geometry()
         ir = max(6, int(r * 0.20))

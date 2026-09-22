@@ -23,6 +23,13 @@ could not round-trip such a file: it would have to either fail the edit or
 silently replace a "missing" marker with a number, which would misrepresent the
 measurement.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session no
+value reaches this parsing, because no edit is accepted.
+
 ## Acceptance criteria
 
 | # | Criterion |

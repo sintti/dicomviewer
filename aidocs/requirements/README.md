@@ -64,6 +64,12 @@ regression baseline rather than a description of current bugs.
 
 ### Tag editing
 
+These requirements describe an **editing session**. Since
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` says otherwise, and in a read-only session the
+gestures below do not exist. Their criteria are unchanged; what changed is that
+a session may not be one.
+
 | ID | Title | Status |
 |---|---|---|
 | [SRS-017](SRS-017-edit-element-by-double-click.md) | Edit an element value by double-click | Implemented |
@@ -96,6 +102,9 @@ regression baseline rather than a description of current bugs.
 
 ### Saving
 
+Gated by [SRS-043](SRS-043-viewing-and-editing-modes.md) as the tag-editing
+requirements above are: a read-only session builds neither command.
+
 | ID | Title | Status |
 |---|---|---|
 | [SRS-034](SRS-034-save-dataset-to-original-file.md) | Save the dataset to its original file | Deviation |
@@ -110,6 +119,7 @@ regression baseline rather than a description of current bugs.
 | [SRS-038](SRS-038-keyboard-shortcuts.md) | Provide keyboard shortcuts for primary commands | Implemented |
 | [SRS-039](SRS-039-report-release-identity.md) | Report the release identity | Implemented |
 | [SRS-042](SRS-042-structured-logging-and-diagnostics.md) | Record what happened, and make it sendable | Implemented |
+| [SRS-043](SRS-043-viewing-and-editing-modes.md) | Separate viewing from editing | Implemented |
 
 ## Unreachable code
 
@@ -130,7 +140,7 @@ the operating system's own file information, so a packaging script restating it
 is a defect in behaviour rather than in the build.
 
 SRS-001 to SRS-038 were reverse-engineered from the implementation. SRS-039 to
-SRS-042 were written alongside the features they specify, from the *Now* tier of
+SRS-043 were written alongside the features they specify, from the *Now* tier of
 [`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md), and are the requirements here
 written before their code rather than after it. SRS-040 is
 filed under *Tag browsing* beside SRS-016 because the two divide one question —
@@ -139,7 +149,10 @@ SRS-014 for the same reason: SRS-014 narrows the tree, SRS-041 widens what
 narrowing it looks at and adds the step through what is left. SRS-042 is filed
 under *Application behaviour* beside SRS-039, which it extends: SRS-039 says
 which build is running, SRS-042 says what that build did and to what kind of
-file.
+file. SRS-043 is filed there too, and is the one requirement in the set that
+governs others rather than adding behaviour of its own: it decides whether the
+nine editing and saving requirements apply to a given session at all, which is
+why each of them now carries a precondition pointing at it.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
