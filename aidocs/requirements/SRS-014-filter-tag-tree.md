@@ -25,7 +25,7 @@ sequence context a match depends on for meaning.
 | # | Criterion |
 |---|---|
 | AC-014-1 | The toolbar contains a filter field preceded by the label `" Filter: "`, with a leading and a trailing space, with the placeholder "Tag, name, or value…" and a clear button. |
-| AC-014-2 | A row matches when the filter text occurs, case-insensitively, in any of its four columns. |
+| AC-014-2 | A row matches when the filter text occurs, case-insensitively, in any of its four columns, or in the search text SRS-041 adds for that row. |
 | AC-014-3 | Filtering by a tag fragment such as `0010` shows the matching elements. |
 | AC-014-4 | Filtering by a description fragment such as `patient` shows the matching elements. |
 | AC-014-5 | Filtering by a value fragment shows the elements holding that value. |
@@ -41,5 +41,9 @@ sequence context a match depends on for meaning.
 
 - Implemented by `DicomTagTree.filter`, `DicomViewerApp._on_filter_changed`.
 - The field is cleared with signals blocked during `load_file`.
-- Limitation: the filter re-walks the entire tree on every keystroke. See code review finding P4.
-- Limitation: the filter is not re-applied after a tag edit, so rows created by an SQ edit are visible even while a filter is active, and an edited value is not re-tested against it. See SRS-017.
+- Extended by [SRS-041](SRS-041-search-across-the-dataset.md), which widens what
+  a row is matched against beyond its four displayed columns and adds the match
+  count and next/previous stepping. The hiding behaviour specified here is
+  unchanged: SRS-041 steps through the rows this filter leaves visible.
+- Limitation: the filter re-walks the entire tree on every keystroke. See code review finding P4. SRS-041 adds one stored-string test per row to that walk and keeps the stored string case-folded so the walk does not fold it; measured at about 7 ms per keystroke on a 3000-element dataset.
+- The filter is re-applied after a tag edit, so rows created by an SQ edit are tested against an active filter and an edited value is re-tested against it. This was a documented limitation (L-SRS-014/017) until that finding was fixed; see SRS-017.

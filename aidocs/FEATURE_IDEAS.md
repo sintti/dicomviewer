@@ -24,7 +24,7 @@ header.
 
 | Theme | Items |
 |---|---|
-| Understanding a file | 15 search · 16 validation · 19 header strip · 20 raw inspector · 9 diff |
+| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · 20 raw inspector · 9 diff |
 | Trusting the display | 17 display fundamentals · 18 ophthalmic specifics |
 | Naming the unknown | 3 private dictionaries |
 | Working at scale | 14 study/series browsing · 8 batch · 10 export |
@@ -43,11 +43,14 @@ breadth every time.
 
 | Item | Why now |
 |---|---|
-| 15 search | The core inspector gesture, and it is missing. Days of work, not weeks. |
+| ~~15 search~~ | **Done** — graduated to [SRS-041](requirements/SRS-041-search-across-the-dataset.md). The two blind spots in the existing filter closed, plus a match count and next/previous. See item 15. |
 | ~~19 header strip~~ | **Done** — graduated to [SRS-040](requirements/SRS-040-present-header-summary-strip.md). Seven fields above the tree, less the four dropped from the original sketch (see item 19); carries 18's laterality bullet and gives 7 its before/after view. |
 | 12 logging | Greenfield, and 16 needs somewhere to report through. |
 | 2 editing gate | Already specified and ready to write requirements for. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
+
+**12 and 2 are what is left in this tier.** Doing 12 next is what unblocks 16,
+which is still the strongest item on the list.
 
 ### Next — the payoff work, once Now is in place
 
@@ -89,6 +92,10 @@ breadth every time.
 - **12's diagnostics build on SRS-039's `build_environment`** rather than gathering versions again.
 - **7's before/after view is SRS-040's field list** — and its absent/empty distinction is what shows which of the two PS3.15 does to each element.
 - **17 follows the known-issue fixes**, or it builds features on a wrong pipeline.
+- **3 composes with SRS-041** — search now reaches *into* private blocks, and 3
+  is what would let them be named rather than only searched.
+- **20 is where a search hit in a binary block gets read** — SRS-041 finds the
+  text, and the raw inspector is what shows the bytes around it.
 
 ---
 
@@ -381,18 +388,37 @@ item 8 feeling safe — you can see the set before you act on it.
 
 ### 15. Search across the dataset
 
-**Status:** Idea
+**Status:** Done — [SRS-041](requirements/SRS-041-search-across-the-dataset.md)
 
-The current filter narrows the tag tree by name. Add:
+The original sketch read "the current filter narrows the tag tree by name; add
+value search". That was wrong about the starting point, and the correction is
+worth keeping: SRS-014's filter already matched **all four columns, value
+included**, and already expanded the ancestors of a match. Two of the three
+bullets were half-built.
 
-- **Value search** — find any element whose value contains a string, including
-  inside sequences and private blocks. This is how you answer "where is this
-  patient ID actually stored?"
-- **Lookup by tag number or keyword** — type `0010,0010` or `PatientName` and
-  jump there, expanding ancestors.
-- Match count with next/previous navigation.
+What was actually missing, and is now done:
 
-Small, self-contained, and it is what a header inspector is *for*.
+- **The truncation blind spot.** `format_value` caps a displayed value at 200
+  characters and the filter matched the displayed text, so nothing past the cap
+  could be found.
+- **The binary blind spot, and the one that mattered.** A binary or UN element
+  displays as `[Binary: N bytes]`, so nothing inside it was findable — and a
+  private UN block is where a vendor puts what you are looking for. This is
+  what made "where is this patient ID actually stored?" unanswerable. It is
+  also why this composes with item 3: the same blocks, named rather than
+  searched.
+- **Match count with next/previous.** Filtering answered "which rows match" by
+  elimination; the third of eleven matches still had to be found by eye.
+
+**Lookup by tag number or keyword** needed no new mechanism: `0010,0010` and
+`PatientName` were always queries, because the Tag and Description columns were
+always matched. What they lacked was the jump, which the stepping now supplies.
+
+**Not done, deliberately:** regular expressions, field-scoped queries
+(`PatientName:Doe`), and search across files. The first two are a query
+language — a bigger feature than the gap being closed, and one that should
+follow evidence that substring search is insufficient. The third belongs with
+item 14, which is what would make a file set navigable at all.
 
 ### 16. Validation and conformance checking
 

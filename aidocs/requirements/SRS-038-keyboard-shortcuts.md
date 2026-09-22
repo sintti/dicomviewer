@@ -5,8 +5,8 @@
 | **ID** | SRS-038 |
 | **Category** | Application behaviour |
 | **Verification method** | Test |
-| **Source** | `dicomviewer/app/window.py` |
-| **Status** | Implemented with known deviation |
+| **Source** | `dicomviewer/app/window.py`, `dicomviewer/platform.py` |
+| **Status** | Implemented |
 
 ## Requirement
 
@@ -31,15 +31,19 @@ specific bindings for the common operations.
 | AC-038-6 | Expand All is bound to the portable sequence Ctrl+Right and Collapse All to Ctrl+Left. Qt maps the Ctrl modifier to the Command key on macOS, so the physical key differs by platform while the binding does not. |
 | AC-038-7 | Previous file in folder is bound to the portable sequence Alt+Left and next file to Alt+Right, the Alt modifier mapping to the Option key on macOS. |
 | AC-038-8 | Shortcuts bound to disabled commands have no effect. |
-
-## Known deviation
-
-The tooltips for the folder-navigation and open controls are written with macOS
-key glyphs, `Command+O` and `Option+Left` rendered as symbols, and are shown
-unchanged on Windows where those keys do not exist. The bindings themselves are
-correct on both platforms; only the displayed hint is wrong. See code review
-finding Q3.
+| AC-038-9 | Find is bound to the platform standard find sequence and moves focus to the filter field; find-next and find-previous are bound to the platform standard sequences for those and step the match set. See [SRS-041](SRS-041-search-across-the-dataset.md). |
+| AC-038-10 | A shortcut hint shown in a tooltip is rendered in the running platform's own key notation. |
 
 ## Traceability
 
-- Implemented in `DicomViewerApp._setup_menus` and `DicomViewerApp._setup_toolbar`, using `QKeySequence.StandardKey` for the file commands and literal sequences for the view and navigation commands.
+- Implemented in `DicomViewerApp._setup_menus` and `DicomViewerApp._setup_toolbar`, using `QKeySequence.StandardKey` for the file, find and search-stepping commands and literal sequences for the view and folder-navigation commands.
+- Tooltip hints are rendered by `dicomviewer.platform._key_hint`, which asks Qt
+  for `NativeText` rather than stating key names itself.
+
+## History
+
+This requirement carried a known deviation: the tooltips for the
+folder-navigation and open controls were written with macOS key glyphs and
+shown unchanged on Windows, where those keys do not exist. The bindings
+themselves were always correct; only the displayed hint was wrong. Fixed with
+code review finding Q3, and now stated positively as AC-038-10.

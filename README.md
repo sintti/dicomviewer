@@ -8,6 +8,8 @@ Built with Python, PyQt6, pydicom, and PyMuPDF.
 ## Features
 
 - **Tag browser** — full DICOM tag tree with real-time filtering and double-click editing
+- **Search** — Cmd/Ctrl+F searches tag numbers, keywords and values, reaching past the
+  display truncation and into private binary blocks; Enter or Cmd/Ctrl+G steps the matches
 - **Image viewer** — pixel data rendering with multi-frame navigation and window/level controls
 - **PDF support** — encapsulated-PDF DICOM (encapsulated PDF SOP class)
 - **Sector Analysis** — automatic detection and visualisation of:

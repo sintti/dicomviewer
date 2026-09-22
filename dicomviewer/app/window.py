@@ -149,6 +149,15 @@ class DicomViewerApp(
         # View
         view_menu = menubar.addMenu("&View")
 
+        # The filter field is the search box; this is the shortcut that reaches
+        # it, so the core inspector gesture does not require the mouse.
+        find_action = QAction("&Find Tag or Value…", self)
+        find_action.setShortcut(QKeySequence.StandardKey.Find)
+        find_action.triggered.connect(self._focus_filter)
+        view_menu.addAction(find_action)
+
+        view_menu.addSeparator()
+
         expand_all = QAction("Expand All", self)
         expand_all.setShortcut("Ctrl+Right")
         expand_all.triggered.connect(self.tag_tree.expandAll)
@@ -220,7 +229,36 @@ class DicomViewerApp(
         self.filter_box.setClearButtonEnabled(True)
         self.filter_box.setMinimumWidth(250)
         self.filter_box.textChanged.connect(self._on_filter_changed)
+        # Enter steps to the next match, the habit every search field teaches.
+        self.filter_box.returnPressed.connect(self.tag_tree.next_match)
         toolbar.addWidget(self.filter_box)
+
+        # Step through the matches. Laid out ▲ count ▼ to mirror the folder
+        # navigation above, vertical because these step down a list of rows.
+        self.prev_match_action = QAction("▲", self)
+        self.prev_match_action.setToolTip(
+            "Previous match"
+            + _key_hint(QKeySequence.StandardKey.FindPrevious))
+        self.prev_match_action.setShortcut(QKeySequence.StandardKey.FindPrevious)
+        self.prev_match_action.setEnabled(False)
+        self.prev_match_action.triggered.connect(self.tag_tree.previous_match)
+        toolbar.addAction(self.prev_match_action)
+
+        self.match_label = QLabel("")
+        self.match_label.setMinimumWidth(96)
+        self.match_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.match_label.setToolTip("Rows matching the filter")
+        toolbar.addWidget(self.match_label)
+
+        self.next_match_action = QAction("▼", self)
+        self.next_match_action.setToolTip(
+            "Next match" + _key_hint(QKeySequence.StandardKey.FindNext))
+        self.next_match_action.setShortcut(QKeySequence.StandardKey.FindNext)
+        self.next_match_action.setEnabled(False)
+        self.next_match_action.triggered.connect(self.tag_tree.next_match)
+        toolbar.addAction(self.next_match_action)
+
+        self.tag_tree.matches_changed.connect(self._on_matches_changed)
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -230,6 +268,26 @@ class DicomViewerApp(
 
     def _on_filter_changed(self, text: str):
         self.tag_tree.filter(text)
+
+    def _on_matches_changed(self, position: int, count: int):
+        """Report the match set beside the filter field."""
+        if not self.filter_box.text().strip():
+            self.match_label.setText("")
+        elif count == 0:
+            self.match_label.setText("No matches")
+        elif position == 0:
+            # Matched but not yet stepped into: the total is the useful number.
+            self.match_label.setText(f"{count} match{'' if count == 1 else 'es'}")
+        else:
+            self.match_label.setText(f"{position} / {count}")
+
+        self.prev_match_action.setEnabled(count > 0)
+        self.next_match_action.setEnabled(count > 0)
+
+    def _focus_filter(self):
+        """Put the cursor in the filter field, selecting what is already there."""
+        self.filter_box.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.filter_box.selectAll()
 
     # ── Drag & Drop ───────────────────────────────────────────────────────────
 

@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
 )
 
 from dicomviewer.core.values import (
-    format_value, parse_edit_str, tag_str, _set_element_value,
+    parse_edit_str, tag_str, _set_element_value,
 )
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
@@ -105,8 +105,9 @@ class FileIoMixin:
         new_value = dlg.get_result_value()
         _set_element_value(element, new_value)
 
-        # Refresh the Value column in the tree
-        tree_item.setText(3, format_value(element))
+        # Refresh the Value column in the tree, and with it the search text
+        # behind the row, which would otherwise go on matching the old value.
+        self.tag_tree.refresh_row(tree_item, element)
 
         # For SQ, rebuild children so the tree reflects structural changes
         if element.VR == "SQ":

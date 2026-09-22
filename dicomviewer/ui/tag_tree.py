@@ -8,8 +8,15 @@ from PyQt6.QtWidgets import (
     QHeaderView, QTreeWidget, QTreeWidgetItem,
 )
 
+from dicomviewer.core.search import search_text
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
 from dicomviewer.platform import _monospace_font
+
+#: Per-row search text the four columns do not show: the untruncated value, and
+#: a text reading of binary content. Stored already lower-cased, because the
+#: filter re-walks the whole tree on every keystroke and the only thing this is
+#: ever used for is a case-insensitive match.
+SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
 class DicomTagTree(QTreeWidget):
@@ -18,6 +25,11 @@ class DicomTagTree(QTreeWidget):
     # Emitted when the user double-clicks an editable element row.
     # Payload: (pydicom DataElement, QTreeWidgetItem)
     edit_requested = pyqtSignal(object, object)
+
+    # Emitted whenever the match set or the position within it changes.
+    # Payload: (1-based position, total matches); position is 0 when no match
+    # is current, which is the state a fresh filter leaves behind.
+    matches_changed = pyqtSignal(int, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -28,6 +40,11 @@ class DicomTagTree(QTreeWidget):
         self.setUniformRowHeights(True)
         self.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
         self._filter_text = ""      # the filter currently applied to the rows
+        # Rows matching the filter in their own right, in document order, and
+        # the position within them that next/previous steps through. Ancestors
+        # kept visible for context are not matches and are not stepped onto.
+        self._matches: list[QTreeWidgetItem] = []
+        self._match_index = -1
 
         header = self.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -43,6 +60,9 @@ class DicomTagTree(QTreeWidget):
         if parent_item is None:
             self.clear()
             self._filter_text = ""      # fresh tree: no filter is applied to it
+            # clear() deletes the rows the match list points at, so it has to go
+            # with them rather than be left holding freed items.
+            self._reset_matches()
             root = self.invisibleRootItem()
         else:
             root = parent_item
@@ -74,6 +94,8 @@ class DicomTagTree(QTreeWidget):
             item.setTextAlignment(0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             # Store the DataElement reference so we can edit it later
             item.setData(0, Qt.ItemDataRole.UserRole, element)
+            # ...and the text the Value column does not show.
+            self._store_search_text(item, element, value)
             root.addChild(item)
 
             try:
@@ -95,6 +117,37 @@ class DicomTagTree(QTreeWidget):
 
         if parent_item is None:
             self.expandToDepth(0)
+            # A fresh tree carries no filter, so it has no matches. Said out
+            # loud, because the filter field is cleared with its signals
+            # blocked on load and would otherwise leave a stale count behind.
+            self._emit_matches()
+
+    def _store_search_text(self, item: QTreeWidgetItem, element, displayed: str):
+        """Attach the searchable text of *element* to *item*.
+
+        Stored only when it says something the four columns do not: for an
+        ordinary short value the Value column already carries it, and keeping a
+        second copy would roughly double the tree's share of a large dataset
+        for no gain. Stored lower-cased, because the filter re-walks every row
+        on every keystroke and this is only ever used for a case-insensitive
+        match.
+
+        Always written, never only added to: a row whose value has been edited
+        down to something short must lose the text it carried before, or the
+        filter would go on matching a value that is no longer there.
+        """
+        try:
+            searchable = search_text(element)
+        except Exception:
+            searchable = ""
+        useful = searchable and searchable != displayed
+        item.setData(0, SEARCH_ROLE, searchable.lower() if useful else None)
+
+    def refresh_row(self, item: QTreeWidgetItem, element):
+        """Re-render one row's value after its element has been edited."""
+        displayed = format_value(element)
+        item.setText(3, displayed)
+        self._store_search_text(item, element, displayed)
 
     def _on_double_click(self, item: QTreeWidgetItem, _column: int):
         element = item.data(0, Qt.ItemDataRole.UserRole)
@@ -108,15 +161,23 @@ class DicomTagTree(QTreeWidget):
     def filter(self, text: str):
         text = text.strip().lower()
         self._filter_text = text
+        matches: list[QTreeWidgetItem] = []
 
         def match_item(item: QTreeWidgetItem) -> bool:
             for col in range(item.columnCount()):
                 if text in item.text(col).lower():
                     return True
-            return False
+            # The text the columns do not show: an untruncated value, or what a
+            # binary block reads as. Already lower-cased when it was stored.
+            searchable = item.data(0, SEARCH_ROLE)
+            return bool(searchable) and text in searchable
 
         def set_visible(item: QTreeWidgetItem, parent_match: bool) -> bool:
             self_match = match_item(item) if text else True
+            # Collected on the way down, so the list comes out in document
+            # order and next/previous step the way the eye reads the tree.
+            if text and self_match:
+                matches.append(item)
             child_match = False
             for i in range(item.childCount()):
                 if set_visible(item.child(i), self_match or parent_match):
@@ -133,7 +194,69 @@ class DicomTagTree(QTreeWidget):
         for i in range(root.childCount()):
             set_visible(root.child(i), False)
 
+        self._matches = matches
+        # No match is current until the user steps onto one: typing should
+        # narrow the tree, not yank the selection around under the typing.
+        self._match_index = -1
+        self._emit_matches()
+
     def reapply_filter(self):
         """Re-run the active filter, e.g. after a row's value changed."""
         if self._filter_text:
             self.filter(self._filter_text)
+
+    # ── Match navigation ─────────────────────────────────────────────────────
+
+    @property
+    def match_count(self) -> int:
+        """How many rows match the active filter in their own right."""
+        return len(self._matches)
+
+    @property
+    def match_position(self) -> int:
+        """1-based position of the current match, or 0 when none is current."""
+        if 0 <= self._match_index < len(self._matches):
+            return self._match_index + 1
+        return 0
+
+    def next_match(self) -> bool:
+        """Select the next match, wrapping at the end. False when none exist."""
+        return self._step_match(1)
+
+    def previous_match(self) -> bool:
+        """Select the previous match, wrapping at the start."""
+        return self._step_match(-1)
+
+    def _step_match(self, step: int) -> bool:
+        if not self._matches:
+            return False
+
+        if self._match_index < 0:
+            # The first step lands on the first match going forward and on the
+            # last going back, so stepping backwards from a fresh filter
+            # reaches the end of the file rather than repeating the start.
+            index = 0 if step > 0 else len(self._matches) - 1
+        else:
+            index = (self._match_index + step) % len(self._matches)
+
+        item = self._matches[index]
+        try:
+            self.setCurrentItem(item)
+            self.scrollToItem(item)
+        except RuntimeError:
+            # The row was deleted underneath the list by something that did not
+            # go through populate(). Drop the stale set rather than raise.
+            self._reset_matches()
+            self._emit_matches()
+            return False
+
+        self._match_index = index
+        self._emit_matches()
+        return True
+
+    def _reset_matches(self):
+        self._matches = []
+        self._match_index = -1
+
+    def _emit_matches(self):
+        self.matches_changed.emit(self.match_position, self.match_count)

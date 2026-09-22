@@ -38,4 +38,8 @@ can confirm what was applied before saving.
 
 - Implemented by `DicomTagTree._on_double_click`, the `edit_requested` signal, `TagEditDialog`, `DicomViewerApp._on_edit_requested`.
 - Related: SRS-018 (non-editable elements), SRS-019 (parsing), SRS-021 (sequence editing).
-- Limitation: an active tag filter is not re-applied after an edit. See SRS-014.
+- An active tag filter is re-applied after an edit, and the row's search text is
+  refreshed with its displayed value, so an edited element is re-tested against
+  the filter rather than going on matching what it used to hold. See SRS-014 and
+  [SRS-041](SRS-041-search-across-the-dataset.md). This was a documented
+  limitation (L-SRS-014/017) until that finding was fixed.
