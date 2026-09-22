@@ -51,8 +51,9 @@ if %ONEFILE%==1 (
         --noconfirm
 ) else (
     echo        Mode: folder distribution  (recommended - faster startup)
+    :: No --windowed here: the spec already sets console=False, and since
+    :: PyInstaller 6 a spec file refuses command-line options of its own.
     pyinstaller dicomviewer.spec ^
-        --windowed ^
         --distpath dist\windows ^
         --noconfirm
 )

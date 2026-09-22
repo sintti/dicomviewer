@@ -48,6 +48,8 @@ cd dicomviewer
 # 2. Install runtime dependencies
 pip install -r requirements.txt
 
+# (to run the tests too:  pip install -r requirements-dev.txt  &&  python -m pytest)
+
 # 3. Launch
 python main.py
 
@@ -200,7 +202,7 @@ chmod +x build_mac.sh
 pip install -r requirements-windows.txt
 
 :: Folder distribution  (recommended — fast startup, easy to zip & share)
-pyinstaller dicomviewer.spec --windowed --distpath dist\windows --noconfirm
+pyinstaller dicomviewer.spec --distpath dist\windows --noconfirm
 
 :: Single-file .exe  (slower startup — self-extracts to a temp folder)
 pyinstaller dicomviewer.spec --onefile --windowed --name "DICOM Viewer" --distpath dist\windows --noconfirm
@@ -254,6 +256,75 @@ Windows Registry Editor Version 5.00
 
 ---
 
+## CI/CD — installers for Windows and macOS
+
+Two GitHub Actions workflows build the installers:
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| `.github/workflows/build-installers.yml` | every pull request, pushes to `main`, `v*` tags, manual | tests → installers → (tags only) draft release |
+| `.github/workflows/tests.yml` | called by the above; manual | the test suite on Ubuntu, Windows and macOS |
+
+Every run produces, as downloadable workflow artifacts:
+
+| File | What it is |
+|---|---|
+| `DICOMViewer-<version>-windows-x64-setup.exe` | Inno Setup installer: per-user by default (no admin needed), all-users on request; Start menu entry, optional desktop icon, optional `.dcm` / `.dicom` association, clean uninstall |
+| `DICOMViewer-<version>-windows-x64-portable.zip` | the same PyInstaller folder build, unzip-and-run |
+| `DICOMViewer-<version>-macos-arm64.dmg` | py2app bundle for Apple silicon, drag to Applications |
+| `DICOMViewer-<version>-macos-x86_64.dmg` | the same for Intel Macs |
+
+Outside a release, `<version>` carries the commit too (`1.0.0-3f0a91c`).
+
+**Each build is launched before it is shipped.** The packaged-build smoke test
+`TC-E2E-09` (`tests/test_e2e.py`) runs the frozen executable headless through the
+self-test seam: `--version`, a cold start, and opening a greyscale image, an
+encapsulated PDF and a Topcon RNFL report. It fails if any run exits non-zero,
+shows a dialog, cannot find the bundled icon, reports a source layout instead of
+a bundle, or logs a single warning. On Windows it runs twice, against the build
+folder and again against a silent install, which also checks the file
+association and that the uninstaller removes everything. Run it yourself
+against any build:
+
+```bash
+DICOMVIEWER_PACKAGED_APP="dist/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" \
+  python -m pytest tests/test_e2e.py -k TC_E2E_09
+```
+
+### Cutting a release
+
+1. Set `__version__` in `dicomviewer/version.py` and merge to `main`.
+2. Tag the merge commit and push the tag:
+   ```bash
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+3. The workflow checks the tag against `__version__` (a mismatch fails the run
+   before anything is built), builds and tests all four packages, and creates a
+   **draft** GitHub Release holding them and `SHA256SUMS.txt`.
+4. Download and check the installers, then publish the draft.
+
+### Code signing (optional)
+
+Unsigned builds work, but Windows SmartScreen warns on first run and macOS
+Gatekeeper blocks it until the user right-clicks → **Open**. Add these
+repository secrets and tag builds are signed, and the macOS disk images
+notarized and stapled, automatically:
+
+| Secret | For |
+|---|---|
+| `WINDOWS_CERTIFICATE_PFX_BASE64` | Authenticode certificate (`.pfx`), base64-encoded |
+| `WINDOWS_CERTIFICATE_PASSWORD` | its password |
+| `MACOS_CERTIFICATE_P12_BASE64` | *Developer ID Application* certificate (`.p12`), base64-encoded |
+| `MACOS_CERTIFICATE_PASSWORD` | its password |
+| `MACOS_SIGNING_IDENTITY` | e.g. `Developer ID Application: Example Ltd (ABCDE12345)` |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | notarization (an app-specific password) |
+
+The signing steps live in `packaging/windows/sign.ps1` and
+`packaging/macos/sign_and_notarize.sh`; each is a no-op when its secrets are absent.
+
+---
+
 ## Project structure
 
 ```
@@ -277,7 +348,12 @@ dicomviewer/
 ├── build_icons.py           # regenerate icon.icns / icon.ico from icon.svg
 ├── icon.svg                 # source icon
 ├── icon.icns / icon.ico     # generated app icons (macOS / Windows)
+├── packaging/
+│   ├── windows/             # Inno Setup installer script, Authenticode signing
+│   └── macos/               # disk image, signing + notarization, entitlements
+├── .github/workflows/       # CI: tests, installers, draft releases
 ├── requirements.txt         # runtime dependencies
+├── requirements-dev.txt     # + pytest, pytest-qt
 ├── requirements-mac.txt     # + py2app
 └── requirements-windows.txt # + pyinstaller
 ```

@@ -88,12 +88,27 @@ def main():
     sys.exit(app.exec())
 
 
+def _selftest_emit(line):
+    """Write one self-test report line to stdout and, if named, to a file.
+
+    A windowed frozen build has no stdout at all -- PyInstaller sets
+    ``sys.stdout`` to None when ``console=False`` -- so the packaged-build
+    smoke test (TC-E2E-09) names a file in ``DICOMVIEWER_SELFTEST_OUT``
+    and reads the report from there instead.
+    """
+    print(line, flush=True)
+    out = os.environ.get("DICOMVIEWER_SELFTEST_OUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
+
 def _install_selftest_hooks(app, window):
     from PyQt6.QtCore import QTimer
 
     def _shim(*args, **kwargs):
         title = args[1] if len(args) > 1 else kwargs.get("title", "")
-        print(f"DIALOG={title}", flush=True)
+        _selftest_emit(f"DIALOG={title}")
         return QMessageBox.StandardButton.Ok
 
     for _name in ("warning", "critical", "information", "question"):
@@ -102,8 +117,10 @@ def _install_selftest_hooks(app, window):
     def _report():
         root = window.tag_tree.invisibleRootItem()
         row0 = root.child(0).text(0) if root.childCount() else ""
-        print(f"TITLE={window.windowTitle()}", flush=True)
-        print(f"TREE_ROW0={row0}", flush=True)
+        icon = "present" if os.path.exists(_resource_path("icon.svg")) else "missing"
+        _selftest_emit(f"TITLE={window.windowTitle()}")
+        _selftest_emit(f"TREE_ROW0={row0}")
+        _selftest_emit(f"ICON={icon}")
         app.quit()
 
     QTimer.singleShot(0, _report)

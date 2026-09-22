@@ -1,0 +1,290 @@
+# Builds the Windows and macOS installers, and publishes them on a release tag.
+#
+#   pull request, push to main   tests → installers, kept as workflow artifacts
+#   push of a tag v<version>     the same, then a *draft* GitHub Release with
+#                                the installers and their SHA-256 checksums
+#
+# A release is cut by setting __version__ in dicomviewer/version.py, merging,
+# and pushing the matching tag (git tag v1.2.0 && git push origin v1.2.0). The
+# tag must match __version__ or the run fails before building anything.
+#
+# Signing is optional. Without the secrets below every build still completes,
+# unsigned; with them, tag builds are signed (and macOS builds notarized):
+#   Windows  WINDOWS_CERTIFICATE_PFX_BASE64, WINDOWS_CERTIFICATE_PASSWORD
+#   macOS    MACOS_CERTIFICATE_P12_BASE64, MACOS_CERTIFICATE_PASSWORD,
+#            MACOS_SIGNING_IDENTITY, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
+name: Build installers
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  # Superseded branch builds are cancelled; a release build never is.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      label: ${{ steps.resolve.outputs.label }}
+      release: ${{ steps.resolve.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read __version__ and check it against the tag
+        id: resolve
+        shell: bash
+        run: |
+          # dicomviewer.version is stdlib-only by design, so no dependencies
+          # are needed to import it.
+          version="$(python3 -c 'from dicomviewer.version import __version__; print(__version__)')"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ "${GITHUB_REF_NAME#v}" != "$version" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match __version__ = \"$version\" in dicomviewer/version.py"
+              exit 1
+            fi
+            label="$version"
+            release=true
+          else
+            # Non-release builds carry the commit, so two artifacts from one
+            # version can never be mistaken for each other.
+            label="$version-${GITHUB_SHA::7}"
+            release=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "label=$label"     >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Version $version, artifacts labelled $label, release: $release"
+
+  windows:
+    name: Windows installer (x64)
+    needs: [tests, version]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      LABEL: ${{ needs.version.outputs.label }}
+      APP_DIR: dist\windows\DICOM Viewer
+      # Empty unless this is a release build and the secrets exist, in which
+      # case sign.ps1 signs; otherwise it leaves the files unsigned.
+      WINDOWS_CERTIFICATE_PFX_BASE64: ${{ needs.version.outputs.release == 'true' && secrets.WINDOWS_CERTIFICATE_PFX_BASE64 || '' }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          architecture: x64
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-windows.txt -r requirements-dev.txt
+
+      - name: Build with PyInstaller
+        run: pyinstaller dicomviewer.spec --distpath dist\windows --workpath build\pyinstaller --noconfirm
+
+      - name: Sign the application
+        run: ./packaging/windows/sign.ps1 "$env:APP_DIR\DICOM Viewer.exe"
+
+      - name: Smoke-test the frozen build (TC-E2E-09)
+        run: |
+          $env:DICOMVIEWER_PACKAGED_APP = Join-Path $env:GITHUB_WORKSPACE "$env:APP_DIR\DICOM Viewer.exe"
+          python -m pytest tests/test_e2e.py -k TC_E2E_09 -rs
+
+      - name: Install Inno Setup
+        # Upgrades the runner's copy too: the script needs 6.3 or later.
+        run: choco upgrade innosetup -y --no-progress
+
+      - name: Build the installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$env:VERSION" `
+                  "/DOutputBaseName=DICOMViewer-$env:LABEL-windows-x64-setup" `
+                  packaging\windows\dicomviewer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign the installer
+        run: ./packaging/windows/sign.ps1 "dist\installer\DICOMViewer-$env:LABEL-windows-x64-setup.exe"
+
+      - name: Install, smoke-test and uninstall
+        run: |
+          $setup = "dist\installer\DICOMViewer-$env:LABEL-windows-x64-setup.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "DICOM Viewer"
+          $log = Join-Path $env:RUNNER_TEMP "install.log"
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList `
+                 "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", `
+                 "/DIR=`"$dir`"", "/LOG=`"$log`""
+          if ($p.ExitCode -ne 0) { Get-Content $log; throw "installer exited with $($p.ExitCode)" }
+
+          $exe = Join-Path $dir "DICOM Viewer.exe"
+          $env:DICOMVIEWER_PACKAGED_APP = $exe
+          python -m pytest tests/test_e2e.py -k TC_E2E_09 -rs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $command = "HKCU:\Software\Classes\DicomViewer.dcm\shell\open\command"
+          if (-not (Test-Path $command)) { throw "the .dcm file association was not registered" }
+
+          $p = Start-Process (Join-Path $dir "unins000.exe") -Wait -PassThru `
+                 -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          if ($p.ExitCode -ne 0) { throw "uninstaller exited with $($p.ExitCode)" }
+          # The uninstaller hands off to a copy of itself in %TEMP%; give it
+          # time to finish removing the files.
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 2 }
+          if (Test-Path $exe) { throw "uninstall left $exe behind" }
+          if (Test-Path $command) { throw "uninstall left the file association behind" }
+
+      - name: Package the portable zip
+        run: |
+          7z a -tzip -mx=9 "dist\installer\DICOMViewer-$env:LABEL-windows-x64-portable.zip" ".\$env:APP_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: dist/installer/*
+          if-no-files-found: error
+          retention-days: ${{ needs.version.outputs.release == 'true' && 90 || 14 }}
+
+  macos:
+    name: macOS installer (${{ matrix.arch }})
+    needs: [tests, version]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      LABEL: ${{ needs.version.outputs.label }}
+      APP: dist/DICOM Viewer.app
+      DMG: dist/installer/DICOMViewer-${{ needs.version.outputs.label }}-macos-${{ matrix.arch }}.dmg
+      # Empty unless this is a release build and the secrets exist; the
+      # script then signs and notarizes, and otherwise skips both.
+      MACOS_CERTIFICATE_P12_BASE64: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-mac.txt -r requirements-dev.txt
+
+      - name: Build with py2app
+        run: python setup.py py2app
+
+      - name: Check the bundle's architecture and version
+        run: |
+          # py2app's launcher stub is universal whatever the build, so the
+          # architecture is read off a compiled extension that pip chose.
+          ext="$(find "$APP/Contents" -name '_multiarray_umath*.so' | head -n 1)"
+          [ -n "$ext" ] || { echo "::error::numpy's extension is not in the bundle"; exit 1; }
+          lipo -archs "$ext"
+          lipo -archs "$ext" | grep -qw "${{ matrix.arch }}"
+          plist_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          [ "$plist_version" = "$VERSION" ] || { echo "::error::Info.plist says $plist_version, expected $VERSION"; exit 1; }
+
+      - name: Sign the application
+        run: ./packaging/macos/sign_and_notarize.sh sign "$APP"
+
+      - name: Smoke-test the frozen build (TC-E2E-09)
+        # After signing, so a hardened-runtime problem fails here, not on a
+        # user's machine.
+        run: |
+          DICOMVIEWER_PACKAGED_APP="$PWD/$APP/Contents/MacOS/DICOM Viewer" \
+            python -m pytest tests/test_e2e.py -k TC_E2E_09 -rs
+
+      - name: Build the disk image
+        run: ./packaging/macos/make_dmg.sh "$APP" "$DMG"
+
+      - name: Notarize the disk image
+        run: ./packaging/macos/sign_and_notarize.sh notarize "$DMG"
+
+      - name: Check the disk image
+        run: |
+          mount="$(mktemp -d)"
+          hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount" -force' EXIT
+          "$mount/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" --version
+          [ -L "$mount/Applications" ]
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-${{ matrix.arch }}
+          path: dist/installer/*
+          if-no-files-found: error
+          retention-days: ${{ needs.version.outputs.release == 'true' && 90 || 14 }}
+
+  release:
+    name: Draft GitHub release
+    if: needs.version.outputs.release == 'true'
+    needs: [version, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: release
+          merge-multiple: true
+
+      - name: Write checksums
+        working-directory: release
+        run: |
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update the draft release
+        # A draft, not a published release: a person checks the installers
+        # before anyone can download them. Re-running the workflow replaces
+        # the assets of the existing draft rather than failing on it.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" \
+              --draft --verify-tag --generate-notes --title "DICOM Viewer $VERSION"
+          fi
