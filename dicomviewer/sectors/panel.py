@@ -11,11 +11,14 @@ from PyQt6.QtWidgets import (
 from dicomviewer.core.values import (
     NA_VALUE, _is_na, _lenient_float, _set_element_value,
 )
+from dicomviewer.diagnostics import get_logger
 from dicomviewer.sectors.config_dialog import SectorConfigDialog
 from dicomviewer.sectors.detection import _try_auto_macula, _try_auto_rnfl
 from dicomviewer.sectors.widgets import (
     Macula6Widget, RNFL12Widget, _SectorBase,
 )
+
+log = get_logger(__name__)
 
 
 class SectorPanel(QWidget):
@@ -149,6 +152,8 @@ class SectorPanel(QWidget):
             payload = json.dumps(data)
             json_elem.value = payload.encode() if was_bytes else payload
         except Exception as e:
+            log.error("Sector write-back to (3F93,1023) failed: %s: %s",
+                      type(e).__name__, e)
             QMessageBox.warning(self, "Save Failed", f"Could not update DICOM tag:\n{e}")
             return
 

@@ -21,6 +21,7 @@ from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.image_panel import DicomImagePanel
+from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.version import APP_NAME as _APP_NAME
 
@@ -38,6 +39,10 @@ class DicomViewerApp(
         self.current_file: str | None = None
         self._dataset = None
         self._modified = False
+        # The open file's technical identity, for the diagnostics report. Empty
+        # until a file is loaded, which is the state the report has to describe
+        # too -- a problem can happen before any file is open.
+        self._dataset_context: dict[str, str] = {}
         # Sibling DICOM files in the current file's folder, for ◀ ▶ browsing
         self._folder_files: list[str] = []
         self._folder_index: int = -1
@@ -179,9 +184,17 @@ class DicomViewerApp(
         self.about_action.triggered.connect(self.show_about_dialog)
         help_menu.addAction(self.about_action)
 
+        self.problems_action = QAction("Recent &Problems…", self)
+        self.problems_action.triggered.connect(self.show_problems_dialog)
+        help_menu.addAction(self.problems_action)
+
     def show_about_dialog(self):
         """Open the About dialog, naming this build's version."""
         AboutDialog(self).exec()
+
+    def show_problems_dialog(self):
+        """Open the Recent Problems dialog for the open file's context."""
+        ProblemsDialog(self, dataset_context=self._dataset_context).exec()
 
     def _setup_toolbar(self):
         toolbar = QToolBar("Main Toolbar")

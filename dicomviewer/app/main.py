@@ -8,6 +8,9 @@ from PyQt6.QtWidgets import QMessageBox
 
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
+from dicomviewer.diagnostics import (
+    configure_logging, environment_line, get_logger, install_excepthook,
+)
 from dicomviewer.platform import _resource_path
 from dicomviewer.version import version_string
 
@@ -29,6 +32,17 @@ def main():
     if _requests_version(sys.argv):
         print(version_string())
         return
+
+    # Before the window, so that a failure while building it is in the log, and
+    # before the hook, so the hook has somewhere to write.
+    configure_logging()
+    install_excepthook()
+    log = get_logger(__name__)
+    # The environment is repeated at the head of every session: a log read a
+    # week later has to say which build produced it without the reader having
+    # to ask, and a rotation can drop the line that said so.
+    log.info("Starting %s", version_string())
+    log.info("Environment: %s", environment_line())
 
     app = DicomApplication(sys.argv)
     app.setApplicationName("DicomViewer")

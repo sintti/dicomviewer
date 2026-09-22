@@ -10,7 +10,10 @@ from PyQt6.QtWidgets import (
 
 from dicomviewer.core.search import search_text
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
+from dicomviewer.diagnostics import get_logger
 from dicomviewer.platform import _monospace_font
+
+log = get_logger(__name__)
 
 #: Per-row search text the four columns do not show: the untruncated value, and
 #: a text reading of binary content. Stored already lower-cased, because the
@@ -74,6 +77,8 @@ class DicomTagTree(QTreeWidget):
                 element = dataset[tag_key]
             except Exception as e:
                 tag_text = f"({tag_key.group:04X},{tag_key.element:04X})" if hasattr(tag_key, "group") else str(tag_key)
+                log.warning("Element %s could not be read: %s: %s",
+                            tag_text, type(e).__name__, e)
                 item = QTreeWidgetItem([tag_text, "??", "<decode error>", f"<unreadable: {e}>"])
                 item.setForeground(3, QColor("red"))
                 root.addChild(item)
@@ -87,6 +92,8 @@ class DicomTagTree(QTreeWidget):
             except Exception as e:
                 tag = tag_str(element.tag) if hasattr(element, "tag") else "(????,????)"
                 vr = getattr(element, "VR", "??")
+                log.warning("Element %s (VR %s) could not be decoded: %s: %s",
+                            tag, vr, type(e).__name__, e)
                 desc = "<decode error>"
                 value = f"<unreadable: {e}>"
 
@@ -109,10 +116,12 @@ class DicomTagTree(QTreeWidget):
                         seq_node.setForeground(0, self.palette().mid())
                         item.addChild(seq_node)
                         self.populate(seq_item, seq_node)
-                except Exception:
+                except Exception as e:
                     # The sequence cannot be inspected. Drop whatever was built
                     # from it and leave the element as a single leaf row, so the
                     # rest of the dataset still renders.
+                    log.warning("Sequence %s could not be expanded: %s: %s",
+                                tag, type(e).__name__, e)
                     item.takeChildren()
 
         if parent_item is None:

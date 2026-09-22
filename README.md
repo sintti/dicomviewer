@@ -17,6 +17,9 @@ Built with Python, PyQt6, pydicom, and PyMuPDF.
   - **Macula-6** — 6-sector macular GCL wheel (Topcon Macula6 GCL+)
   - Click any sector to edit its value; changes are saved back to the DICOM tag
 - **Save** — Cmd/Ctrl+S writes edits back to the original file
+- **Diagnostics** — a rotating per-user log, a *Recent Problems* view, and a one-click
+  report combining the build environment, the open file's technical identity and this
+  session's problems; no element values, and no file paths, ever reach it
 
 ---
 
@@ -56,6 +59,36 @@ build is actually running against, is in **Help → About DICOM Viewer** (the
 application menu on macOS), which offers a *Copy Diagnostics* button for
 pasting into a bug report. Release identity is declared once, in
 `dicomviewer/version.py`.
+
+---
+
+## Logs and bug reports
+
+**Help → Recent Problems** lists everything that went wrong in this session —
+files that would not open, elements that would not decode, images that would not
+render — and its *Copy Diagnostics* button puts the whole report on the
+clipboard: the build environment, the open file's SOP class, transfer syntax,
+device, geometry and element count, and the problems themselves. That block is
+what a bug report needs.
+
+The same entries are written to a rotating log file:
+
+| Platform | Location |
+|---|---|
+| macOS | `~/Library/Logs/DICOM Viewer/dicomviewer.log` |
+| Windows | `%LOCALAPPDATA%\DICOM Viewer\Logs\dicomviewer.log` |
+| Linux | `~/.local/state/dicomviewer/logs/dicomviewer.log` |
+
+**The log is meant to be safe to send.** It records tag numbers, VRs, SOP
+classes and transfer syntaxes — never element values — and every filesystem path
+is replaced by a stable digest such as `<path:3f0a91c7>`, so two entries about
+one file are still recognisable as such without the file's name going anywhere.
+
+| Variable | Effect |
+|---|---|
+| `DICOMVIEWER_LOG_LEVEL` | `debug`, `info` (default), `warning`, `error`, `critical`, or a number. An unrecognised value logs a warning and keeps the default. |
+| `DICOMVIEWER_LOG_PATHS` | `1` / `true` / `yes` writes paths in full instead of digests, for debugging on your own machine. |
+| `DICOMVIEWER_LOG_DIR` | Write the log somewhere else. |
 
 ---
 
@@ -191,9 +224,10 @@ dicomviewer/
 │   ├── compat.py            # pydicom 2/3 shim for the pixel helpers
 │   ├── platform.py          # fonts, native key notation, bundled resources
 │   ├── version.py           # the release version, and the build diagnostics
+│   ├── diagnostics.py       # logging, redaction, recent problems, the report
 │   ├── core/                # Qt-free: value formatting/parsing, path rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
-│   ├── ui/                  # tag tree, image panel, tag edit and About dialogs
+│   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
 │   ├── sectors/             # sector wheels, detection, panel, config dialog
 │   └── app/                 # main window, file IO, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
