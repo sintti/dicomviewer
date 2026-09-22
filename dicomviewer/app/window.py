@@ -16,6 +16,7 @@ from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
+from dicomviewer.editing import EDITING_ENV, editing_mode
 from dicomviewer.platform import _key_hint, _resource_path
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
@@ -36,6 +37,10 @@ class DicomViewerApp(
     def __init__(self):
         super().__init__()
         self.settings = QSettings("DicomViewer", "DicomViewer")
+        # Resolved before anything is built, because what gets built depends on
+        # it: with editing off the mutation commands are never created, so
+        # there is nothing greyed-out for the user to ask about.
+        self._editing_mode = editing_mode()
         self.current_file: str | None = None
         self._dataset = None
         self._modified = False
@@ -51,6 +56,18 @@ class DicomViewerApp(
         self._setup_toolbar()
         self._restore_geometry()
         self.setAcceptDrops(True)
+
+    # ── Session mode ──────────────────────────────────────────────────────────
+
+    @property
+    def editing_enabled(self) -> bool:
+        """Whether this window may change the file it is showing.
+
+        Read-only by construction: the mode is resolved once for the session,
+        and a window that could be switched after its menus were built would be
+        a window offering commands it no longer honours.
+        """
+        return self._editing_mode.enabled
 
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
@@ -72,8 +89,9 @@ class DicomViewerApp(
         # Horizontal splitter: tag tree (left) | image panel (right)
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
 
-        self.tag_tree = DicomTagTree()
-        self.tag_tree.edit_requested.connect(self._on_edit_requested)
+        self.tag_tree = DicomTagTree(editable=self.editing_enabled)
+        if self.editing_enabled:
+            self.tag_tree.edit_requested.connect(self._on_edit_requested)
         self._splitter.addWidget(self.tag_tree)
 
         # Right side: tabbed view (Image / Sector Analysis)
@@ -82,7 +100,7 @@ class DicomViewerApp(
         self.image_panel = DicomImagePanel()
         self._right_tabs.addTab(self.image_panel, "Image")
 
-        self._sector_panel = SectorPanel()
+        self._sector_panel = SectorPanel(editable=self.editing_enabled)
         self._sector_panel.data_modified.connect(self._mark_modified)
         self._right_tabs.addTab(self._sector_panel, "Sector Analysis")
 
@@ -98,6 +116,18 @@ class DicomViewerApp(
         self.setStatusBar(self.status_bar)
         self.status_label = QLabel()
         self.status_bar.addWidget(self.status_label)
+
+        # Both modes say which one they are, at the quiet end of the status bar:
+        # a session that is silent about it is a session in which "why is there
+        # no Save?" and "did I just change this file?" are both open questions.
+        self.mode_label = QLabel(self._editing_mode.label)
+        self.mode_label.setStyleSheet("color: #888;")
+        self.mode_label.setToolTip(
+            "Editing is enabled for this session; edits are written when you save."
+            if self.editing_enabled else
+            f"This session cannot change files. Set {EDITING_ENV}=1 to enable editing."
+        )
+        self.status_bar.addPermanentWidget(self.mode_label)
 
         self._show_placeholder()
 
@@ -122,18 +152,26 @@ class DicomViewerApp(
         self.recent_menu = file_menu.addMenu("Open &Recent")
         self._update_recent_menu()
 
-        file_menu.addSeparator()
-        self.save_action = QAction("&Save", self)
-        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
-        self.save_action.triggered.connect(self.save_file)
-        self.save_action.setEnabled(False)
-        file_menu.addAction(self.save_action)
+        # The mutation commands exist only in an editing session. Absent rather
+        # than disabled: a greyed-out Save invites the question "why can I not
+        # save?", and the honest answer is that this session is not for saving.
+        # The attributes are still defined either way, so that anything reaching
+        # for them in the wrong mode finds a stated absence and not a surprise.
+        self.save_action = None
+        self.save_as_action = None
+        if self.editing_enabled:
+            file_menu.addSeparator()
+            self.save_action = QAction("&Save", self)
+            self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+            self.save_action.triggered.connect(self.save_file)
+            self.save_action.setEnabled(False)
+            file_menu.addAction(self.save_action)
 
-        self.save_as_action = QAction("Save &As…", self)
-        self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
-        self.save_as_action.triggered.connect(self.save_file_as)
-        self.save_as_action.setEnabled(False)
-        file_menu.addAction(self.save_as_action)
+            self.save_as_action = QAction("Save &As…", self)
+            self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
+            self.save_as_action.triggered.connect(self.save_file_as)
+            self.save_as_action.setEnabled(False)
+            file_menu.addAction(self.save_as_action)
 
         file_menu.addSeparator()
         clear_recent = QAction("Clear Recent Files", self)

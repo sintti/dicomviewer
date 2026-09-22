@@ -20,6 +20,13 @@ Persisting corrections is the endpoint of the editing workflow. The
 modification indicator must track the write truthfully, since the unsaved-change
 protection of SRS-009 depends on it.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session the
+Save command is not built, and the write routine refuses independently of it.
+
 ## Acceptance criteria
 
 | # | Criterion |

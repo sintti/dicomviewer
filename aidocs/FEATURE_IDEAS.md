@@ -28,7 +28,7 @@ header.
 | Trusting the display | 17 display fundamentals · 18 ophthalmic specifics |
 | Naming the unknown | 3 private dictionaries |
 | Working at scale | 14 study/series browsing · 8 batch · 10 export |
-| Safety and privacy | 7 anonymisation · 11 undo/redo · 2 editing gate |
+| Safety and privacy | 7 anonymisation · 11 undo/redo · ~~2 editing gate~~ |
 | Product plumbing | 1 settings · ~~12 logging~~ · 5 updates · 6 monetisation · 13 telemetry |
 | Reach | 4 broader DICOM support |
 
@@ -46,11 +46,12 @@ breadth every time.
 | ~~15 search~~ | **Done** — graduated to [SRS-041](requirements/SRS-041-search-across-the-dataset.md). The two blind spots in the existing filter closed, plus a match count and next/previous. See item 15. |
 | ~~19 header strip~~ | **Done** — graduated to [SRS-040](requirements/SRS-040-present-header-summary-strip.md). Seven fields above the tree, less the four dropped from the original sketch (see item 19); carries 18's laterality bullet and gives 7 its before/after view. |
 | ~~12 logging~~ | **Done** — graduated to [SRS-042](requirements/SRS-042-structured-logging-and-diagnostics.md). A rotating per-user log, a Recent Problems view, and a diagnostics report that adds the per-file context around SRS-039's environment block. See item 12. |
-| 2 editing gate | Already specified and ready to write requirements for. |
+| ~~2 editing gate~~ | **Done** — graduated to [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md). `DICOMVIEWER_EDITING`, read once; with it off the Save commands are never built, the double-click and the sector click are not edit gestures, and all three mutation paths refuse on their own. See item 2. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
 
-**2 is what is left in this tier.** With 12 done, 16 — still the strongest item
-on the list — has somewhere to report through.
+**This tier is clear.** 16 — still the strongest item on the list — has 12
+underneath it to report through, and the product now says what it is by default:
+an inspector, with editing as the exception.
 
 ### Next — the payoff work, once Now is in place
 
@@ -80,14 +81,17 @@ on the list — has somewhere to report through.
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
 | 5 remote updates | The version constant is done (SRS-039); the rest waits on distribution actually hurting. |
-| 6 monetisation | Follows 2, and needs the regulatory question answered first. |
+| 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
 ### Dependencies worth remembering
 
 - **7 needs 3** — and needs the encapsulated-PDF question settled before anything ships.
 - **8 needs 14 and 7.**
-- **6 needs 2** — it changes how one predicate resolves, nothing more.
+- **6 needs 2** — satisfied: the predicate is
+  `dicomviewer.editing.editing_mode`, and 6 adds a licence resolver ahead of
+  the environment variable rather than a second gate. `EditingMode.source` is
+  where "which resolver granted editing" is already recorded.
 - **16 reports through 12** — SRS-042's problem record and log are what its findings go to.
 - **12's diagnostics build on SRS-039's `build_environment`** rather than gathering versions again, and SRS-042's report is a superset of what About copies.
 - **1 takes over 12's verbosity setting** — `DICOMVIEWER_LOG_LEVEL` is the stopgap, and moving it into a settings store changes one function.
@@ -117,7 +121,10 @@ own keys.
 **Likely categories,** taking the cue from generic viewers: startup behaviour
 and default tab, display defaults (window/level presets, invert, fit mode),
 dictionary paths (item 3), anonymisation profiles (item 7), logging verbosity
-(item 12, currently `DICOMVIEWER_LOG_LEVEL`), update checks (item 5).
+(item 12, currently `DICOMVIEWER_LOG_LEVEL`), update checks (item 5). The
+editing gate (item 2, `DICOMVIEWER_EDITING`) belongs here too, with one caveat
+the others do not carry: it has to resolve before the first window is built, so
+a settings store that loads lazily would have to be asked for it eagerly.
 
 **Decisions:** per-user vs. per-machine scope; whether a settings file can be
 exported and dropped onto other machines for clinic deployment; whether any
@@ -125,36 +132,40 @@ setting may be locked by an administrator.
 
 ## 2. Viewing vs. editing mode
 
-**Status:** Ready
+**Status:** Done — [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md)
 
-**What.** One `editing_enabled` predicate that disables every mutation path —
-double-click editing, the edit dialog, sector value editing, save — when off.
+Specified as ready, and built as specified: `DICOMVIEWER_EDITING`, read once at
+start-up, resolved in one place (`dicomviewer/editing.py`) into an immutable
+session property. Off unless truthy, which makes the default what the product
+is — an inspector, with editing as the exception.
 
-**Why an environment variable, not a licence or a build split.** The threat is
-accident, not adversary: anyone who wants to edit a DICOM file can do it in
-three lines of pydicom. Editing began as a verification aid for one work
-project, not as something the general user needs. A build split would mean four
-release artifacts instead of two. The market already divides this way —
-read-only inspectors on one side, editors like DicomBrowser on the other — so
-the gate also states what the product is.
+Every bullet shipped: the truthy spellings case-insensitively, the unrecognised
+value logged and treated as off, the gate applied at **construction** so there
+is no greyed-out Save to ask about, the save routine checking the predicate
+independently, the mode stated unobtrusively in the status bar, and both states
+covered by tests in one process rather than by a build flag.
 
-**Mechanism.** `DICOMVIEWER_EDITING`, read once at startup, resolved in exactly
-one place into an immutable session property. Off unless truthy.
+**Three things the sketch did not say, and the requirement now does.**
 
-- Accept `1`/`true`/`yes` case-insensitively; treat unset, empty, `0`, `false`,
-  `no` and anything unrecognised as off, logging the unrecognised value.
-- Read once — re-reading would let the mode change under open windows.
-- Gate at **construction**: with editing off, the Edit and Save menu entries and
-  toolbar buttons are never created, so there is nothing greyed-out to ask about.
-- Belt and braces: the save routine asserts the predicate independently.
-- Show the active mode unobtrusively (status bar or title) so a session is never
-  ambiguous.
-- Tests set the variable and cover both states — cheaper than a build flag.
+- **There is no Edit menu to remove.** The mutation gestures are a double-click
+  on a tag row, a click on a sector wheel, and Save / Save As. The first two
+  are gestures rather than commands, so "never created" means the signal is
+  never connected and the widget never emits — and the sector wheel drops its
+  pointing-hand cursor, which was advertising an action the session does not
+  have.
+- **Belt and braces is three places, not one.** Save was the bullet, but the
+  edit dispatch and the sector write-back also change the dataset that Save
+  writes, so each re-asks the mode for itself and records the refusal through
+  SRS-042.
+- **The predicate resolves to a small object, not a boolean.** It carries what
+  decided the mode, which is the line item 6 needs when it adds a licence check
+  ahead of the variable — and the support question "which resolver granted
+  editing?" is answered by the diagnostics report rather than by guesswork.
 
-**Not doing:** obfuscating the variable, hashing it, or compiling the check to
-resist tampering.
+**Not done, as specified:** no obfuscation, no hashing, no compiled check.
 
-This predicate is the seam item 6 reuses.
+This predicate is the seam item 6 reuses; whether the variable survives in
+release builds is item 6's decision, not this one's.
 
 ## 3. Private dictionaries
 

@@ -24,8 +24,9 @@ depend on the library whose failures it exists to record.
 
 Verbosity is read from ``DICOMVIEWER_LOG_LEVEL`` for now. Feature idea 1 (a
 typed settings store) is where it belongs once that exists; an environment
-variable is what the application has today, and it matches the mechanism feature
-idea 2 specifies for the editing gate.
+variable is what the application has today, and it is the same mechanism
+:mod:`dicomviewer.editing` uses for the editing gate, down to the treatment of
+an unrecognised value: fall back, and say which value was rejected.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dicomviewer.editing import editing_mode
 from dicomviewer.version import APP_NAME, build_environment, diagnostics_text
 
 #: Root of the application's logger tree. Every logger this module hands out
@@ -476,6 +478,12 @@ def diagnostics_report(dataset_context: dict[str, str] | None = None) -> str:
     than a second, divergent answer to the same question.
     """
     sections = [diagnostics_text()]
+
+    # Whether this session could change a file at all, and what decided that.
+    # Half the reports about a wrong value turn on it: a read-only session did
+    # not write what the reader is looking at.
+    mode = editing_mode()
+    sections[0] += f"\nMode: {mode.label} (from {mode.source})"
 
     state = current_state()
     if state is None:

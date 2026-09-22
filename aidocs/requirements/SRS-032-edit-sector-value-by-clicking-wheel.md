@@ -21,6 +21,14 @@ Correcting a measurement is the reason the wheels are interactive rather than
 merely illustrative. Writing the value back into the originating tag, rather than
 into a separate overlay, keeps the file self-consistent.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session a
+sector click offers no edit and the wheel shows no cursor promising one; the
+wheels still display their values.
+
 ## Acceptance criteria
 
 | # | Criterion |

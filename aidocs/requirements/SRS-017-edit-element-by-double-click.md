@@ -20,6 +20,13 @@ Correcting a value a device wrote incorrectly is the reason this viewer permits
 editing at all. The change must be visible in the tree immediately so the user
 can confirm what was applied before saving.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session a
+double-click is not an edit gesture and the dialog is never opened.
+
 ## Acceptance criteria
 
 | # | Criterion |

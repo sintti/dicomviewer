@@ -20,6 +20,13 @@ Edits live only in memory until saved. The title bar marker is the sole
 indication that unsaved work exists, and it is what the save-or-discard
 protection of SRS-009 keys off.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session
+nothing can become modified, so the indication specified here never arises.
+
 ## Acceptance criteria
 
 | # | Criterion |

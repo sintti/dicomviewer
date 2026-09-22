@@ -20,6 +20,13 @@ A sequence has no single scalar value to edit. DICOM JSON is the standard
 textual encoding of a dataset, so it lets the user restructure items, add them or
 remove them in one operation without a bespoke structural editor.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session the
+sequence editor is never opened.
+
 ## Acceptance criteria
 
 | # | Criterion |

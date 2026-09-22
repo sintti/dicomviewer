@@ -34,8 +34,12 @@ class DicomTagTree(QTreeWidget):
     # is current, which is the state a fresh filter leaves behind.
     matches_changed = pyqtSignal(int, int)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, editable: bool = True):
         super().__init__(parent)
+        # Whether a double-click is an edit gesture at all. Passed in rather
+        # than read from the environment here: the session resolves the mode
+        # once, and a widget that asked again could disagree with the menus.
+        self._editable = editable
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
         self.setAlternatingRowColors(True)
@@ -159,6 +163,8 @@ class DicomTagTree(QTreeWidget):
         self._store_search_text(item, element, displayed)
 
     def _on_double_click(self, item: QTreeWidgetItem, _column: int):
+        if not self._editable:
+            return  # a read-only session: double-click is not an edit gesture
         element = item.data(0, Qt.ItemDataRole.UserRole)
         if element is None:
             return  # sequence "Item N" nodes have no element

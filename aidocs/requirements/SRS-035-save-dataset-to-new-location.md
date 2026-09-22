@@ -19,6 +19,14 @@ path as the current file.
 Writing to a new path is the only way to preserve the original while keeping an
 edited copy, which is the safe workflow when the source file is clinical data.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session the
+Save As command is not built, and the write routine refuses independently of
+it.
+
 ## Acceptance criteria
 
 | # | Criterion |

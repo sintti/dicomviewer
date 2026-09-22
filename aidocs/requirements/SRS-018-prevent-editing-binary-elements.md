@@ -20,6 +20,14 @@ Binary payloads have no meaningful text representation, and a text round-trip
 would corrupt them. Blocking the operation is safer than offering an edit that
 cannot preserve the data.
 
+## Precondition
+
+These criteria describe an **editing session**. Under
+[SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
+unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session no
+element is editable, so what is specified here is the narrower refusal that
+still applies when editing is on.
+
 ## Acceptance criteria
 
 | # | Criterion |

@@ -29,6 +29,9 @@ pydicom.config.settings.reading_validation_mode = pydicom.config.RAISE
 
 from dicomviewer.app import window as appmod  # noqa: E402  (holds the
 # window's QSettings reference, which iso_settings redirects)
+from dicomviewer.editing import (  # noqa: E402
+    EDITING_ENV, editing_mode, reset_editing_mode,
+)
 from PyQt6.QtWidgets import QFileDialog, QMessageBox, QInputDialog  # noqa: E402
 from PyQt6.QtCore import QSettings  # noqa: E402
 
@@ -58,6 +61,47 @@ def _default_discard_on_close(_qapp_session):
 def app_module():
     """The module holding the main window (``dicomviewer.app.window``)."""
     return appmod
+
+
+# ── Editing gate (SRS-043) ───────────────────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _editing_session(monkeypatch):
+    """Run every test in an editing session, and never leak the resolved mode.
+
+    The suite was written against a build in which editing was unconditional,
+    and the behaviour it verifies -- SRS-017 to SRS-022, SRS-032, SRS-034,
+    SRS-035 -- is the behaviour of an editing session. SRS-043 made that a
+    session mode with the opposite default, so the mode is set here rather
+    than repeated in every test that edits; the gate's own tests
+    (``tests/test_editing_gate.py``) set it themselves through ``editing_env``.
+
+    The reset on both sides matters more than the variable: the mode is
+    resolved once per process and cached, so a test that left it resolved
+    would decide the mode for every test after it.
+    """
+    monkeypatch.setenv(EDITING_ENV, "1")
+    reset_editing_mode()
+    yield
+    reset_editing_mode()
+
+
+@pytest.fixture
+def editing_env(monkeypatch):
+    """Return a helper setting ``DICOMVIEWER_EDITING`` for one test.
+
+    ``editing_env(value)`` puts *value* in the environment -- ``None`` removes
+    the variable -- drops the cached mode so the next read resolves afresh, and
+    returns the resolved :class:`~dicomviewer.editing.EditingMode`.
+    """
+    def _install(value):
+        if value is None:
+            monkeypatch.delenv(EDITING_ENV, raising=False)
+        else:
+            monkeypatch.setenv(EDITING_ENV, value)
+        reset_editing_mode()
+        return editing_mode()
+    return _install
 
 
 # ── Native-dialog monkeypatch helpers (TEST_PLAN §2 / §5) ─────────────────────
