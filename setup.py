@@ -11,18 +11,41 @@ Build commands:
 Then copy dist/DicomViewer.app to /Applications.
 """
 
+import re
+from pathlib import Path
+
 from setuptools import setup
 
 APP = ["main.py"]
 DATA_FILES = ["icon.svg"]
+
+
+def _read_version():
+    """The release version, read from ``dicomviewer/version.py`` as text.
+
+    Parsed rather than imported: importing the package would pull in PyQt6 and
+    pydicom, which a build machine need not have available at the moment
+    setup.py is evaluated.
+    """
+    source = Path(__file__).parent / "dicomviewer" / "version.py"
+    match = re.search(
+        r'^__version__\s*=\s*"([^"]+)"$', source.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    if not match:
+        raise RuntimeError(f"no __version__ found in {source}")
+    return match.group(1)
+
+
+VERSION = _read_version()
 
 # macOS Info.plist — declares .dcm file association
 PLIST = {
     "CFBundleName": "DICOM Viewer",
     "CFBundleDisplayName": "DICOM Viewer",
     "CFBundleIdentifier": "com.dicomviewer.app",
-    "CFBundleVersion": "1.0.0",
-    "CFBundleShortVersionString": "1.0",
+    "CFBundleVersion": VERSION,
+    "CFBundleShortVersionString": VERSION,
     "NSHumanReadableCopyright": "DICOM Viewer",
     "NSHighResolutionCapable": True,
     # File association: .dcm files
@@ -64,6 +87,7 @@ OPTIONS = {
 
 setup(
     name="DICOM Viewer",
+    version=VERSION,
     app=APP,
     data_files=DATA_FILES,
     options={"py2app": OPTIONS},

@@ -47,7 +47,7 @@ breadth every time.
 | 19 header strip | Orients the reader before three thousand elements. Cheap. |
 | 12 logging | Greenfield, and 16 needs somewhere to report through. |
 | 2 editing gate | Already specified and ready to write requirements for. |
-| *version constant* | Item 5's prerequisite, but a half-day on its own and needed by 12's diagnostics. Worth doing even if updates never ship. |
+| ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
 
 ### Next — the payoff work, once Now is in place
 
@@ -76,7 +76,7 @@ breadth every time.
 | Item | Why |
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
-| 5 remote updates | The version constant is the useful part today; the rest waits on distribution actually hurting. |
+| 5 remote updates | The version constant is done (SRS-039); the rest waits on distribution actually hurting. |
 | 6 monetisation | Follows 2, and needs the regulatory question answered first. |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
@@ -86,6 +86,7 @@ breadth every time.
 - **8 needs 14 and 7.**
 - **6 needs 2** — it changes how one predicate resolves, nothing more.
 - **16 reports through 12.**
+- **12's diagnostics build on SRS-039's `build_environment`** rather than gathering versions again.
 - **17 follows the known-issue fixes**, or it builds features on a wrong pipeline.
 
 ---
@@ -205,9 +206,12 @@ effort and dependency weight. Not an implementation.
 Frozen builds are distributed by hand. Investigate check, download, signature
 verification and in-place replacement.
 
-**Prerequisite:** there is no version constant in the codebase today. Release
-identity — one version string surfaced in About, logs and diagnostics — must
-exist before any of this means anything, and is worth doing on its own.
+**Prerequisite — satisfied.** Release identity now exists as
+[SRS-039](requirements/SRS-039-report-release-identity.md):
+`dicomviewer.version.__version__` is the single declaration, and About,
+`--version` and the macOS bundle all derive from it. What remains here is the
+comparison against a published manifest and the replacement mechanism; a
+"check for updates" has something to compare now.
 
 **Staging.** A "check for updates" that compares against a published manifest
 and opens a download page delivers most of the value with almost none of the
@@ -334,7 +338,10 @@ cheap to do properly rather than expensive to retrofit.
 - An in-app "recent problems" view, so a user hitting an unusual file has
   something to send.
 - A **copy diagnostics** action producing app version, Python/PyQt/pydicom
-  versions, OS, and the failing file's SOP class and transfer syntax.
+  versions, OS, and the failing file's SOP class and transfer syntax. *The
+  environment half of this is built:* `dicomviewer.version.build_environment`
+  returns those fields and the About dialog already copies them (SRS-039). What
+  12 adds is the per-file context and the recent-problems list around it.
 - **Never log element values by default.** Logs from a clinical tool must be safe
   to email; tag numbers and VRs are fine, values are not.
 

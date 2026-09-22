@@ -9,9 +9,27 @@ from PyQt6.QtWidgets import QMessageBox
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.platform import _resource_path
+from dicomviewer.version import version_string
+
+_VERSION_FLAGS = ("--version", "-V")
+
+
+def _requests_version(argv) -> bool:
+    """Whether the argument list asks for the version and nothing else.
+
+    Only the first argument is considered, matching how the path argument
+    below is read: a version request is a whole invocation, not a modifier.
+    """
+    return len(argv) > 1 and argv[1] in _VERSION_FLAGS
 
 
 def main():
+    # Answered before any Qt object exists, so `--version` works on a machine
+    # that cannot open a display.
+    if _requests_version(sys.argv):
+        print(version_string())
+        return
+
     app = DicomApplication(sys.argv)
     app.setApplicationName("DicomViewer")
     app.setOrganizationName("DicomViewer")

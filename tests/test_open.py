@@ -10,7 +10,6 @@ deferred to §3.14 and marked skip here.
 
 from __future__ import annotations
 
-import ast
 import os
 
 import pytest
@@ -21,6 +20,7 @@ from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from factory import ds_flat_multivr, ds_min, write_malformed
+from packaging_meta import bundle_plist
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
 
@@ -436,14 +436,11 @@ def test_TC_OPEN_24_non_file_event_does_not_fire_open_branch():
 
 # ── TC-OPEN-25 ───────────────────────────────────────────────────────────────
 
-def test_TC_OPEN_25_macos_bundle_declares_document_types():
-    src = ast.parse(open("setup.py").read())
-    plist = next(
-        node.value for node in ast.walk(src)
-        if isinstance(node, ast.Assign)
-        and any(getattr(t, "id", None) == "PLIST" for t in node.targets)
-    )
-    plist_dict = ast.literal_eval(plist)
+def test_TC_OPEN_25_macos_bundle_declares_document_types(monkeypatch):
+    # The plist is no longer a pure literal -- its version is derived from
+    # dicomviewer.version -- so it is read by running setup.py with
+    # setuptools.setup stubbed rather than by ast.literal_eval.
+    plist_dict = bundle_plist(monkeypatch)
     doctypes = plist_dict["CFBundleDocumentTypes"]
     exts = {e.lower() for d in doctypes for e in d.get("CFBundleTypeExtensions", [])}
     mimes = {m for d in doctypes for m in d.get("CFBundleTypeMIMETypes", [])}

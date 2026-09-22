@@ -18,14 +18,18 @@ from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.platform import _key_hint, _resource_path
 from dicomviewer.sectors.panel import SectorPanel
+from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.image_panel import DicomImagePanel
 from dicomviewer.ui.tag_tree import DicomTagTree
+from dicomviewer.version import APP_NAME as _APP_NAME
 
 
 class DicomViewerApp(
     FileIoMixin, FolderNavMixin, RecentFilesMixin, SessionMixin, QMainWindow,
 ):
-    APP_NAME = "DICOM Viewer"
+    # Kept as a class attribute because the window and its mixins title
+    # themselves from it; the string itself lives with the version constant.
+    APP_NAME = _APP_NAME
 
     def __init__(self):
         super().__init__()
@@ -148,6 +152,21 @@ class DicomViewerApp(
         collapse_all.setShortcut("Ctrl+Left")
         collapse_all.triggered.connect(self.tag_tree.collapseAll)
         view_menu.addAction(collapse_all)
+
+        # Help
+        help_menu = menubar.addMenu("&Help")
+
+        self.about_action = QAction(f"About {self.APP_NAME}", self)
+        # macOS moves an AboutRole item into the application menu, where the
+        # platform's users look for it; elsewhere the role is ignored and it
+        # stays in Help.
+        self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
+        self.about_action.triggered.connect(self.show_about_dialog)
+        help_menu.addAction(self.about_action)
+
+    def show_about_dialog(self):
+        """Open the About dialog, naming this build's version."""
+        AboutDialog(self).exec()
 
     def _setup_toolbar(self):
         toolbar = QToolBar("Main Toolbar")

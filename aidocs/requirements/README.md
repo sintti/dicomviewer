@@ -106,6 +106,7 @@ regression baseline rather than a description of current bugs.
 | [SRS-036](SRS-036-persist-window-geometry-and-layout.md) | Persist window geometry and layout | Deviation |
 | [SRS-037](SRS-037-macos-window-lifecycle.md) | Provide macOS window lifecycle behaviour | Implemented |
 | [SRS-038](SRS-038-keyboard-shortcuts.md) | Provide keyboard shortcuts for primary commands | Deviation |
+| [SRS-039](SRS-039-report-release-identity.md) | Report the release identity | Implemented |
 
 ## Unreachable code
 
@@ -120,4 +121,12 @@ mistaken for an oversight; it should either be wired up or removed.
 These requirements describe observable behaviour of the application. They do not
 cover the build and packaging scripts (`setup.py`, `dicomviewer.spec`,
 `build_mac.sh`, `build_windows.bat`, `build_icons.py`), which are addressed in
-the B-series findings of the code review.
+the B-series findings of the code review. The one exception is AC-039-8: the
+version a bundle declares is observable to the user who reads it in About or in
+the operating system's own file information, so a packaging script restating it
+is a defect in behaviour rather than in the build.
+
+SRS-001 to SRS-038 were reverse-engineered from the implementation. SRS-039 was
+written alongside the feature it specifies, from the *Now* tier of
+[`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md), and is the first requirement here
+to have been written before its code rather than after it.

@@ -44,7 +44,16 @@ python main.py
 
 # 4. Optionally open a file directly
 python main.py /path/to/file.dcm
+
+# Print the version and exit (no window)
+python main.py --version
 ```
+
+The same version, with the Python, Qt, pydicom, numpy and PyMuPDF versions the
+build is actually running against, is in **Help → About DICOM Viewer** (the
+application menu on macOS), which offers a *Copy Diagnostics* button for
+pasting into a bug report. Release identity is declared once, in
+`dicomviewer/version.py`.
 
 ---
 
@@ -179,9 +188,10 @@ dicomviewer/
 ├── dicomviewer/             # the application package
 │   ├── compat.py            # pydicom 2/3 shim for the pixel helpers
 │   ├── platform.py          # fonts, native key notation, bundled resources
+│   ├── version.py           # the release version, and the build diagnostics
 │   ├── core/                # Qt-free: value formatting/parsing, path rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
-│   ├── ui/                  # tag tree, image panel, tag edit dialog
+│   ├── ui/                  # tag tree, image panel, tag edit and About dialogs
 │   ├── sectors/             # sector wheels, detection, panel, config dialog
 │   └── app/                 # main window, file IO, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
