@@ -10,3 +10,7 @@
 # Binary assets — never touch
 *.icns binary
 *.ico binary
+
+# PowerShell and Inno Setup scripts are Windows-native: keep them CRLF
+*.ps1 text eol=crlf
+*.iss text eol=crlf

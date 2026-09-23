@@ -155,8 +155,17 @@ def test_TC_SHELL_11_toolbar_tooltips_use_native_key_text(qtbot):
     tips = [app.prev_action.toolTip(), app.next_action.toolTip()]
     tb_open = next(a for a in app.findChildren(QAction) if a.text() == "Open…")
     tips.append(tb_open.toolTip())
-    joined = " ".join(tips)
-    assert "⌘" not in joined and "⌥" not in joined
+    # Each hint is the platform's own rendering of the shortcut: "⌘O" is
+    # correct on macOS and exactly what Q3 removed everywhere else.
+    native = QKeySequence.SequenceFormat.NativeText
+    expected = [QKeySequence("Alt+Left").toString(native),
+                QKeySequence("Alt+Right").toString(native),
+                QKeySequence(QKeySequence.StandardKey.Open).toString(native)]
+    for tip, keys in zip(tips, expected):
+        assert keys and f"({keys})" in tip, (tip, keys)
+    if sys.platform != "darwin":
+        joined = " ".join(tips)
+        assert "⌘" not in joined and "⌥" not in joined
 
 
 # ── TC-SHELL-12 ──────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 
 **Severity:** Minor (build risk, not an observed defect)
 **Category:** Code quality / Build
-**Status:** Open
+**Status:** Open — verification now automated in CI; close after the first green run of `build-installers.yml`
 
 ## Symptom
 
@@ -81,3 +81,18 @@ This entry can be closed once both builds have been produced and launched
 once against the package layout. The macOS build is the one that matters most:
 it is the layout the defect above affected, and the only one no contributor on
 Windows can exercise.
+
+## CI coverage
+
+`.github/workflows/build-installers.yml` now produces both builds on every pull
+request and runs `TC-E2E-09` against each. The test is no longer an
+unconditional skip: it runs whenever `DICOMVIEWER_PACKAGED_APP` names a built
+executable, and checks exactly the list above — the window starts, `icon.svg`
+resolves (`ICON=present` in the self-test report), a DICOM image opens and
+renders, and an encapsulated PDF renders — with no warning in the log. The
+macOS build is the py2app layout this entry is about.
+
+The self-test report can now also be written to the file named by
+`DICOMVIEWER_SELFTEST_OUT`, because a windowed PyInstaller build has no stdout
+to print it to.
+

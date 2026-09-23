@@ -3,7 +3,8 @@
 Full DicomViewerApp in-process under QT_QPA_PLATFORM=offscreen, isolated
 QSettings, real temp files. TC-E2E-10 / TC-E2E-11 launch ``python main.py`` as a
 subprocess through the ``DICOMVIEWER_SELFTEST`` seam. TC-E2E-09 (packaged build)
-is skipped — no build output in this environment.
+runs only where ``DICOMVIEWER_PACKAGED_APP`` names a built executable, which
+the installer workflow in ``.github/workflows/build-installers.yml`` does.
 
 TC-E2E-01 .. TC-E2E-11.
 """
@@ -334,10 +335,92 @@ def test_TC_E2E_08_un_vr_save_survives(qtbot, tmp_path, qid, qmb):
 
 # ── TC-E2E-09 ────────────────────────────────────────────────────────────────
 
-@pytest.mark.skip(reason="packaged-build smoke: no dist/ output and no display in this environment "
-                         "(manual / packaging-CI tier per TEST_PLAN §3.14 / §8)")
-def test_TC_E2E_09_cold_launch_packaged_build():
-    ...
+PACKAGED_APP_ENV = "DICOMVIEWER_PACKAGED_APP"
+
+
+def _run_packaged(exe, tmp_path, *args):
+    """Launch the frozen build once through the self-test seam.
+
+    Returns ``(returncode, report_lines, log_text)``. The report is read from
+    ``DICOMVIEWER_SELFTEST_OUT`` rather than stdout, because a windowed
+    PyInstaller build has no stdout; the log goes to a directory of the test's
+    own so that one run's lines cannot be mistaken for another's.
+    """
+    run_dir = tmp_path / f"run{len(list(tmp_path.glob('run*')))}"
+    run_dir.mkdir()
+    report = run_dir / "selftest.txt"
+    env = dict(os.environ)
+    env.pop("DICOMVIEWER_EDITING", None)         # the shipped default: read-only
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["DICOMVIEWER_SELFTEST"] = "1"
+    env["DICOMVIEWER_SELFTEST_OUT"] = str(report)
+    env["DICOMVIEWER_LOG_DIR"] = str(run_dir / "logs")
+    # A cold start of a frozen bundle on a CI runner is slow (first-run
+    # unpacking, and Gatekeeper's scan on macOS), so the timeout is generous.
+    p = subprocess.run([exe, *args], env=env, capture_output=True, timeout=180)
+    lines = report.read_text(encoding="utf-8").splitlines() if report.exists() else []
+    log_file = run_dir / "logs" / "dicomviewer.log"
+    log_text = log_file.read_text(encoding="utf-8") if log_file.exists() else ""
+    return p.returncode, lines, log_text
+
+
+@pytest.mark.packaged
+@pytest.mark.slow
+def test_TC_E2E_09_cold_launch_packaged_build(tmp_path):
+    """The built bundle starts, finds its icon, and opens and renders files.
+
+    Covers what Q9 asks of a frozen build: the application package is in the
+    bundle, ``_resource_path`` resolves ``icon.svg`` in that layout, pydicom's
+    pixel handlers render an image, and the bundled PyMuPDF renders an
+    encapsulated PDF -- each without a single problem reaching the log.
+    """
+    exe = os.environ.get(PACKAGED_APP_ENV)
+    if not exe:
+        pytest.skip(f"packaged-build smoke: set {PACKAGED_APP_ENV} to a built "
+                    "executable (run by the installer workflow in CI)")
+    assert os.path.isfile(exe), f"{PACKAGED_APP_ENV}={exe!r} is not a file"
+
+    from dicomviewer.version import __version__
+
+    # --version exits before any Qt object exists; the exit code is the check
+    # on Windows, where a windowed build's stdout goes nowhere.
+    p = subprocess.run([exe, "--version"], capture_output=True, timeout=180)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+
+    # A Topcon report carries an image beside its sector sequence; without one
+    # the image panel rightly logs "no pixel data", which is not a build fault.
+    rnfl = ds_topcon("rnfl")
+    for element in ds_monochrome2():
+        if element.tag.group == 0x0028 or element.tag == 0x7FE00010:
+            rnfl[element.tag] = element
+    files = {
+        "image.dcm": ds_monochrome2(),
+        "report.dcm": ds_encap_pdf(),
+        "rnfl.dcm": rnfl,
+    }
+    for name, ds in files.items():
+        _save(ds, tmp_path / name)
+
+    runs = [()] + [(str(tmp_path / name),) for name in files]
+    for args in runs:
+        rc, lines, log_text = _run_packaged(exe, tmp_path, *args)
+        label = args[0] if args else "(no file)"
+        assert rc == 0, f"{label}: exit code {rc}; log:\n{log_text}"
+        assert "ICON=present" in lines, f"{label}: {lines}"
+        assert not [l for l in lines if l.startswith("DIALOG=")], f"{label}: {lines}"
+        expected_title = os.path.basename(args[0]) if args else None
+        if expected_title:
+            assert any(l.startswith(f"TITLE={expected_title}") for l in lines), (
+                f"{label}: {lines}")
+        else:
+            assert "TREE_ROW0=Open a DICOM file to view its tags" in lines, lines
+
+        assert f"Starting DICOM Viewer {__version__}" in log_text, log_text
+        assert "Packaging=source" not in log_text, (
+            f"{label}: the executable ran from a source layout, not a bundle")
+        problems = [l for l in log_text.splitlines()
+                    if any(f" {lvl} " in l for lvl in ("WARNING", "ERROR", "CRITICAL"))]
+        assert not problems, f"{label}: problems logged:\n" + "\n".join(problems)
 
 
 # ── TC-E2E-10 ────────────────────────────────────────────────────────────────

@@ -1,0 +1,7 @@
+# Test dependencies (all platforms)
+-r requirements.txt
+pytest>=8.0
+pytest-qt>=4.4
+# tests/packaging_meta.py runs setup.py to read the bundle metadata; Python
+# 3.12+ no longer ships setuptools in a fresh environment.
+setuptools

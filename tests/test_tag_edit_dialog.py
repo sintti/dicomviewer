@@ -10,12 +10,12 @@ TC-TED-01 .. TC-TED-11.
 from __future__ import annotations
 
 import json
-import sys
 import types
 
 import pytest
 from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
+from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QLabel, QDialogButtonBox
 
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
@@ -96,8 +96,11 @@ def test_TC_TED_04_sq_vr_json_text_area_prefilled():
     parsed = json.loads(area.toPlainText())
     assert isinstance(parsed, list) and len(parsed) == 2     # AC-021-2
     assert "\n  " in area.toPlainText()                      # 2-space indent
-    if sys.platform == "darwin":
-        assert area.font().family() == "Menlo"
+    # Q3: the platform's fixed-pitch face, not a hardcoded macOS one. Asserted
+    # on the request rather than the resolved family, which depends on the
+    # fonts the machine (or the offscreen platform) happens to have.
+    assert area.font().fixedPitch() is True
+    assert area.font().styleHint() == QFont.StyleHint.Monospace
 
 
 # ── TC-TED-05 ────────────────────────────────────────────────────────────────
