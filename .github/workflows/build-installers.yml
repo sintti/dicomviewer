@@ -52,6 +52,10 @@ jobs:
       - name: Read __version__ and check it against the tag
         id: resolve
         shell: bash
+        env:
+          # On a pull request GITHUB_SHA is GitHub's synthetic merge commit,
+          # which appears nowhere in the branch; label with the PR's head.
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # dicomviewer.version is stdlib-only by design, so no dependencies
           # are needed to import it.
@@ -66,7 +70,7 @@ jobs:
           else
             # Non-release builds carry the commit, so two artifacts from one
             # version can never be mistaken for each other.
-            label="$version-${GITHUB_SHA::7}"
+            label="$version-${COMMIT::7}"
             release=false
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
