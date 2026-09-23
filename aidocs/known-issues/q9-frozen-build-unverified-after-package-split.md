@@ -2,7 +2,7 @@
 
 **Severity:** Minor (build risk, not an observed defect)
 **Category:** Code quality / Build
-**Status:** Open — verification now automated in CI; close after the first green run of `build-installers.yml`
+**Status:** Fixed — both builds produced and launched in CI; see *Resolution*
 
 ## Symptom
 
@@ -96,3 +96,27 @@ The self-test report can now also be written to the file named by
 `DICOMVIEWER_SELFTEST_OUT`, because a windowed PyInstaller build has no stdout
 to print it to.
 
+## Resolution
+
+Closed on the condition this entry set. The first run of `build-installers.yml`
+on `main` ([run #6](https://github.com/sintti/dicomviewer/actions/runs/35819885441),
+merge commit `1e5158a`) built all three frozen layouts from the `dicomviewer`
+package and launched each one through `TC-E2E-09` — not skipped, since the step
+sets `DICOMVIEWER_PACKAGED_APP`, and a missing executable is an assertion
+failure rather than a skip:
+
+| Job | Build | `TC-E2E-09` |
+|---|---|---|
+| macOS installer (arm64), `macos-15` | py2app | 1 passed |
+| macOS installer (x86_64), `macos-15-intel` | py2app | passed |
+| Windows installer (x64), `windows-latest` | PyInstaller folder build | passed, and again after a silent install |
+
+The macOS arm64 bundle is the layout the `_resource_path` defect affected, and
+its run reported `ICON=present` for a cold start and for each of the three
+files, with no warning in the log. The disk image was then mounted and its
+executable answered `--version` with `DICOM Viewer 1.0.0`.
+
+This is no longer a one-off check: every pull request and every push to `main`
+repeats it, so a packaging regression now fails CI instead of waiting for
+someone to build by hand. Q8's closing note — that the next build should show
+no `Hidden import ... not found` line — is answered by the same runs.

@@ -8,7 +8,7 @@ read the build output.
 
 These cases make the list self-checking against the installed dependency
 versions. They assert the spec's *contents*, not a build — producing a bundle
-needs a build machine and is tracked separately as Q9.
+needs a build machine, and CI's installer workflow does that (Q9, TC-E2E-09).
 
 TC-SPEC-01 .. TC-SPEC-03.
 """
