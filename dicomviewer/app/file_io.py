@@ -79,6 +79,7 @@ class FileIoMixin:
         # Show whichever tab is more useful for this file
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
+        self._update_export_actions()
         if self.editing_enabled:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)

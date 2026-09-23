@@ -120,6 +120,12 @@ requirements above are: a read-only session builds neither command.
 |---|---|---|
 | [SRS-044](SRS-044-validate-the-open-file.md) | Validate the open file | Specified |
 
+### Export
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-045](SRS-045-export-document-and-frames.md) | Export the encapsulated document and the displayed frames | Implemented |
+
 ### Application behaviour
 
 | ID | Title | Status |
@@ -171,6 +177,12 @@ recorded as *Specified* — accepted and not yet built — so that the catalogue
 rules, which is the part worth arguing about, can be settled before any code
 depends on it. It amends SRS-033's tab count when it lands; SRS-033 carries a
 note saying so.
+
+SRS-045 is the second requirement from the *Next* tier and the first built
+from it: the PDF and PNG half of feature idea 10. It is filed under its own
+category because it is the first requirement whose output leaves the
+application, and it is deliberately outside SRS-043's gate — an export writes
+another file and never the open one, which is the rule it holds to instead.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

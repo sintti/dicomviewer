@@ -3,7 +3,7 @@
 import numpy as np
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy,
     QSlider, QVBoxLayout, QWidget,
@@ -15,7 +15,7 @@ from dicomviewer.compat import (
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
-    _FramePixmaps, _palette_to_rgb8, _window_value,
+    _FramePixmaps, _palette_to_rgb8, _window_value, array_to_qimage,
 )
 
 log = get_logger(__name__)
@@ -249,6 +249,30 @@ class DicomImagePanel(QWidget):
             return
         self._nav_widget.setVisible(len(self._pixmaps) > 1)
         self._show_frame(0)
+
+    # ── Frames as displayed, for export ───────────────────────────────────────
+
+    def frame_count(self) -> int:
+        """How many frames are on offer: zero unless the panel is showing one."""
+        return len(self._pixmaps)
+
+    def current_frame(self) -> int:
+        """The 0-based index of the frame on screen."""
+        return self._current_frame
+
+    def frame_image(self, index: int) -> QImage:
+        """Frame *index* at full resolution, as the display renders it.
+
+        The current window and level applied, MONOCHROME1 inverted, colour
+        expanded -- what the reader is looking at, not the stored values, and
+        not scaled to the viewport. Rendered afresh from the frame array rather
+        than taken from the pixmap cache, so that grayscale stays 8-bit
+        grayscale instead of the screen's 32-bit format.
+        """
+        if not 0 <= index < self.frame_count():
+            raise IndexError(index)
+        return array_to_qimage(
+            self._raw_frames[index], self._wc, self._ww, self._is_color)
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 

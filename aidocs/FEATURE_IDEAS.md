@@ -59,7 +59,7 @@ an inspector, with editing as the exception.
 |---|---|
 | 16 validation | **Specified** — [SRS-044](requirements/SRS-044-validate-the-open-file.md), 22 rules, not yet built. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
-| 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
+| 10 export | **PDF and PNG done** — [SRS-045](requirements/SRS-045-export-document-and-frames.md). The encapsulated PDF byte for byte, and the frame on screen or every frame as displayed. The tag tree and sector values as CSV/JSON remain. |
 | 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
 | 17 display fundamentals | After the known-issue display bugs are fixed, not before. |
 
@@ -325,14 +325,27 @@ rather than a reading tool.
 
 ## 10. Export and reporting
 
-**Status:** Idea
+**Status:** Partly done — [SRS-045](requirements/SRS-045-export-document-and-frames.md)
+covers the PDF and the frames
 
 - **Tag tree → CSV/JSON.** Prefer the DICOM JSON Model (PS3.18) for the JSON
   side; an interoperable format costs no more than an ad-hoc one.
-- **Extract the encapsulated PDF to a `.pdf` file.** Small, obvious, and today
-  the embedded report can only be viewed in-app.
-- **Rendered frame → PNG**, with the current window/level applied.
+- ~~**Extract the encapsulated PDF to a `.pdf` file.**~~ Done. Byte for byte,
+  less the one NUL DICOM pads an odd length with — trimmed by Encapsulated
+  Document Length when the file declares it. Offered even when the document
+  will not render, because another reader may manage it.
+- ~~**Rendered frame → PNG**, with the current window/level applied.~~ Done,
+  for the frame on screen and for every frame into a folder. Full resolution,
+  8-bit grayscale kept as grayscale, and pixels only: no text chunks.
 - **Sector values → CSV** for downstream analysis.
+
+What specifying the two settled: an export is not an edit, so it sits outside
+item 2's gate — and its own rule, that the open file is never a target, is
+enforced by the command rather than left to the save dialog. Left out on
+purpose: the stored 16-bit values, compressed frames in their original
+encoding, non-PDF encapsulated documents, and images or PDFs hidden in private
+binary elements. The last is the one most likely to be asked for next; it
+belongs with item 20's raw inspector, which is where such an element is found.
 
 Respect the active tag filter when exporting the tree — "export what I am
 looking at" is the expected behaviour.

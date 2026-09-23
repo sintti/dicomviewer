@@ -1,11 +1,15 @@
-"""Encapsulated-PDF detection and page rasterisation.
+"""Encapsulated-PDF detection, extraction and page rasterisation.
 
-Detection and rendering are kept free of Qt and of any widget state; the image
+Detection, extraction and rendering are kept free of Qt and of any widget state; the image
 panel owns the error messaging and does the display.
 """
 
 import numpy as np
 import fitz  # PyMuPDF – PDF rendering
+
+from dicomviewer.diagnostics import get_logger
+
+log = get_logger(__name__)
 
 # 2× for crisp rendering.
 _RENDER_SCALE = 2.0
@@ -29,6 +33,61 @@ def _is_encapsulated_pdf(ds) -> bool:
         except Exception:
             pass
     return False
+
+
+# PDF readers accept the header anywhere in the first kilobyte (ISO 32000-1,
+# annex H), and some writers do put a byte-order mark or whitespace before it.
+_PDF_SIGNATURE = b"%PDF-"
+_SIGNATURE_WINDOW = 1024
+
+
+def encapsulated_pdf_bytes(ds) -> bytes | None:
+    """The encapsulated PDF exactly as it was put into the dataset, else None.
+
+    None when the dataset is not an encapsulated PDF, carries no document, or
+    carries one that does not look like a PDF at all -- there is nothing to
+    export in any of those, and a ``.pdf`` that is not one would be a worse
+    answer than a command that is not offered. A document that merely fails
+    to render is still returned: the bytes are what they are, and another
+    reader may do better with them than PyMuPDF did.
+
+    DICOM pads an odd-length value to even with one NUL, so the stored value
+    may be a byte longer than the document. Encapsulated Document Length
+    (0042,0015) says where the document ends when it is present; when it is
+    not, a single NUL after the final ``%%EOF`` is taken to be that pad.
+    """
+    if not _is_encapsulated_pdf(ds):
+        return None
+    try:
+        data = bytes(ds.EncapsulatedDocument)
+    except Exception:
+        return None
+    if _PDF_SIGNATURE not in data[:_SIGNATURE_WINDOW]:
+        return None
+
+    declared = _declared_length(ds)
+    if declared is not None:
+        if declared > len(data):
+            log.warning("Encapsulated Document Length declares %d bytes but "
+                        "the document carries %d; exporting what is there",
+                        declared, len(data))
+            return data
+        return data[:declared]
+
+    if len(data) % 2 == 0 and data.endswith(b"\x00"):
+        body = data[:-1].rstrip(b"\r\n")
+        if body.endswith(b"%%EOF"):
+            return data[:-1]
+    return data
+
+
+def _declared_length(ds) -> int | None:
+    """Encapsulated Document Length as a positive int, or None if unusable."""
+    try:
+        value = int(ds.EncapsulatedDocumentLength)
+    except Exception:
+        return None
+    return value if value > 0 else None
 
 
 def render_pdf_frames(pdf_bytes: bytes) -> tuple[list[np.ndarray], list[int]]:
