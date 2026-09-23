@@ -22,6 +22,10 @@ tests.
   records the gap, with a cross-reference to the finding in
   [`../code-review.md`](../code-review.md). Fourteen requirements carry one.
 
+A requirement marked *Specified* has been written ahead of its code and
+accepted, but is not implemented yet; its acceptance criteria describe the
+target, and nothing in the suite verifies them until the implementation lands.
+
 A requirement marked *Implemented with known deviation* is expected to fail the
 acceptance criteria named in its deviation section until the referenced finding
 is fixed. That is deliberate: it makes the requirement set usable as a
@@ -110,6 +114,12 @@ requirements above are: a read-only session builds neither command.
 | [SRS-034](SRS-034-save-dataset-to-original-file.md) | Save the dataset to its original file | Deviation |
 | [SRS-035](SRS-035-save-dataset-to-new-location.md) | Save the dataset to a new location | Implemented |
 
+### Verification
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-044](SRS-044-validate-the-open-file.md) | Validate the open file | Specified |
+
 ### Application behaviour
 
 | ID | Title | Status |
@@ -153,6 +163,14 @@ file. SRS-043 is filed there too, and is the one requirement in the set that
 governs others rather than adding behaviour of its own: it decides whether the
 nine editing and saving requirements apply to a given session at all, which is
 why each of them now carries a precondition pointing at it.
+
+SRS-044 is the first requirement written from the *Next* tier rather than
+*Now*, and the first filed under its own category: every requirement before it
+presents or changes the file, and SRS-044 is the first to judge it. It is
+recorded as *Specified* — accepted and not yet built — so that the catalogue of
+rules, which is the part worth arguing about, can be settled before any code
+depends on it. It amends SRS-033's tab count when it lands; SRS-033 carries a
+note saying so.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

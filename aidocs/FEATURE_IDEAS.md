@@ -57,7 +57,7 @@ an inspector, with editing as the exception.
 
 | Item | Why here |
 |---|---|
-| 16 validation | The strongest item on the list, and 12 is now underneath it. |
+| 16 validation | **Specified** — [SRS-044](requirements/SRS-044-validate-the-open-file.md), 22 rules, not yet built. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
 | 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
 | 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
@@ -441,7 +441,7 @@ item 14, which is what would make a file set navigable at all.
 
 ### 16. Validation and conformance checking
 
-**Status:** Idea
+**Status:** Ready — specified as [SRS-044](requirements/SRS-044-validate-the-open-file.md), not yet built
 
 A panel listing what is wrong with the file, in the spirit of `dciodvfy`
 (dicom3tools), which checks a file against the IOD requirements of PS3.3, the
@@ -460,6 +460,17 @@ encoding rules of PS3.5 and the dictionary of PS3.6.
 verifying vendor exports for a work project. A "what is wrong with this file"
 panel is that job, automated — and it is the feature the free competing tag
 viewers do not have.
+
+**What specifying it settled.** SRS-044 takes every bullet above except the
+Type 1/Type 2 one, as a catalogue of 22 rules with stable IDs. The missing-element
+bullet is the expensive one — it needs PS3.3 module tables per SOP class and
+the 1C/2C condition logic — so it is recorded as the second revision, starting
+with the SOP classes this viewer actually sees. Two panel decisions came out of
+writing it: an empty result names what was *not* checked rather than implying
+conformance, and the Validation tab never raises itself on load. Writing the
+criteria also showed that the test factory's own files fail three of the rules
+(no preamble, mismatched instance UIDs, no Private Creator), which the
+implementation's tests should use as their first check.
 
 ### 17. Display fundamentals
 
