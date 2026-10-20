@@ -194,7 +194,7 @@ jobs:
       # script then signs and notarizes, and otherwise skips both.
       MACOS_CERTIFICATE_P12_BASE64: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
       MACOS_CERTIFICATE_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
-      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      MACOS_SIGNING_IDENTITY: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_SIGNING_IDENTITY || '' }}
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}

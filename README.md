@@ -166,12 +166,51 @@ rsync -a --delete "dist/DICOM Viewer.app" /Applications/
 ```bash
 chmod +x build_mac.sh
 
-./build_mac.sh            # full standalone build
-./build_mac.sh --dev      # alias build (development)
-./build_mac.sh --install  # full build + copy to /Applications
+./build_mac.sh              # full standalone build
+./build_mac.sh --dev        # alias build (development)
+./build_mac.sh --install    # full build + copy to /Applications
+./build_mac.sh --installer  # full build, signed, in a notarized disk image
 ```
 
-**Output:** `dist/DICOM Viewer.app`
+**Output:** `dist/DICOM Viewer.app`, and with `--installer`
+`dist/installer/DICOMViewer-<version>-macos-<arch>.dmg`
+
+The script builds in a virtualenv of its own, `.venv-build/`, holding only the
+requirements. Don't build a release from your everyday Python: py2app bundles
+everything its interpreter can import, so stray packages end up in the app, and
+any native libraries they carry fail notarization.
+
+### Signing and notarizing on your Mac
+
+`--installer` needs a paid Apple Developer account and three things set up
+once per Mac:
+
+1. **A *Developer ID Application* certificate in your login keychain.** Create
+   it in Xcode → Settings → Accounts → Manage Certificates → **+**, then check:
+   ```bash
+   security find-identity -v -p codesigning | grep "Developer ID Application"
+   ```
+2. **Notarization credentials in the keychain.** Make an app-specific password
+   at [account.apple.com](https://account.apple.com) → Sign-In and Security →
+   App-Specific Passwords, then store it under a profile name. The command
+   prompts for the password and checks it with Apple:
+   ```bash
+   xcrun notarytool store-credentials dicomviewer-notary \
+     --apple-id you@example.com --team-id ABCDE12345
+   ```
+3. **`packaging/macos/signing.env`**, which is gitignored, naming both:
+   ```bash
+   MACOS_SIGNING_IDENTITY="Developer ID Application: Your Name (ABCDE12345)"
+   APPLE_NOTARY_PROFILE=dicomviewer-notary
+   ```
+   If `find-identity` lists more than one certificate with that name, give the
+   identity's SHA-1 hash from the same listing instead.
+
+The file holds no secrets: the private key and the password stay in the
+keychain. The first signing may show a *codesign wants to use the key* prompt;
+choose **Always Allow**, or it asks again for every one of the ~500 binaries.
+Notarization usually takes a few minutes. If Apple rejects the image, the
+script prints Apple's log, which lists each offending file.
 
 ### Alias vs full build
 
