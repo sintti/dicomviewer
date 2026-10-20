@@ -45,16 +45,6 @@ def main():
     log.info("Starting %s", version_string())
     log.info("Environment: %s", environment_line())
 
-    # Resolved here, before the window exists, so that the session's mode is
-    # fixed by the time anything is built from it -- and so the line saying
-    # which mode it is sits at the head of the log, beside the build that ran
-    # in it. "Could this user have changed the file?" is a support question.
-    mode = editing_mode()
-    if mode.unrecognised is not None:
-        log.warning("Unrecognised %s value %r; this session is %s",
-                    EDITING_ENV, mode.unrecognised, mode.label)
-    log.info("Mode: %s (from %s)", mode.label, mode.source)
-
     app = DicomApplication(sys.argv)
     app.setApplicationName("DicomViewer")
     app.setOrganizationName("DicomViewer")
@@ -69,6 +59,16 @@ def main():
 
     window = DicomViewerApp()
     app.set_window(window)
+
+    # Logged once the window has resolved it -- the remembered menu choice is
+    # read with the window's settings -- and before any file is opened, so the
+    # line saying which mode the session started in sits at the head of the
+    # log. "Could this user have changed the file?" is a support question.
+    mode = editing_mode()
+    if mode.unrecognised is not None:
+        log.warning("Unrecognised %s value %r; this session is %s",
+                    EDITING_ENV, mode.unrecognised, mode.label)
+    log.info("Mode: %s (from %s)", mode.label, mode.source)
     window.show()
 
     # Headless self-test seam: when DICOMVIEWER_SELFTEST is set, replace the

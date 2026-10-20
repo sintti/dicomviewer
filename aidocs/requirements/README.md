@@ -66,7 +66,8 @@ regression baseline rather than a description of current bugs.
 
 These requirements describe an **editing session**. Since
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` says otherwise, and in a read-only session the
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session the
 gestures below do not exist. Their criteria are unchanged; what changed is that
 a session may not be one.
 

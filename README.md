@@ -78,7 +78,15 @@ a sector wheel does nothing. There is nothing greyed-out, so the status bar says
 which mode is in force — **Read-only** or **Editing enabled** — at its right-hand
 end, and the mode is in the start-up log and in *Copy Diagnostics* too.
 
-To edit, set the variable before launching:
+To edit, choose **File → Enable Editing**. It takes effect at once: *Save* and
+*Save As* appear, a double-click on a tag row opens the edit dialog, and a click
+on a sector wheel edits that sector. Choose it again to go back to read-only; if
+there are unsaved edits it asks first whether to save them, discard them (the
+file is read again, so the window shows what is on disk) or stay in editing. The
+choice is remembered, and the next launch starts in the same mode.
+
+For scripted or command-line use, a variable sets the mode for one launch,
+whatever was remembered:
 
 ```bash
 # macOS / Linux
@@ -91,12 +99,12 @@ python main.py C:\path\to\file.dcm
 
 | Variable | Effect |
 |---|---|
-| `DICOMVIEWER_EDITING` | `1` / `true` / `yes` / `on` enables editing and saving for the session. Unset, empty, `0` / `false` / `no` / `off` keep it read-only; anything else logs a warning and stays read-only. |
+| `DICOMVIEWER_EDITING` | `1` / `true` / `yes` / `on` starts the session with editing enabled; `0` / `false` / `no` / `off` starts it read-only. Unset or empty, the remembered *Enable Editing* choice decides (read-only if there is none); anything else logs a warning and starts read-only. |
 
-It is read once, at start-up: changing it while the application is running has no
-effect, because the window it would change was already built for the other mode.
+The variable is read once, at start-up; after that only the menu changes the
+mode, and the menu, gestures and status bar always change together with it.
 
-Why a variable rather than a separate build: editing began as a verification aid
+Why a setting rather than a separate build: editing began as a verification aid
 for one work project, and the risk it has to answer for is an accidental
 double-click on a clinical file, not a determined one. Anyone who wants to edit a
 DICOM file can do it in three lines of pydicom — this is a guard rail, not a lock.

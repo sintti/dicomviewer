@@ -24,7 +24,8 @@ protection of SRS-009 depends on it.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session the
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session the
 Save command is not built, and the write routine refuses independently of it.
 
 ## Acceptance criteria

@@ -24,7 +24,8 @@ can confirm what was applied before saving.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session a
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session a
 double-click is not an edit gesture and the dialog is never opened.
 
 ## Acceptance criteria

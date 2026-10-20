@@ -5,6 +5,8 @@ package -- file IO, folder navigation, the recent-files list and session
 state -- so that what is left here is construction and wiring.
 """
 
+import os
+
 from PyQt6.QtCore import Qt, QSettings, QSize
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
@@ -16,7 +18,10 @@ from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
-from dicomviewer.editing import EDITING_ENV, editing_mode
+from dicomviewer.diagnostics import get_logger
+from dicomviewer.editing import (
+    EDITING_ENV, EditingMode, resolve_editing, set_editing_mode,
+)
 from dicomviewer.platform import _key_hint, _resource_path
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
@@ -25,6 +30,11 @@ from dicomviewer.ui.image_panel import DicomImagePanel
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.version import APP_NAME as _APP_NAME
+
+log = get_logger(__name__)
+
+#: Where the File menu's Enable Editing choice is remembered between sessions.
+EDITING_SETTING = "editing_enabled"
 
 
 class DicomViewerApp(
@@ -39,8 +49,13 @@ class DicomViewerApp(
         self.settings = QSettings("DicomViewer", "DicomViewer")
         # Resolved before anything is built, because what gets built depends on
         # it: with editing off the mutation commands are never created, so
-        # there is nothing greyed-out for the user to ask about.
-        self._editing_mode = editing_mode()
+        # there is nothing greyed-out for the user to ask about. Made the
+        # session's mode here too, so that the mutation paths, which ask it for
+        # themselves, get the answer these menus were built from.
+        stored = (self.settings.value(EDITING_SETTING, type=bool)
+                  if self.settings.contains(EDITING_SETTING) else None)
+        self._editing_mode = set_editing_mode(
+            resolve_editing(os.environ.get(EDITING_ENV), stored))
         self.current_file: str | None = None
         self._dataset = None
         self._modified = False
@@ -63,11 +78,46 @@ class DicomViewerApp(
     def editing_enabled(self) -> bool:
         """Whether this window may change the file it is showing.
 
-        Read-only by construction: the mode is resolved once for the session,
-        and a window that could be switched after its menus were built would be
-        a window offering commands it no longer honours.
+        Read-only as a property: the mode changes only through
+        :meth:`set_editing_enabled`, which rebuilds the menus and gestures the
+        mode decides in the same step. A window switched any other way would
+        offer commands it no longer honours.
         """
         return self._editing_mode.enabled
+
+    def set_editing_enabled(self, enabled: bool) -> bool:
+        """Switch between read-only and editing: File -> Enable Editing.
+
+        Takes effect at once and is remembered for the next session. Leaving
+        editing with unsaved edits asks first: saved, they are written while
+        saving still exists; discarded, the file is read again, so the
+        read-only window does not go on showing values the file does not
+        hold. Returns False if the user cancels, leaving the mode as it was.
+        """
+        if enabled == self.editing_enabled:
+            return True
+        if not enabled and self._modified:
+            if not self._confirm_discard_if_modified():
+                self.editing_action.setChecked(True)
+                return False
+            if self._modified:      # discarded rather than saved
+                self._modified = False
+                self.load_file(self.current_file)
+
+        self._editing_mode = set_editing_mode(
+            EditingMode(enabled=enabled, source="menu"))
+        self.settings.setValue(EDITING_SETTING, enabled)
+        self.editing_action.setChecked(enabled)
+        self.tag_tree.set_editable(enabled)
+        self._sector_panel.set_editable(enabled)
+        if enabled:
+            self._add_save_actions()
+        else:
+            self._remove_save_actions()
+        self._show_mode()
+        log.info("Mode: %s (from %s)",
+                 self._editing_mode.label, self._editing_mode.source)
+        return True
 
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
@@ -90,8 +140,10 @@ class DicomViewerApp(
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.tag_tree = DicomTagTree(editable=self.editing_enabled)
-        if self.editing_enabled:
-            self.tag_tree.edit_requested.connect(self._on_edit_requested)
+        # Connected in either mode: a read-only tree does not emit, and
+        # _on_edit_requested refuses for itself, so the mode can be switched
+        # without rewiring.
+        self.tag_tree.edit_requested.connect(self._on_edit_requested)
         self._splitter.addWidget(self.tag_tree)
 
         # Right side: tabbed view (Image / Sector Analysis)
@@ -120,16 +172,23 @@ class DicomViewerApp(
         # Both modes say which one they are, at the quiet end of the status bar:
         # a session that is silent about it is a session in which "why is there
         # no Save?" and "did I just change this file?" are both open questions.
-        self.mode_label = QLabel(self._editing_mode.label)
+        self.mode_label = QLabel()
         self.mode_label.setStyleSheet("color: #888;")
-        self.mode_label.setToolTip(
-            "Editing is enabled for this session; edits are written when you save."
-            if self.editing_enabled else
-            f"This session cannot change files. Set {EDITING_ENV}=1 to enable editing."
-        )
+        self._show_mode()
         self.status_bar.addPermanentWidget(self.mode_label)
 
         self._show_placeholder()
+
+    def _show_mode(self):
+        """Say in the status bar which mode is in force, and how to change it."""
+        self.mode_label.setText(self._editing_mode.label)
+        self.mode_label.setToolTip(
+            "Edits are written when you save. File → Enable Editing turns "
+            "editing off."
+            if self.editing_enabled else
+            "This session cannot change files. File → Enable Editing, or "
+            f"{EDITING_ENV}=1 at launch, enables editing."
+        )
 
     def _show_placeholder(self):
         self.tag_tree.clear()
@@ -152,28 +211,25 @@ class DicomViewerApp(
         self.recent_menu = file_menu.addMenu("Open &Recent")
         self._update_recent_menu()
 
-        # The mutation commands exist only in an editing session. Absent rather
-        # than disabled: a greyed-out Save invites the question "why can I not
-        # save?", and the honest answer is that this session is not for saving.
-        # The attributes are still defined either way, so that anything reaching
-        # for them in the wrong mode finds a stated absence and not a surprise.
+        # The mode switch, and under it the mutation commands, which exist only
+        # while editing is enabled. Absent rather than disabled: a greyed-out
+        # Save invites the question "why can I not save?", and the honest
+        # answer is that this session is not for saving. The attributes are
+        # still defined either way, so that anything reaching for them in the
+        # wrong mode finds a stated absence and not a surprise.
+        file_menu.addSeparator()
+        self.editing_action = QAction("Enable &Editing", self)
+        self.editing_action.setCheckable(True)
+        self.editing_action.setChecked(self.editing_enabled)
+        self.editing_action.triggered.connect(self.set_editing_enabled)
+        file_menu.addAction(self.editing_action)
+        self._file_menu = file_menu
+        self._save_actions_end = file_menu.addSeparator()
         self.save_action = None
         self.save_as_action = None
         if self.editing_enabled:
-            file_menu.addSeparator()
-            self.save_action = QAction("&Save", self)
-            self.save_action.setShortcut(QKeySequence.StandardKey.Save)
-            self.save_action.triggered.connect(self.save_file)
-            self.save_action.setEnabled(False)
-            file_menu.addAction(self.save_action)
+            self._add_save_actions()
 
-            self.save_as_action = QAction("Save &As…", self)
-            self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
-            self.save_as_action.triggered.connect(self.save_file_as)
-            self.save_as_action.setEnabled(False)
-            file_menu.addAction(self.save_as_action)
-
-        file_menu.addSeparator()
         clear_recent = QAction("Clear Recent Files", self)
         clear_recent.triggered.connect(self._clear_recent)
         file_menu.addAction(clear_recent)
@@ -225,6 +281,29 @@ class DicomViewerApp(
         self.problems_action = QAction("Recent &Problems…", self)
         self.problems_action.triggered.connect(self.show_problems_dialog)
         help_menu.addAction(self.problems_action)
+
+    def _add_save_actions(self):
+        """Build Save and Save As, under the mode switch."""
+        self.save_action = QAction("&Save", self)
+        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_action.triggered.connect(self.save_file)
+        self.save_as_action = QAction("Save &As…", self)
+        self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
+        self.save_as_action.triggered.connect(self.save_file_as)
+        for action in (self.save_action, self.save_as_action):
+            # Enabled once there is a file to save, as load_file does too.
+            action.setEnabled(self._dataset is not None)
+            self._file_menu.insertAction(self._save_actions_end, action)
+
+    def _remove_save_actions(self):
+        """Take Save and Save As out of the menu, and out of existence."""
+        for action in (self.save_action, self.save_as_action):
+            self._file_menu.removeAction(action)
+            # Unparented, the action goes with its last reference, and its
+            # shortcut with it: absent, not merely hidden.
+            action.setParent(None)
+        self.save_action = None
+        self.save_as_action = None
 
     def show_about_dialog(self):
         """Open the About dialog, naming this build's version."""

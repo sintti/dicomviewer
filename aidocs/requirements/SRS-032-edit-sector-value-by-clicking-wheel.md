@@ -25,7 +25,8 @@ into a separate overlay, keeps the file self-consistent.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session a
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session a
 sector click offers no edit and the wheel shows no cursor promising one; the
 wheels still display their values.
 

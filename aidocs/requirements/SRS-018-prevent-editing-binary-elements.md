@@ -24,7 +24,8 @@ cannot preserve the data.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session no
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session no
 element is editable, so what is specified here is the narrower refusal that
 still applies when editing is on.
 

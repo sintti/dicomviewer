@@ -46,7 +46,7 @@ breadth every time.
 | ~~15 search~~ | **Done** — graduated to [SRS-041](requirements/SRS-041-search-across-the-dataset.md). The two blind spots in the existing filter closed, plus a match count and next/previous. See item 15. |
 | ~~19 header strip~~ | **Done** — graduated to [SRS-040](requirements/SRS-040-present-header-summary-strip.md). Seven fields above the tree, less the four dropped from the original sketch (see item 19); carries 18's laterality bullet and gives 7 its before/after view. |
 | ~~12 logging~~ | **Done** — graduated to [SRS-042](requirements/SRS-042-structured-logging-and-diagnostics.md). A rotating per-user log, a Recent Problems view, and a diagnostics report that adds the per-file context around SRS-039's environment block. See item 12. |
-| ~~2 editing gate~~ | **Done** — graduated to [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md). `DICOMVIEWER_EDITING`, read once; with it off the Save commands are never built, the double-click and the sector click are not edit gestures, and all three mutation paths refuse on their own. See item 2. |
+| ~~2 editing gate~~ | **Done** — graduated to [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md). *File → Enable Editing* (remembered, switches at once) or `DICOMVIEWER_EDITING` at launch; with editing off the Save commands do not exist, the double-click and the sector click are not edit gestures, and all three mutation paths refuse on their own. See item 2. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
 
 **This tier is clear.** 16 — still the strongest item on the list — has 12
@@ -177,6 +177,14 @@ names and VRs instead of unknown elements with raw values.
 **How private tags actually work.** An element `gggg,00xx` reserves the range
 `gggg,xx00`–`gggg,xxFF` for the private creator string it holds. Lookup is
 therefore keyed on *(creator string, group, element offset)* — never on the tag
+**Since extended: File → Enable Editing.** An app started from the Finder has
+no practical way to be handed an environment variable, so the mode is now also
+a checkable menu command that switches a running window at once and is
+remembered for the next launch (SRS-043, AC-043-13 and AC-043-14). The variable
+still works and outranks the remembered choice for the launch it is set on. The
+gestures' signals are now connected in both modes; the widgets not emitting, and
+the three mutation paths re-asking the mode, are what stand in the way.
+
 number alone, because two vendors can own the same group in different files.
 
 **Decisions:**

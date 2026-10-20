@@ -59,9 +59,17 @@ class SectorPanel(QWidget):
             setattr(self, attr + "_info", info)
             root.addWidget(info)
 
-        if self._editable:
-            self._rnfl_widget.sector_clicked.connect(self._on_rnfl_sector_clicked)
-            self._macula_widget.sector_clicked.connect(self._on_macula_sector_clicked)
+        # Connected in either mode: a wheel that is not editable does not emit,
+        # and _edit_sector refuses for itself, so the mode can be switched
+        # without rewiring.
+        self._rnfl_widget.sector_clicked.connect(self._on_rnfl_sector_clicked)
+        self._macula_widget.sector_clicked.connect(self._on_macula_sector_clicked)
+
+    def set_editable(self, editable: bool):
+        """Whether clicking a sector offers to change the value behind it."""
+        self._editable = editable
+        self._rnfl_widget.set_editable(editable)
+        self._macula_widget.set_editable(editable)
 
     def load_dataset(self, ds) -> bool:
         """Populate both wheels from ds.  Returns True if any data was found."""
@@ -118,9 +126,9 @@ class SectorPanel(QWidget):
                      json_keys: list[str]):
         if self._dataset is None:
             return
-        # Belt and braces, as in the save path: a read-only session neither
-        # connects this nor lets the wheel emit, and the value it would change
-        # is in the dataset that gets written to disk.
+        # Belt and braces, as in the save path: a read-only session does not
+        # let the wheel emit, and the value it would change is in the dataset
+        # that gets written to disk.
         if not self._editable or not editing_enabled():
             log.warning("Sector edit refused: this session is read-only")
             return

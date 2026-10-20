@@ -36,9 +36,10 @@ class DicomTagTree(QTreeWidget):
 
     def __init__(self, parent=None, editable: bool = True):
         super().__init__(parent)
-        # Whether a double-click is an edit gesture at all. Passed in rather
-        # than read from the environment here: the session resolves the mode
-        # once, and a widget that asked again could disagree with the menus.
+        # Whether a double-click is an edit gesture at all. Passed in, and
+        # changed through set_editable, rather than read from the mode here:
+        # the window switches the mode and everything built from it together,
+        # and a widget that asked for itself could disagree with the menus.
         self._editable = editable
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
@@ -161,6 +162,10 @@ class DicomTagTree(QTreeWidget):
         displayed = format_value(element)
         item.setText(3, displayed)
         self._store_search_text(item, element, displayed)
+
+    def set_editable(self, editable: bool):
+        """Whether a double-click on an element row asks to edit it."""
+        self._editable = editable
 
     def _on_double_click(self, item: QTreeWidgetItem, _column: int):
         if not self._editable:

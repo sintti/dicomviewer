@@ -23,7 +23,8 @@ edited copy, which is the safe workflow when the source file is clinical data.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session the
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session the
 Save As command is not built, and the write routine refuses independently of
 it.
 
