@@ -24,10 +24,10 @@ header.
 
 | Theme | Items |
 |---|---|
-| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · 20 raw inspector · 9 diff |
+| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · 21 SOP class in strip · 20 raw inspector · 22 side by side · 9 diff |
 | Trusting the display | 17 display fundamentals · 18 ophthalmic specifics |
 | Naming the unknown | 3 private dictionaries |
-| Working at scale | 14 study/series browsing · 8 batch · 10 export |
+| Working at scale | 14 study/series browsing · 8 batch · 23 multi-file save · 10 export |
 | Safety and privacy | 7 anonymisation · 11 undo/redo · ~~2 editing gate~~ |
 | Product plumbing | 1 settings · ~~12 logging~~ · 5 updates · 6 monetisation · 13 telemetry |
 | Reach | 4 broader DICOM support |
@@ -48,8 +48,9 @@ breadth every time.
 | ~~12 logging~~ | **Done** — graduated to [SRS-042](requirements/SRS-042-structured-logging-and-diagnostics.md). A rotating per-user log, a Recent Problems view, and a diagnostics report that adds the per-file context around SRS-039's environment block. See item 12. |
 | ~~2 editing gate~~ | **Done** — graduated to [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md). *File → Enable Editing* (remembered, switches at once) or `DICOMVIEWER_EDITING` at launch; with editing off the Save commands do not exist, the double-click and the sector click are not edit gestures, and all three mutation paths refuse on their own. See item 2. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
+| 21 SOP class in strip | Asked for by a user, and the smallest item on the list: one field entry, one presenter, an amendment to SRS-040. |
 
-**This tier is clear.** 16 — still the strongest item on the list — has 12
+**One new item, from user feedback (21); otherwise this tier is clear.** 16 — still the strongest item on the list — has 12
 underneath it to report through, and the product now says what it is by default:
 an inspector, with editing as the exception.
 
@@ -62,6 +63,7 @@ an inspector, with editing as the exception.
 | 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
 | 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
 | 17 display fundamentals | After the known-issue display bugs are fixed, not before. |
+| 22 side by side | Asked for by a user. Multi-window support is mostly plumbing around a window that is already self-contained, and it is the first half of 9. |
 
 ### Later — valuable, but each is blocked or bigger
 
@@ -74,6 +76,7 @@ an inspector, with editing as the exception.
 | 18 ophthalmic | Laterality shipped with SRS-040; what is left — the wheel generalisation and thickness maps — is a real build. |
 | 7 anonymisation | Needs 3, and needs the PDF question answered before any of it ships. |
 | 8 batch | Needs 14 to see the set and 7 to have something worth batching. |
+| 23 multi-file save | Asked for as a nice-to-have, and it is still open which of two features it is. Reading A is built together with 11; reading B is 8. |
 
 ### Not yet — research, or waiting on a decision that has not been made
 
@@ -101,6 +104,13 @@ an inspector, with editing as the exception.
   is what would let them be named rather than only searched.
 - **20 is where a search hit in a binary block gets read** — SRS-041 finds the
   text, and the raw inspector is what shows the bytes around it.
+- **22 is the first half of 9** — two windows put two datasets in front of the
+  reader; 9 is what marks the differences between them.
+- **23 is built with 11 (reading A) or is 8 (reading B).** Reading A also
+  amends SRS-009 and SRS-022, whose single-file prompt and indicator it
+  replaces.
+- **21 does not include 16's mismatch check** — the strip shows the SOP class;
+  comparing it with the file meta is a validation finding.
 
 ---
 
@@ -167,6 +177,14 @@ covered by tests in one process rather than by a build flag.
 This predicate is the seam item 6 reuses; whether the variable survives in
 release builds is item 6's decision, not this one's.
 
+**Since extended: File → Enable Editing.** An app started from the Finder has
+no practical way to be handed an environment variable, so the mode is now also
+a checkable menu command that switches a running window at once and is
+remembered for the next launch (SRS-043, AC-043-13 and AC-043-14). The variable
+still works and outranks the remembered choice for the launch it is set on. The
+gestures' signals are now connected in both modes; the widgets not emitting, and
+the three mutation paths re-asking the mode, are what stand in the way.
+
 ## 3. Private dictionaries
 
 **Status:** Idea
@@ -177,14 +195,6 @@ names and VRs instead of unknown elements with raw values.
 **How private tags actually work.** An element `gggg,00xx` reserves the range
 `gggg,xx00`–`gggg,xxFF` for the private creator string it holds. Lookup is
 therefore keyed on *(creator string, group, element offset)* — never on the tag
-**Since extended: File → Enable Editing.** An app started from the Finder has
-no practical way to be handed an environment variable, so the mode is now also
-a checkable menu command that switches a running window at once and is
-remembered for the next launch (SRS-043, AC-043-13 and AC-043-14). The variable
-still works and outranks the remembered choice for the launch it is set on. The
-gestures' signals are now connected in both modes; the widgets not emitting, and
-the three mutation paths re-asking the mode, are what stand in the way.
-
 number alone, because two vendors can own the same group in different files.
 
 **Decisions:**
@@ -520,7 +530,8 @@ are encoding facts, they push the fields a reader actually scans off to the
 right, and each is already reachable — file size in the status bar under
 SRS-016, the rest in the tree. Should they earn their way back, they belong in
 20's raw inspector or in 16's validation panel, where the encoding is the
-subject rather than a caption.
+subject rather than a caption. *Since then a user has asked for SOP class back,
+and item 21 makes the case for it; the other three stay out.*
 
 **What shipping it settled.** Absent, present-but-empty and undecodable are
 rendered as three different things, because PS3.15 removes some elements and
@@ -536,6 +547,147 @@ A hex/byte view for binary, UN and undecodable elements, showing declared length
 actual length and a best-effort text rendering. Binary elements are correctly not
 editable, but they are currently not *inspectable* either, which is where
 investigations of odd vendor files tend to stall.
+
+---
+
+## Additions from user feedback
+
+From a colleague using the tool, 2026-10-20. What they liked, as it stands:
+the file name is visible, and the patient and study basics sit together in one
+row (SRS-040). Each item starts with the request, then what it would take.
+
+### 21. SOP class in the header strip
+
+**Status:** Ready — amends [SRS-040](requirements/SRS-040-present-header-summary-strip.md)
+
+**Request.** Add SOP Class UID to the header strip.
+
+**Why reverse the cut.** Item 19 dropped SOP class along with transfer syntax,
+frame count and file size as "encoding facts", and left the door open for them
+to earn their way back. SOP class should, because it is not really an encoding
+fact. It says *what kind of object this is*: an OCT volume, a fundus photograph,
+an encapsulated PDF report, a secondary capture. In a Topcon export folder those
+sit next to each other under the same patient. Without SOP class, the strip
+says whose scan it is but not which of the scans. Modality does not settle it:
+`OPT`, `OP` and `DOC` are coarser, and vendors fill Modality in loosely.
+Transfer syntax, frame count and file size stay out.
+
+**How.**
+
+- **Show the registered name, not the dotted UID.** `Encapsulated PDF Storage`
+  tells the reader something; `1.2.840.10008.5.1.4.1.1.104.1` does not.
+  pydicom already knows the names, and `_uid_text` in
+  `dicomviewer/diagnostics.py` already does this lookup for the diagnostics
+  report. An unregistered or private UID is shown as stored.
+- **The tooltip carries the tag `(0008,0016)` and the full UID,** as AC-040-7
+  already requires of every field.
+- **Place it right after Modality,** so the two "what is it" fields read
+  together.
+- **Width.** Some names run past the 48-character cap
+  (`Multi-frame True Color Secondary Capture Image Storage`). Start by
+  accepting the truncation, since the tooltip already shows the full name. A
+  short-name table for the dozen classes this tool actually sees is the
+  follow-up if truncation proves annoying.
+- The absent / empty / unreadable rules apply unchanged.
+
+**Not this item:** checking SOP Class UID against Media Storage SOP Class UID in
+the file meta. That is a conformance finding and belongs to 16.
+
+**What changes in SRS-040:** AC-040-1 and AC-040-2 go from seven fields to
+eight, SOP class leaves the "Deliberately excluded" list, and one new criterion
+covers name-versus-UID display. In code: one entry in `_FIELDS` in
+`dicomviewer/core/header.py`, plus a branch in `_presented`.
+
+### 22. Two files side by side
+
+**Status:** Idea
+
+**Request.** Open two files next to each other to compare them.
+
+**Where the app stands.** It is single-window by construction.
+`DicomApplication` holds exactly one window (`set_window`), the macOS FileOpen
+event and Dock reactivation both go to that window, and geometry and splitter
+state are a single set of `QSettings` keys. The window itself is already
+self-contained: the dataset, the modified flag, the tree, the image panel and
+the sector panel all live on the instance. A second instance mostly works; the
+single-window assumption sits in the plumbing around it.
+
+**Smallest useful version: more than one window.** Add *File → New Window*, and
+*Open in New Window* from the open dialog, Recent Files and drag with a
+modifier. The OS handles the side-by-side placement (macOS tiling, Windows
+Snap). This compares images, sector wheels and tags at once, and it is probably
+what "two files side by side" means today. What has to change:
+
+- the application keeps a list of windows, and FileOpen goes to the active
+  window, or to a new one if none is visible;
+- Quit runs every window's unsaved-edit guard, not just one (SRS-009, SRS-037);
+- geometry: the last window closed writes the layout, and each new window
+  cascades from it instead of opening exactly on top;
+- the editing mode is a session property (SRS-043), so *File → Enable Editing*
+  has to switch every open window, not only the one whose menu was used;
+- the diagnostics report and Recent Problems carry per-file context, so with
+  two files open the report has to say which window it came from.
+
+**The payoff version is item 9.** Two windows put two datasets in front of the
+reader; 9 is what highlights the differences. A *Compare with…* action that
+takes the other window's dataset is the natural bridge. If two windows turn out
+not to be enough, an intermediate step is two tag trees aligned by tag that
+scroll together.
+
+**Ask the colleague** what they are comparing: two images (left eye against
+right, baseline against follow-up) or two headers (two vendor exports, a file
+before and after an edit). Two windows fully cover the first; the second needs
+9.
+
+### 23. Save edits to several files at once
+
+**Status:** Research — there are two readings of the request, and which one is
+meant decides the size.
+
+**Request (nice-to-have).** Save changes to several files in one go. Today,
+editing a field and then moving to another file first asks whether to save.
+
+**Why it asks.** The window holds one dataset and one `_modified` flag.
+`load_file` replaces the dataset, so `_confirm_discard_if_modified` (SRS-009)
+has to settle the edits before the switch: there is nowhere to keep them.
+
+**Reading A: edits survive navigation, then one Save All.** Edit file 1, press
+▶, edit file 2, press ▶, edit file 3, then *File → Save All (3)*. The complaint
+about the prompt points to this reading.
+
+- **Keep pending state per file, keyed by path.** Store an edit log (tag → new
+  value) and replay it on save, instead of keeping whole datasets in memory:
+  OCT volumes are large, and an edit log is also what item 11's undo stack and
+  pending-changes list are made of.
+- Going back to an edited file shows the edited version, not the one on disk.
+- The modification indicator (SRS-022) has to cover the whole set, not only
+  the open file: a count next to the ◀ ▶ position, and marked entries in
+  whatever list item 14 adds.
+- Close and Quit list every unsaved file, not only the current one.
+- **Save All is atomic per file, not across the set.** The temp-and-replace in
+  `_write_dataset` already makes each write atomic, so a failure partway
+  through needs a per-file result: the same report item 8 needs.
+- If a file changed on disk between the edit and the save, detect it (mtime
+  and size) and refuse that file rather than overwrite it.
+
+**Reading B: one edit applied to many files.** For example, set the same
+Institution Name or fix the same tag across a folder. That is item 8 (dry run,
+output folder, per-file report), and changing the prompt does not help with it.
+
+**A cheaper stopgap for A, at a cost:** a "save automatically when switching
+files" option in the Unsaved Changes dialog. It removes the friction with a few
+lines of code, but it writes clinical files in place with no review step, which
+goes against treating editing as the deliberate exception. Use it only if A is
+what is wanted and the full version cannot wait.
+
+**Ask the colleague** which reading they meant. The wording fits both; the
+complaint about the prompt fits A.
+
+**Pairs with 11.** One change model serves both: 11's pending-changes list is
+the review screen Save All should show before writing anything, so build them
+together. This request, from someone editing several files in a row, is also
+the first real evidence for 11's condition "once editing is used more than
+occasionally".
 
 ---
 
