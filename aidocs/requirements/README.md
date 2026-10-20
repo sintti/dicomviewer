@@ -27,6 +27,10 @@ acceptance criteria named in its deviation section until the referenced finding
 is fixed. That is deliberate: it makes the requirement set usable as a
 regression baseline rather than a description of current bugs.
 
+A requirement marked *Specified* has been written and accepted but not yet
+built. Its source field names the modules it is planned to live in, and its
+acceptance criteria are the definition of done.
+
 ## Index
 
 ### File access
@@ -121,6 +125,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-039](SRS-039-report-release-identity.md) | Report the release identity | Implemented |
 | [SRS-042](SRS-042-structured-logging-and-diagnostics.md) | Record what happened, and make it sendable | Implemented |
 | [SRS-043](SRS-043-viewing-and-editing-modes.md) | Separate viewing from editing | Implemented |
+| [SRS-044](SRS-044-check-for-and-install-updates.md) | Check for and install updates | Specified |
 
 ## Unreachable code
 
@@ -153,7 +158,9 @@ which build is running, SRS-042 says what that build did and to what kind of
 file. SRS-043 is filed there too, and is the one requirement in the set that
 governs others rather than adding behaviour of its own: it decides whether the
 nine editing and saving requirements apply to a given session at all, which is
-why each of them now carries a precondition pointing at it.
+why each of them now carries a precondition pointing at it. SRS-044 sits there
+too, beside SRS-039, whose version it compares against, and it was written
+before any of its code. Its plan is [`../UPDATER_PLAN.md`](../UPDATER_PLAN.md).
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

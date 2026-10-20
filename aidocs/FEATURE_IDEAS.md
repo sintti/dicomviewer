@@ -61,9 +61,10 @@ an inspector, with editing as the exception.
 | 16 validation | The strongest item on the list, and 12 is now underneath it. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
 | 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
-| 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
+| 1 settings | Do it before 3 and 7 each invent their own keys. 5 has already specified its own, under `update/`, for 1 to absorb. |
 | 17 display fundamentals | After the known-issue display bugs are fixed, not before. |
 | 22 side by side | Asked for by a user. Multi-window support is mostly plumbing around a window that is already self-contained, and it is the first half of 9. |
+| 5 updates | Specified as [SRS-044](requirements/SRS-044-check-for-and-install-updates.md), and planned in [UPDATER_PLAN.md](UPDATER_PLAN.md). Releases now come out of CI and a second person uses the tool. The first version with an updater has to be installed by hand everywhere, so the sooner it ships, the fewer machines that means. |
 
 ### Later — valuable, but each is blocked or bigger
 
@@ -83,7 +84,6 @@ an inspector, with editing as the exception.
 | Item | Why |
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
-| 5 remote updates | The version constant is done (SRS-039); the rest waits on distribution actually hurting. |
 | 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
@@ -111,6 +111,11 @@ an inspector, with editing as the exception.
   replaces.
 - **21 does not include 16's mismatch check** — the strip shows the SOP class;
   comparing it with the file meta is a validation finding.
+- **5 compares against SRS-039's `VERSION_INFO` and reports through 12** —
+  a manifest that fails verification, and an update that did not install, are
+  SRS-042 problems.
+- **1 takes over 5's `update/*` keys**, as it does 12's verbosity and 2's
+  editing choice.
 
 ---
 
@@ -123,10 +128,11 @@ notification and schema migration — plus a dialog grouping settings by categor
 instead of scattering them through menus.
 
 **Why now.** Persistence already exists ad hoc: `QSettings` holds window
-geometry in [session.py](dicomviewer/app/session.py) and the recent-files list
-in [recent.py](dicomviewer/app/recent.py). The architecture is half-built by
-accident; making it deliberate now avoids items 3, 5 and 7 each inventing their
-own keys.
+geometry in [session.py](dicomviewer/app/session.py), the recent-files list
+in [recent.py](dicomviewer/app/recent.py), and since SRS-043 the editing choice
+in [window.py](dicomviewer/app/window.py). SRS-044 adds keys under `update/`.
+The architecture is half-built by accident; making it deliberate now keeps
+items 3 and 7 from each inventing their own keys too.
 
 **Likely categories,** taking the cue from generic viewers: startup behaviour
 and default tab, display defaults (window/level presets, invert, fit mode),
@@ -239,27 +245,38 @@ effort and dependency weight. Not an implementation.
 
 ## 5. Remote update support
 
-**Status:** Research
+**Status:** Specified — [SRS-044](requirements/SRS-044-check-for-and-install-updates.md),
+planned in [UPDATER_PLAN.md](UPDATER_PLAN.md)
 
-Frozen builds are distributed by hand. Investigate check, download, signature
-verification and in-place replacement.
+The research question was "check, download, signature verification and
+in-place replacement". The answer, as specified:
 
-**Prerequisite — satisfied.** Release identity now exists as
-[SRS-039](requirements/SRS-039-report-release-identity.md):
-`dicomviewer.version.__version__` is the single declaration, and About,
-`--version` and the macOS bundle all derive from it. What remains here is the
-comparison against a published manifest and the replacement mechanism; a
-"check for updates" has something to compare now.
+- **Check.** *Help → Check for Updates…* always, and an automatic check only
+  once the user turns it on. One signed `update.json` is read from a fixed
+  HTTPS URL that always serves the newest release. Nothing is sent but the
+  request itself.
+- **Trust.** An Ed25519 signature over the manifest, which pins each
+  installer's size and SHA-256 digest. The key stays on the developer's Mac, so
+  the person who publishes a release is the person who signs it, and access to
+  GitHub alone cannot ship an update. TLS and platform code signing are kept,
+  but neither is relied on: Windows signing is optional in this pipeline.
+- **Replace.** Windows runs the existing Inno Setup installer silently; it
+  already knows how to upgrade in place. macOS stages the new bundle beside the
+  old one, checks it, and swaps the two with a short script after the app
+  exits, with a rollback. A portable copy, a copy run from the disk image and a
+  copy in a folder the user can't write all get *Open Release Page* instead.
+- **Never downgrade**, and always run the unsaved-edit guard before quitting to
+  install.
 
-**Staging.** A "check for updates" that compares against a published manifest
-and opens a download page delivers most of the value with almost none of the
-risk. In-place replacement is the expensive half, and it is platform-split:
-macOS interacts with code signing and notarisation (Sparkle-style appcast),
-Windows with the installer layout. One user-facing action, two mechanisms behind
-it.
+**What changed since this was a sketch.** "Distributed by hand" stopped being
+true: tags now produce installers and a draft release in CI, and macOS builds
+are notarized. That made the sketch's two stages — a check that opens a
+download page, then in-place replacement — one requirement delivered in
+phases. The check ships first, as the plan's Phase 2.
 
-Must be optional, disclosed and off by default — it means the application talks
-to the network.
+**Open before Phase 1:** where the channel is hosted. The repository is
+private, and whether the binaries, which carry the Topcon private-tag handling,
+may be published at all is not a technical question (plan, decision D1).
 
 ## 6. Research: monetisation
 
