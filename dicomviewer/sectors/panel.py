@@ -1,7 +1,5 @@
 """The sector panel: shows the wheels for a dataset and writes edits back."""
 
-import json
-
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QVBoxLayout,
@@ -15,6 +13,9 @@ from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import editing_enabled
 from dicomviewer.sectors.config_dialog import SectorConfigDialog
 from dicomviewer.sectors.detection import _try_auto_macula, _try_auto_rnfl
+from dicomviewer.sectors.payload import (
+    decode_payload, encode_payload, stored_sector_value,
+)
 from dicomviewer.sectors.widgets import (
     Macula6Widget, RNFL12Widget, _SectorBase,
 )
@@ -168,10 +169,10 @@ class SectorPanel(QWidget):
             # Preserve the element's original payload type: (3F93,1023) is UN in
             # real Topcon files, whose value must stay bytes or save_as raises.
             was_bytes = isinstance(raw, (bytes, bytearray))
-            data = json.loads(bytes(raw).decode() if was_bytes else raw)
-            data[json_keys[sector_idx]] = str(new_val)
-            payload = json.dumps(data)
-            json_elem.value = payload.encode() if was_bytes else payload
+            data = decode_payload(raw)
+            key = json_keys[sector_idx]
+            data[key] = stored_sector_value(new_val, data.get(key))
+            json_elem.value = encode_payload(data, as_bytes=was_bytes)
         except Exception as e:
             log.error("Sector write-back to (3F93,1023) failed: %s: %s",
                       type(e).__name__, e)

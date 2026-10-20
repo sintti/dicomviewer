@@ -5,9 +5,8 @@ Pure inspection of a dataset: no Qt, no widget state, so the heuristics can
 be exercised directly against a dataset fixture.
 """
 
-import json
-
-from dicomviewer.core.values import NA_VALUE, _is_na, _parse_sector_value
+from dicomviewer.core.values import _is_na, _parse_sector_value
+from dicomviewer.sectors.payload import decode_payload
 from dicomviewer.sectors.widgets import Macula6Widget
 
 
@@ -37,8 +36,7 @@ def _try_auto_macula(ds):
         except (KeyError, TypeError):
             continue
         try:
-            raw = json_elem.value
-            data = json.loads(raw if isinstance(raw, str) else raw.decode())
+            data = decode_payload(json_elem.value)
         except Exception:
             continue
         if not all(k in data for k in labels):
@@ -98,8 +96,7 @@ def _try_auto_rnfl(ds):
         except (KeyError, TypeError):
             continue
         try:
-            raw = json_elem.value
-            data = json.loads(raw if isinstance(raw, str) else raw.decode())
+            data = decode_payload(json_elem.value)
         except Exception:
             continue
         if not all(k in data for k in KEYS_CW):

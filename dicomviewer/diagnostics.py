@@ -11,7 +11,10 @@ never element values. Filesystem paths are identifiers too -- a clinical export
 is routinely named after the patient -- so every path is replaced by a stable
 digest before it reaches a handler, whether it came from this application's own
 message or from the text of a third-party exception. ``DICOMVIEWER_LOG_PATHS``
-turns that substitution off for someone debugging their own machine.
+turns that substitution off for someone debugging their own machine. A
+decoder's exception text keeps its message but loses the values it quotes,
+because pydicom names the value it rejected and renders the element a save
+failed on, value and all.
 
 **Logging must never be the thing that breaks the viewer.** A log directory that
 cannot be created costs the session its log file and nothing else; the in-memory
@@ -83,13 +86,42 @@ _LEVELS = {
 
 _TRUTHY = {"1", "true", "yes", "on"}
 
-# A path, as it appears in a message or in an exception's text. The lookbehind
-# keeps "MONOCHROME1/2" and "and/or" out of it: a path starts a token, it does
-# not continue one. Quotes and angle brackets end the match because that is how
-# exception text most often wraps a path.
+# Where a path starts: a drive, a UNC share, the root or the home directory.
+_PATH_START = r"""(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|~?/)"""
+
+# A path, as it appears in a message or in an exception's text. It is the
+# backstop: the application's own messages log paths through path_for_log, so
+# what this has to catch is text nobody here composed. Folders named after a
+# patient routinely contain spaces and commas, so neither ends a path:
+#
+# * quoted, as exception text wraps one, a path runs to its closing quote;
+# * unquoted, it runs to the end of its clause -- a line end, a quote, an angle
+#   bracket, a pipe or ": " -- which can take the words after it too. Erring
+#   that way costs a log some prose; erring the other way costs a name.
+#
+# The lookbehind keeps "MONOCHROME1/2" and "and/or" out of it: a path starts a
+# token, it does not continue one.
 _PATH_PATTERN = re.compile(
-    r"""(?<![\w.~])(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|~?/)[^\s'"<>|,;)\]]+"""
+    rf"""(?<=(?P<q>['"])){_PATH_START}(?:(?!(?P=q))[^\n])*(?=(?P=q))"""
+    rf"""|(?<![\w.~]){_PATH_START}[^\s'"<>|]"""
+    r"""(?:(?!:\s)[^\n\t'"<>|])*?"""
+    r"""(?=[\s.,;:)\]]*(?:$|[\n\t'"<>|]|:\s))""",
+    re.MULTILINE,
 )
+_STARTS_WITH_PATH = re.compile(_PATH_START)
+
+#: What a value scrubbed out of exception text is replaced by.
+VALUE_PLACEHOLDER = "<value>"
+
+# pydicom's rendering of a whole element in its exception text, e.g.
+# "(0010,0010) Patient's Name   PN: 'DOE^JANE'": everything after the VR goes.
+_ELEMENT_LINE = re.compile(
+    r"^(\s*\([0-9A-Fa-f]{4},[0-9A-Fa-f]{4}\) .*?\b[A-Z]{2}: ).+$", re.MULTILINE)
+
+# A quoted literal, e.g. the '1,5' of "Invalid value for VR DS: '1,5'", with
+# the b'' of a bytes value. A quote inside a word ("can't") does not open one.
+_QUOTED = re.compile(
+    r"""(?<!\w)[bBrRuU]{0,2}(?P<q>['"])(?P<body>(?:(?!(?P=q))[^\n])*)(?P=q)(?!\w)""")
 
 
 # ── Redaction ────────────────────────────────────────────────────────────────
@@ -117,6 +149,15 @@ def path_token(path) -> str:
     return f"<path:{digest[:8]}>"
 
 
+def path_for_log(path) -> str:
+    """*path* as a log line may carry it: its token, or itself when paths are logged.
+
+    What the application's own messages pass instead of a path, so that how
+    far a path runs is never left to :func:`redact` to guess.
+    """
+    return str(path) if paths_are_logged() else path_token(path)
+
+
 def redact(text: str) -> str:
     """Replace every filesystem path in *text* with its token.
 
@@ -129,11 +170,46 @@ def redact(text: str) -> str:
     return _PATH_PATTERN.sub(lambda m: path_token(m.group(0)), text)
 
 
+def scrub_values(text: str) -> str:
+    """Replace the element values a decoder's message quotes with a placeholder.
+
+    pydicom names the value it rejected, and a save that fails renders the
+    whole element, value included -- a patient's name, if that is the element.
+    The message around the value is the diagnosis and is kept. A quoted path is
+    left for :func:`redact`, which turns it into a token rather than losing it.
+    """
+    text = _ELEMENT_LINE.sub(lambda m: m.group(1) + VALUE_PLACEHOLDER, text)
+    return _QUOTED.sub(
+        lambda m: (m.group(0) if _STARTS_WITH_PATH.match(m.group("body"))
+                   else VALUE_PLACEHOLDER),
+        text)
+
+
 class RedactingFormatter(logging.Formatter):
-    """Formatter that applies :func:`redact` to everything it produces."""
+    """Formatter that keeps paths and element values out of what it produces.
+
+    Paths are redacted from the whole record. Values are scrubbed from
+    exception text only -- an exception passed as an argument, and the message
+    lines of a traceback -- because the application's own messages carry none,
+    and some of them quote a setting back to the user who supplied it.
+    """
 
     def format(self, record: logging.LogRecord) -> str:
+        if isinstance(record.args, tuple) and any(
+                isinstance(arg, BaseException) for arg in record.args):
+            # A copy, so that other handlers and the caller see the record as made.
+            record = logging.makeLogRecord(record.__dict__)
+            record.args = tuple(
+                scrub_values(str(arg)) if isinstance(arg, BaseException) else arg
+                for arg in record.args)
         return redact(super().format(record))
+
+    def formatException(self, ei) -> str:
+        # A traceback's frames and source lines are indented; its exception
+        # messages start at the margin, and those are what can quote a value.
+        return "\n".join(
+            scrub_values(line) if line[:1] and not line[0].isspace() else line
+            for line in super().formatException(ei).splitlines())
 
 
 # ── The recent-problems record ───────────────────────────────────────────────
@@ -426,7 +502,7 @@ def describe_dataset(ds, path=None) -> dict[str, str]:
     """
     context: dict[str, str] = {}
     if path is not None:
-        context["File"] = redact(str(path))
+        context["File"] = path_for_log(path)
         try:
             context["Bytes"] = f"{os.path.getsize(path):,}"
         except OSError:

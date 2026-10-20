@@ -43,17 +43,18 @@ value reaches this parsing, because no edit is accepted.
 | AC-019-8 | For a numeric VR, empty parts are discarded, so empty text and text consisting only of separators both yield an empty string value. |
 | AC-019-9 | For a non-numeric VR, empty parts are retained, so a lone separator yields a two-element multi-value of empty strings rather than an empty string value. |
 | AC-019-10 | Text that cannot be converted for the element's VR displays a warning titled "Invalid Value" naming the VR and the conversion error, and the dialog stays open with the element unchanged. |
+| AC-019-11 | A value the VR cannot store is refused per AC-019-10 rather than accepted as an edit that would fail every save: an integer outside its VR's range (US 0 to 65535, SS −32768 to 32767, UL, SL, UV and SV likewise, IS −2³¹ to 2³¹−1), a DS that is not finite, an FL beyond single precision, and the `n/a` marker for a VR other than DS or IS (SRS-020). |
 
 ## Known deviation
 
-The comma-for-decimal-point tolerance of AC-019-5 and the `n/a` tolerance of
-SRS-020 are applied only in the DS, FL and FD branch. Entering `n/a` for an
-integer VR fails AC-019-3 and is reported per AC-019-10, even though
-`_set_element_value` is written to accept the marker for all numeric VRs. See
-code review finding Q6.
+The comma-for-decimal-point tolerance of AC-019-5 is applied only to the
+float VRs. The `n/a` tolerance of SRS-020 was at first applied only to DS, FL
+and FD (code review finding Q6), and then to every numeric VR; it is now
+limited to DS and IS, the numeric VRs stored as text, because a binary VR has
+no way to encode the marker and accepting it made every later save fail.
 
 ## Traceability
 
-- Implemented by `parse_edit_str`, `_lenient_float`, `TagEditDialog._on_accept`.
-- Constant: `NUMERIC_VRS`.
+- Implemented by `parse_edit_str`, `_parse_number`, `_lenient_float`, `TagEditDialog._on_accept`.
+- Constants: `NUMERIC_VRS`, `TEXT_NUMERIC_VRS`.
 - Related: SRS-020 (the `n/a` marker), SRS-021 (sequence parsing).
