@@ -8,7 +8,7 @@ state -- so that what is left here is construction and wiring.
 import os
 
 from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
-from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QIcon, QKeySequence
+from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QKeySequence
 from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
     QTabWidget, QToolBar, QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -22,7 +22,7 @@ from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
     EDITING_ENV, EditingMode, resolve_editing, set_editing_mode,
 )
-from dicomviewer.platform import _key_hint, _resource_path
+from dicomviewer.platform import _key_hint
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.header_strip import HeaderSummaryStrip

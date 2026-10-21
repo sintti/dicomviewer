@@ -129,11 +129,9 @@ requirements above are: a read-only session builds neither command.
 
 ## Unreachable code
 
-`SectorConfigDialog` (`dicomviewer/sectors/config_dialog.py`) implements a dialog
-for choosing a numeric element or typing values to populate a sector wheel by
-hand. It is never instantiated anywhere, so it is unreachable and has no
-requirement. It is recorded here so its absence from the specification is not
-mistaken for an oversight; it should either be wired up or removed.
+None. `SectorConfigDialog` (`dicomviewer/sectors/config_dialog.py`), a dialog
+for populating a sector wheel by hand that was never instantiated, was removed
+in the code audit's clean-up (P3 item 22); its history is in git.
 
 ## Scope
 

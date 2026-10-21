@@ -288,7 +288,7 @@ Noted here because they affect how some of the Section 3 tests get written, not 
 ## 8. Out of scope for this plan
 
 - **Build & packaging scripts** (`setup.py`, `dicomviewer.spec`, `build_mac.sh`, `build_windows.bat`, `build_icons.py`) — covered by code-review findings B1–B4, not by an automated test suite. E2E-9 is the one exception: it smoke-tests the *output* of packaging, not the scripts themselves.
-- **`SectorConfigDialog`** — dead code (never instantiated; see [requirements/README.md](requirements/README.md)). No coverage planned unless it is wired up, at which point it re-enters this plan at the Widget level alongside `TagEditDialog`.
+- **`SectorConfigDialog`** — removed (it was never instantiated; see [requirements/README.md](requirements/README.md)).
 - **Visual/pixel-perfect regression testing** of rendered output (e.g. screenshot diffing of the sector wheels or the image panel). The hit-testing and windowing-arithmetic tests in 3.6/3.7 cover correctness without needing image comparison, which is brittle across platforms and Qt versions.
 - **Manual exploratory testing** and usability review — valuable, but not an automation deliverable.
 - **Real patient data of any kind**, per Section 5.

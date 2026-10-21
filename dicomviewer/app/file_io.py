@@ -17,9 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from dicomviewer.app.background import run_in_background
-from dicomviewer.core.values import (
-    parse_edit_str, tag_str, _set_element_value,
-)
+from dicomviewer.core.values import tag_str, _set_element_value
 from dicomviewer.diagnostics import (
     context_summary, describe_dataset, get_logger, path_for_log,
 )

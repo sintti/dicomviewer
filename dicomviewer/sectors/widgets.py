@@ -6,8 +6,6 @@ from PyQt6.QtCore import Qt, QRectF, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
-from dicomviewer.core.values import NA_VALUE
-
 
 class _SectorBase(QWidget):
     """Base class for sector wheel widgets."""
