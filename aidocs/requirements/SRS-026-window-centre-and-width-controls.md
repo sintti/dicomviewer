@@ -36,6 +36,6 @@ the user is looking for. Interactive control is the standard mechanism.
 
 ## Traceability
 
-- Implemented by `DicomImagePanel._setup_ui`, `_init_wl_controls`, `_on_wc_changed`, `_on_ww_changed`, and the grayscale branch of `array_to_qpixmap`.
+- Implemented by `DicomImagePanel._setup_ui`, `_init_wl_controls`, `_on_wc_changed`, `_on_ww_changed`, the grayscale branch of `array_to_qpixmap` and `window_to_uint8`.
 - Related: SRS-027 (initial values), SRS-024 (deviation 3: the Modality LUT is not applied, so these values operate on stored rather than rescaled units).
-- Limitation: each slider movement re-renders every frame in the series, not only the displayed one. See code review finding P1.
+- Each slider movement re-renders only the displayed frame (code review finding P1, fixed). Integer frames of up to 16 bits are windowed through a 2⁸- or 2¹⁶-entry lookup table built per window, which gives the same bytes as AC-026-3's per-pixel arithmetic in about half the time per step on a 4096 × 4096 image (audit P2 item 13; TC-A2P-07). A whole-number Rescale Slope/Intercept is applied in integers so CT data takes that path too (TC-A2P-08, TC-A2P-09).
