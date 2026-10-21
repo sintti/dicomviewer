@@ -6,7 +6,7 @@
     _try_auto_rnfl   -> (vals, total, labels, desc, item_idx, json_keys) | 6*None
     _try_auto_macula -> (vals, total, desc, item_idx, labels)            | 5*None
 
-Adversarial set — TC-RNFL-01..11, TC-MAC-01..10.
+Adversarial set — TC-RNFL-01..12, TC-MAC-01..11.
 """
 
 from __future__ import annotations
@@ -237,3 +237,26 @@ def test_topcon_fixture_non_macula_object_omits_a_macula_label():
     all-keys-present gate and silently invert the test."""
     decoy_keys = set(rnfl_payload().keys())
     assert not set(MACULA_KEYS).issubset(decoy_keys)
+
+
+# ── NUL padding — SRS-030 / SRS-031 ──────────────────────────────────────────
+
+def _nul_padded(item):
+    """*item* with its UN payload made odd-length and padded with NUL, as a writer pads it."""
+    text = item[0x3F93, 0x1023].value.decode()
+    if len(text) % 2 == 0:
+        text += " "
+    item[0x3F93, 0x1023].value = text.encode() + b"\x00"
+    return item
+
+
+def test_TC_RNFL_12_nul_padded_un_payload_is_detected():
+    """TC-RNFL-12 — a NUL pad byte is not JSON, and must not cost the file its wheel."""
+    vals, *_ = rnfl(topcon_seq(_nul_padded(rnfl_item(as_bytes=True))))
+    assert vals == _RNFL_DEFAULT
+
+
+def test_TC_MAC_11_nul_padded_un_payload_is_detected():
+    """TC-MAC-11 — as TC-RNFL-12, for the macula payload."""
+    vals, *_ = macula(topcon_seq(_nul_padded(macula_item(as_bytes=True))))
+    assert vals == _MAC_DEFAULT

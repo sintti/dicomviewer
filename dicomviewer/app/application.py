@@ -4,7 +4,7 @@ from PyQt6.QtCore import QEvent
 from PyQt6.QtWidgets import QApplication
 
 from dicomviewer.app.window import DicomViewerApp
-from dicomviewer.diagnostics import get_logger
+from dicomviewer.diagnostics import get_logger, path_for_log
 
 log = get_logger(__name__)
 
@@ -21,7 +21,7 @@ class DicomApplication(QApplication):
         from PyQt6.QtCore import QEvent
         if event.type() == QEvent.Type.FileOpen:
             path = event.file()
-            log.debug("FileOpen event for %s", path)
+            log.debug("FileOpen event for %s", path_for_log(path))
             if self._window and path:
                 self._window.load_file(path)
             return True

@@ -4,7 +4,7 @@ Headless QApplication. ``SectorPanel`` is constructed standalone and its methods
 are driven directly. ``QInputDialog.getText`` / ``QMessageBox.warning`` are
 monkeypatched; ``data_modified`` is connected to a spy.
 
-TC-SPANEL-01 .. TC-SPANEL-13.
+TC-SPANEL-01 .. TC-SPANEL-16.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import QInputDialog
 from dicomviewer.sectors import panel as panelmod
 from dicomviewer.sectors.panel import SectorPanel
 from factory import (
+    RNFL_KEYS,
     ds_min,
     ds_topcon,
     filler_item,
@@ -55,7 +56,7 @@ def _rnfl_ds(total=95.0, values=None):
 def _json_of(panel, item_idx):
     elem = panel._dataset[0x3F93, 0x101F].value[item_idx][0x3F93, 0x1023]
     raw = elem.value
-    return json.loads(raw if isinstance(raw, str) else raw.decode())
+    return json.loads(raw if isinstance(raw, str) else raw.decode().rstrip("\x00"))
 
 
 # ── TC-SPANEL-01 ─────────────────────────────────────────────────────────────
@@ -223,7 +224,7 @@ def test_TC_SPANEL_13_writeback_failure_shows_save_failed_warning(qtbot, qid, qm
     def boom(*a, **k):
         raise RuntimeError("disk on fire")
 
-    monkeypatch.setattr(panelmod.json, "dumps", boom)
+    monkeypatch.setattr(panelmod, "encode_payload", boom)
     p._on_rnfl_sector_clicked(7)
 
     warns = [c for c in calls if c[0] == "warning"]
@@ -243,7 +244,8 @@ def test_TC_SPANEL_10_writeback_failure_leaves_wheel_consistent(qtbot, qid, qmb,
     ridx = p._rnfl_item_idx
     old_json = _json_of(p, ridx)["12_IT"]        # sector 7 key
 
-    monkeypatch.setattr(panelmod.json, "dumps", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no write")))
+    monkeypatch.setattr(panelmod, "encode_payload",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no write")))
     p._on_rnfl_sector_clicked(7)
 
     assert _json_of(p, ridx)["12_IT"] == old_json
@@ -279,3 +281,59 @@ def test_TC_SPANEL_12_total_not_recomputed_on_sector_edit(qtbot, qid):
 
     assert p._rnfl_info.text() == caption_before
     assert p._rnfl_widget._total == 900
+
+
+# ── TC-SPANEL-14 ─────────────────────────────────────────────────────────────
+
+@pytest.mark.medical_correctness
+def test_TC_SPANEL_14_writeback_keeps_the_devices_value_type(qtbot, qid):
+    """A number replaces a number, and text replaces text where the device wrote text."""
+    qid("88", True)
+    p = _panel(qtbot)
+    p.load_dataset(_rnfl_ds())
+    ridx = p._rnfl_item_idx
+    p._on_rnfl_sector_clicked(3)                 # key 12_N, a JSON number
+    stored = _json_of(p, ridx)["12_N"]
+    assert stored == 88.0 and isinstance(stored, float)
+
+    as_text = {k: str(v) for k, v in rnfl_payload().items()}
+    p.load_dataset(topcon_seq(rnfl_item(as_text)))
+    p._on_rnfl_sector_clicked(3)
+    assert _json_of(p, p._rnfl_item_idx)["12_N"] == "88.0"
+
+
+# ── TC-SPANEL-15 ─────────────────────────────────────────────────────────────
+
+@pytest.mark.medical_correctness
+@pytest.mark.parametrize("entry", ["8", "88"])
+def test_TC_SPANEL_15_un_payload_written_back_at_even_length(qtbot, qid, entry):
+    """DICOM values have even length, and pydicom does not pad a UN value itself."""
+    qid(entry, True)
+    p = _panel(qtbot)
+    p.load_dataset(topcon_seq(rnfl_item(as_bytes=True)))
+    p._on_rnfl_sector_clicked(3)
+
+    raw = p._dataset[0x3F93, 0x101F].value[p._rnfl_item_idx][0x3F93, 0x1023].value
+    assert isinstance(raw, bytes)
+    assert len(raw) % 2 == 0
+    assert json.loads(raw)["12_N"] == float(entry)
+
+
+# ── TC-SPANEL-16 ─────────────────────────────────────────────────────────────
+
+@pytest.mark.medical_correctness
+def test_TC_SPANEL_16_nul_padded_un_payload_is_read_and_written(qtbot, qid):
+    """A writer pads an odd-length UN value with NUL, which plain json.loads rejects."""
+    qid("88", True)
+    text = json.dumps(rnfl_payload())
+    if len(text) % 2 == 0:
+        text += " "                              # make the JSON itself odd-length
+    item = rnfl_item(as_bytes=True)
+    item[0x3F93, 0x1023].value = text.encode() + b"\x00"
+    p = _panel(qtbot)
+
+    assert p.load_dataset(topcon_seq(item)) is True
+    assert p._rnfl_widget._values[0] is not None
+    p._on_rnfl_sector_clicked(3)
+    assert _json_of(p, p._rnfl_item_idx)["12_N"] == 88.0
+    assert set(RNFL_KEYS) <= set(_json_of(p, p._rnfl_item_idx))

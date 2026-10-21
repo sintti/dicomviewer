@@ -26,7 +26,7 @@ which part of the disc is thinning; the wheel does.
 | # | Criterion |
 |---|---|
 | AC-030-1 | Items of sequence `(3F93,101F)` are examined in order for one whose `(3F93,1020)` is `TSNIT` and whose `(3F93,1021)` is `RNFL`. |
-| AC-030-2 | The JSON payload is read from `(3F93,1023)` and accepted whether it is stored as text or as bytes. |
+| AC-030-2 | The JSON payload is read from `(3F93,1023)` and accepted whether it is stored as text or as bytes, including bytes padded to even length with a trailing NUL. |
 | AC-030-3 | An item is used only if its JSON contains all twelve keys `12_S`, `12_SN`, `12_NS`, `12_N`, `12_NI`, `12_IN`, `12_I`, `12_IT`, `12_TI`, `12_T`, `12_TS`, `12_ST`. |
 | AC-030-4 | Sector values are ordered clockwise from twelve o'clock in the key order of AC-030-3 and labelled with the key names stripped of the `12_` prefix. |
 | AC-030-5 | Sector 0 is centred on the twelve o'clock position and each sector spans 30 degrees, with boundaries falling on the half hours. |

@@ -68,7 +68,7 @@ sees it.
 | AC-042-4 | The log rotates with a bounded file size and a bounded number of files, and each entry carries a timestamp, a level, the module that wrote it and the message. |
 | AC-042-5 | Configuring logging twice does not duplicate handlers or entries; an explicit rebuild replaces the handlers rather than adding to them. |
 | AC-042-6 | A log location that cannot be written costs the session its log file only: nothing raises, the in-memory record still fills, and the failure is itself recorded. |
-| AC-042-7 | Every POSIX or Windows filesystem path in a record is replaced by a digest of that path. The same path always yields the same digest and different paths different ones. Text that merely contains a separator — `MONOCHROME1/2`, `and/or` — is left alone. |
+| AC-042-7 | Every POSIX or Windows filesystem path in a record is replaced by a digest of that path. The same path always yields the same digest and different paths different ones. A path is replaced whole, including directory and file names containing spaces or commas. Text that merely contains a separator — `MONOCHROME1/2`, `and/or` — is left alone. |
 | AC-042-8 | The substitution applies to text this application did not compose: exception messages and tracebacks carry digests, not paths. |
 | AC-042-9 | `DICOMVIEWER_LOG_PATHS` disables the substitution when set to a recognised truthy value; unset and anything unrecognised leave it in force. |
 | AC-042-10 | The session's warnings and errors, and nothing below warning, are kept in memory oldest first, each with its time, level, source module and message, bounded to a fixed number of entries. |
@@ -82,7 +82,7 @@ sees it.
 | AC-042-18 | A **Recent Problems** command in the Help menu opens a dialog listing the recorded problems oldest first with their time, level and message, naming the source module and full text on hover, stating the log file's location, and stating explicitly when nothing has been recorded. |
 | AC-042-19 | The dialog offers a command placing the whole diagnostics report — environment, open file, problems — on the system clipboard. |
 | AC-042-20 | Opening a file is recorded with that file's per-file context, which is retained for the diagnostics report. |
-| AC-042-21 | No element value reaches the log: an open, an edit and a failed open of a dataset carrying known text record none of that text, and an edit is recorded as its tag and VR. |
+| AC-042-21 | No element value reaches the log: an open, an edit and a failed open of a dataset carrying known text record none of that text, and an edit is recorded as its tag and VR. An exception's text is recorded with the values it quotes, and the value of any element it renders, replaced by `<value>`. |
 | AC-042-22 | A failure the application reports in place — an unreadable file, an undecodable element, an unexpandable sequence, a frame or document that will not render, a folder that will not list, a sector write-back or a save that fails — is also recorded as a problem. |
 
 ## Traceability
@@ -127,14 +127,17 @@ nothing. That is the right trade for a log whose purpose is to be sent.
 in the dialog because the user reading it is being asked to find and attach that
 file. It is the application's path, not the patient's.
 
-**The residual exposure is a decoder's own words.** An exception message may
-quote the value it rejected — `Invalid value for VR DS: '1,5'` — and that text
-is recorded, because it is the finding. Nothing else in the log carries values:
-the application's own entries name tags, VRs and SOP classes only, and that is
-what AC-042-21 verifies. Narrowing this further would mean recording exception
-types without their messages, which would cost the log the diagnosis it exists
-to carry; the honest statement is that an exception message is third-party text
-and is treated as such.
+**A decoder's words are kept; the values it quotes are not.** An exception
+message may quote the value it rejected — `Invalid value for VR DS: '1,5'` — and
+a save that fails renders the whole element, value included, which for a name
+element is the patient's name. The message is the diagnosis and is recorded;
+the quoted literals in it, and the value of any element it renders, become
+`<value>` (`scrub_values`), so the line reads `Invalid value for VR DS:
+<value>`. A quoted path is left for the path substitution instead, so it keeps
+its digest. The residual exposure is a value a decoder writes without quotes —
+in practice a number. The application's own entries name tags, VRs and SOP
+classes only, and log paths through `path_for_log` rather than leaving them to
+the substitution's pattern.
 
 **What this does not add.** No remote submission (feature idea 13), no crash
 reporter beyond the exception hook, and no per-module verbosity. The last would

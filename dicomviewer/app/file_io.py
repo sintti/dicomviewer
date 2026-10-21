@@ -19,12 +19,19 @@ from dicomviewer.core.values import (
     parse_edit_str, tag_str, _set_element_value,
 )
 from dicomviewer.diagnostics import (
-    context_summary, describe_dataset, get_logger,
+    context_summary, describe_dataset, get_logger, path_for_log,
 )
 from dicomviewer.editing import editing_enabled
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
 log = get_logger(__name__)
+
+
+def _new_file_mode() -> int:
+    """The mode open() would give a new file: 0666 less the process umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
 
 
 class FileIoMixin:
@@ -41,7 +48,7 @@ class FileIoMixin:
     def load_file(self, path: str):
         path = str(Path(path).resolve())
         if not os.path.isfile(path):
-            log.warning("File not found: %s", path)
+            log.warning("File not found: %s", path_for_log(path))
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
             return
 
@@ -53,7 +60,8 @@ class FileIoMixin:
         try:
             ds = pydicom.dcmread(path, force=True)
         except Exception as e:
-            log.error("Could not read %s: %s: %s", path, type(e).__name__, e)
+            log.error("Could not read %s: %s: %s",
+                      path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
             return
 
@@ -195,41 +203,57 @@ class FileIoMixin:
             return
 
         previous_file = self.current_file
+        # A link is written through to the file it names: replacing the link
+        # itself would leave a plain copy here and the real file unchanged.
+        target = os.path.realpath(path)
+        exists = os.path.exists(target)
+        # os.replace succeeds on a read-only file whenever its folder is
+        # writable, which would override protection someone put there on purpose.
+        if exists and not os.access(target, os.W_OK):
+            log.error("Save refused: %s is read-only", path_for_log(path))
+            QMessageBox.critical(
+                self, "Save Failed",
+                f"{path} is read-only, so it was not changed.\n"
+                "Use Save As to write a copy.")
+            return
+
         # Write to a temp file alongside the target, then atomically replace it, so a
         # failure part-way through encoding can never truncate the original file.
-        directory = os.path.dirname(os.path.abspath(path))
+        directory = os.path.dirname(target)
         try:
             fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".dcmsave-", suffix=".tmp")
             os.close(fd)
         except Exception as e:
             log.error("Could not create a temp file beside %s: %s: %s",
-                      path, type(e).__name__, e)
+                      path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Save Failed", f"Could not create temp file:\n{e}")
             return
 
         try:
             self._dataset.save_as(tmp_path)
-            # mkstemp creates the temp 0600; carry the target's own mode across so a
-            # save does not silently tighten permissions on an existing file.
-            if os.path.exists(path):
-                try:
-                    os.chmod(tmp_path, os.stat(path).st_mode & 0o7777)
-                except OSError:
-                    pass
-            os.replace(tmp_path, path)
+            # mkstemp creates the temp 0600. An existing file keeps its own mode,
+            # and a new one gets the mode any other new file in that folder would.
+            mode = os.stat(target).st_mode & 0o7777 if exists else _new_file_mode()
+            try:
+                os.chmod(tmp_path, mode)
+            except OSError:
+                pass        # e.g. a network share that does not support chmod
+            os.replace(tmp_path, target)
         except Exception as e:
             try:
                 os.unlink(tmp_path)
             except OSError:
                 pass
-            log.error("Could not save %s: %s: %s", path, type(e).__name__, e)
+            log.error("Could not save %s: %s: %s",
+                      path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
             return
 
         folder_changed = os.path.dirname(path) != os.path.dirname(previous_file or "")
         self.current_file = path
         self._modified = False
-        log.info("Saved %s (%d top-level elements)", path, len(self._dataset))
+        log.info("Saved %s (%d top-level elements)",
+                 path_for_log(path), len(self._dataset))
         filename = os.path.basename(path)
         self.setWindowTitle(f"{filename} — {self.APP_NAME}")
         file_size = os.path.getsize(path)

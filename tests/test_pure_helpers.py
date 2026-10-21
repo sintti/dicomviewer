@@ -8,7 +8,7 @@ No ``QApplication``. Covers:
   _is_na / _has_na      TC-ISNA-01, TC-ISNA-02
   _parse_sector_value   TC-PSV-01 .. TC-PSV-04
   _set_element_value    TC-SEV-01 .. TC-SEV-03
-  parse_edit_str        TC-PARSE-01 .. TC-PARSE-13
+  parse_edit_str        TC-PARSE-01 .. TC-PARSE-16
   _natural_key          TC-NKEY-01, TC-NKEY-02
   _is_browsable         TC-BROW-01 .. TC-BROW-04
 
@@ -333,10 +333,48 @@ def test_TC_PARSE_12_na_into_integer_vr():
     assert parse_edit_str("n/a", "IS") == "n/a"
 
 
-@pytest.mark.parametrize("vr", ["DS", "FL", "FD"])
-def test_TC_PARSE_13_na_into_float_vr_accepted(vr):
-    """TC-PARSE-13 — n/a into DS/FL/FD is accepted as the marker string (AC-020-2)."""
-    assert parse_edit_str("n/a", vr) == "n/a"
+def test_TC_PARSE_13_na_into_text_numeric_vr_accepted():
+    """TC-PARSE-13 — n/a into DS is accepted as the marker string (AC-020-2)."""
+    assert parse_edit_str("n/a", "DS") == "n/a"
+
+
+@pytest.mark.parametrize("vr", ["FL", "FD", "US", "SS", "UL", "SL", "UV", "SV"])
+def test_TC_PARSE_14_na_refused_for_binary_numeric_vrs(vr):
+    """TC-PARSE-14 — n/a is refused where the VR is a binary number (AC-020-2).
+
+    Accepted, it could not be written: every later save failed, edits to other
+    elements included.
+    """
+    with pytest.raises(ValueError, match=vr):
+        parse_edit_str("n/a", vr)
+    with pytest.raises(ValueError):
+        parse_edit_str("1\\n/a", vr)
+
+
+@pytest.mark.parametrize("vr,low,high", [
+    ("US", 0, 65535), ("SS", -32768, 32767),
+    ("UL", 0, 2**32 - 1), ("SL", -2**31, 2**31 - 1),
+    ("UV", 0, 2**64 - 1), ("SV", -2**63, 2**63 - 1),
+    ("IS", -2**31, 2**31 - 1),
+])
+def test_TC_PARSE_15_integer_vrs_refuse_values_outside_their_range(vr, low, high):
+    """TC-PARSE-15 — the range ends are accepted; one beyond either end is refused."""
+    assert parse_edit_str(str(low), vr) == low
+    assert parse_edit_str(str(high), vr) == high
+    for outside in (low - 1, high + 1):
+        with pytest.raises(ValueError, match="outside the range"):
+            parse_edit_str(str(outside), vr)
+
+
+@pytest.mark.parametrize("vr,text", [
+    ("DS", "inf"), ("DS", "nan"), ("DS", "1e400"), ("FL", "1e39"), ("FL", "-1e39"),
+])
+def test_TC_PARSE_16_float_vrs_refuse_values_they_cannot_store(vr, text):
+    """TC-PARSE-16 — DS holds a finite decimal only; FL nothing beyond single precision."""
+    with pytest.raises(ValueError):
+        parse_edit_str(text, vr)
+    assert parse_edit_str("3.4e38", "FL") == 3.4e38
+    assert parse_edit_str("1e39", "FD") == 1e39
 
 
 # ── _natural_key() — SRS-008 ─────────────────────────────────────────────────

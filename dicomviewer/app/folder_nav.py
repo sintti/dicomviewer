@@ -3,7 +3,7 @@
 import os
 
 from dicomviewer.core.paths import _is_browsable, _natural_key
-from dicomviewer.diagnostics import get_logger
+from dicomviewer.diagnostics import get_logger, path_for_log
 
 log = get_logger(__name__)
 
@@ -27,7 +27,7 @@ class FolderNavMixin:
         except OSError as e:
             log.warning("Folder %s could not be listed, so the open file is "
                         "the only sibling: %s: %s",
-                        folder, type(e).__name__, e)
+                        path_for_log(folder), type(e).__name__, e)
             self._folder_files = [path]
             self._folder_index = 0
             self._update_nav_state()

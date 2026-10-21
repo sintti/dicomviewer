@@ -42,6 +42,7 @@ it.
 | AC-035-8 | Cancelling the dialog writes nothing and leaves the current file and modification state unchanged. |
 | AC-035-9 | A failed write displays a critical message titled "Save Failed" and the current file is not changed to the target path. |
 | AC-035-10 | Invoking Save As when no dataset is loaded does nothing. |
+| AC-035-11 | A new file is created with the permissions any other new file in that folder would get, not those of the temporary file it is written through. |
 
 ## Traceability
 

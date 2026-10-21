@@ -45,6 +45,7 @@ wheels still display their values.
 | AC-032-9 | An accepted value is written into the JSON payload of `(3F93,1023)` in the item the sector data was read from, under that sector's own key, and the payload is re-serialised. |
 | AC-032-10 | A successful write-back marks the dataset modified per SRS-022. |
 | AC-032-11 | A write-back that fails displays a warning titled "Save Failed" naming the error. |
+| AC-032-12 | The re-serialised payload keeps the form the device wrote: a number replaces a number and text replaces text, and a payload stored as bytes stays bytes, padded to even length with a space. |
 
 ## Known deviations
 

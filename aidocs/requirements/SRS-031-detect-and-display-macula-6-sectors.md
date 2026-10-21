@@ -25,7 +25,7 @@ interpretable.
 | # | Criterion |
 |---|---|
 | AC-031-1 | Items of sequence `(3F93,101F)` are examined for one whose JSON contains all six keys `S`, `NS`, `NI`, `I`, `TI`, `TS`; item index 2 is examined first, then the remaining items in order. |
-| AC-031-2 | The JSON payload is read from `(3F93,1023)` and accepted whether it is stored as text or as bytes. |
+| AC-031-2 | The JSON payload is read from `(3F93,1023)` and accepted whether it is stored as text or as bytes, including bytes padded to even length with a trailing NUL. |
 | AC-031-3 | The six sectors are drawn as 60-degree segments, with S centred at twelve o'clock and the remainder proceeding clockwise in the key order of AC-031-1. |
 | AC-031-4 | Sectors holding a value are drawn in the filled colour and sectors without one in the empty colour. |
 | AC-031-5 | Each sector displays its numeric value to one decimal place, and `n/a` where the marker is recorded. |

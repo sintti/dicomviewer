@@ -3,7 +3,7 @@
 Temp files via tmp_path; written files re-read with a fresh pydicom.dcmread.
 ``qfd`` stubs the save dialog; ``qmb`` records QMessageBox.critical.
 
-TC-SAVE-01 .. TC-SAVE-16.
+TC-SAVE-01 .. TC-SAVE-20.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
+import sys
 
 import pydicom
 import pytest
@@ -19,7 +21,7 @@ from pydicom.dataelem import DataElement
 from PyQt6.QtWidgets import QDialog, QFileDialog
 
 from dicomviewer.app import file_io as fileiomod
-from dicomviewer.core.values import _set_element_value
+from dicomviewer.core.values import _set_element_value, parse_edit_str
 from dicomviewer.app.window import DicomViewerApp
 from factory import ds_flat_multivr, ds_min, ds_topcon
 
@@ -370,3 +372,103 @@ def test_TC_SAVE_16_sop_instance_uid_changes_after_content_edit(qtbot, tmp_path,
 
     rd = pydicom.dcmread(path, force=True)
     assert str(rd.SOPInstanceUID) != original_uid
+
+
+# ── TC-SAVE-17 ───────────────────────────────────────────────────────────────
+
+def test_TC_SAVE_17_every_value_the_editor_accepts_can_be_written(tmp_path):
+    """The editor's limits are the writer's: what parse_edit_str accepts, save_as writes.
+
+    The range ends of each integer VR, the extremes of FL, and the n/a marker
+    where the VR is text. Anything past these is refused in the dialog
+    (TC-PARSE-14 .. 16) because it would fail every save.
+    """
+    entries = [
+        ("US", "0"), ("US", "65535"), ("SS", "-32768"), ("SS", "32767"),
+        ("UL", "4294967295"), ("SL", "-2147483648"),
+        ("UV", str(2**64 - 1)), ("SV", str(-2**63)),
+        ("IS", "2147483647"), ("IS", "n/a"), ("DS", "n/a"), ("DS", "-1.5"),
+        ("FL", "3.4e38"), ("FL", "-3.4e38"), ("FD", "1e308"),
+    ]
+    ds = ds_min()
+    ds.add(DataElement(0x00090010, "LO", "DICOMVIEWER TEST"))   # private creator
+    for offset, (vr, text) in enumerate(entries):
+        element = DataElement(0x00091010 + offset, vr, None)
+        ds.add(element)
+        _set_element_value(element, parse_edit_str(text, vr))
+
+    out = tmp_path / "out.dcm"
+    ds.save_as(str(out), enforce_file_format=False)             # must not raise
+    assert out.stat().st_size > 0
+
+
+# ── TC-SAVE-18 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                    reason="root may write a read-only file, so nothing is refused")
+def test_TC_SAVE_18_read_only_original_is_not_replaced(qtbot, tmp_path, monkeypatch, qmb):
+    """A read-only file is protected on purpose; Save must not replace it.
+
+    os.replace succeeds on one whenever its folder is writable, so the atomic
+    save (finding D2) would otherwise override the protection silently.
+    """
+    calls = qmb()
+    path = _save_ds(ds_flat_multivr(), tmp_path / "in.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+    os.chmod(path, stat.S_IREAD)
+    before = _md5(path)
+    try:
+        _fake_dialog(monkeypatch, "Changed^Name")
+        app.tag_tree.itemDoubleClicked.emit(_row(app, "(0010,0010)"), 0)
+        app.save_file()
+
+        assert _md5(path) == before
+        assert app._modified is True             # the edit is still unsaved
+        crit = [c for c in calls if c[0] == "critical"]
+        assert crit and crit[-1][1][1] == "Save Failed"
+        assert "read-only" in crit[-1][1][2]
+        assert not list(tmp_path.glob(".dcmsave-*"))
+    finally:
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+
+
+# ── TC-SAVE-19 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_TC_SAVE_19_save_through_a_link_writes_the_file_it_names(qtbot, tmp_path, qfd):
+    """Replacing the link itself would leave a copy beside an unchanged original."""
+    real = _save_ds(ds_flat_multivr(), tmp_path / "real.dcm")
+    link = tmp_path / "link.dcm"
+    link.symlink_to(real)
+    app = _app(qtbot)
+    app.load_file(real)
+    _set_element_value(app._dataset[0x00100010], "Linked^Edit")
+    app._modified = True
+
+    qfd(link)
+    app.save_file_as()
+
+    assert link.is_symlink()
+    assert os.path.realpath(link) == os.path.realpath(real)
+    assert str(pydicom.dcmread(real, force=True).PatientName) == "Linked^Edit"
+
+
+# ── TC-SAVE-20 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_TC_SAVE_20_new_file_gets_the_default_mode_not_the_temp_files(qtbot, tmp_path, qfd):
+    """Save As to a new file: readable as any new file would be, not owner-only."""
+    path = _save_ds(ds_flat_multivr(), tmp_path / "in.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+    out = tmp_path / "new.dcm"
+
+    previous = os.umask(0o022)
+    try:
+        qfd(out)
+        app.save_file_as()
+    finally:
+        os.umask(previous)
+
+    assert stat.S_IMODE(out.stat().st_mode) == 0o644
