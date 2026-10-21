@@ -84,8 +84,8 @@ Windows can exercise.
 
 ## CI coverage
 
-`.github/workflows/build-installers.yml` now produces both builds on every pull
-request and runs `TC-E2E-09` against each. The test is no longer an
+`.github/workflows/build-installers.yml` produces both builds on every run and
+runs `TC-E2E-09` against each. The test is no longer an
 unconditional skip: it runs whenever `DICOMVIEWER_PACKAGED_APP` names a built
 executable, and checks exactly the list above — the window starts, `icon.svg`
 resolves (`ICON=present` in the self-test report), a DICOM image opens and
@@ -116,7 +116,10 @@ its run reported `ICON=present` for a cold start and for each of the three
 files, with no warning in the log. The disk image was then mounted and its
 executable answered `--version` with `DICOM Viewer 1.0.0`.
 
-This is no longer a one-off check: every pull request and every push to `main`
-repeats it, so a packaging regression now fails CI instead of waiting for
-someone to build by hand. Q8's closing note — that the next build should show
+This is no longer a one-off check: every run of the workflow repeats it, so a
+packaging regression fails the run instead of waiting for someone to build by
+hand. Since 2026-10-21 the workflow runs only when started from the Actions tab
+(it used up the private repository's Actions minutes on every push); run it
+before a release, and after changes to packaging, file dialogs or platform
+code, to keep this guard in force. Q8's closing note — that the next build should show
 no `Hidden import ... not found` line — is answered by the same runs.
