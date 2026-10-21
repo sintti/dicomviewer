@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-62.
+TC-IMG-01 .. TC-IMG-64.
 """
 
 from __future__ import annotations
@@ -909,3 +909,56 @@ def test_TC_IMG_62_decoding_on_another_thread_shows_the_same_image(qtbot, make):
     assert (threaded._wc, threaded._ww, threaded._is_color) == \
         (direct._wc, direct._ww, direct._is_color)
     assert threaded._pixmaps[0].toImage() == direct._pixmaps[0].toImage()
+
+
+# ── TC-IMG-63 .. 64 : one copy of the image, not two (audit P2 item 14) ─────
+
+@pytest.mark.parametrize("make,released", [
+    (lambda: ds_monochrome2(), False),            # frames are pydicom's array
+    (lambda: _rescaled(ds_monochrome2()), True),  # frames are our own copy
+    (lambda: ds_monochrome1(), True),             # inverted: our own copy
+    (lambda: _rescaled(ds_monochrome1()), True),
+])
+def test_TC_IMG_63_pydicom_cache_released_only_when_frames_are_a_copy(make, released):
+    from dicomviewer.ui.image_panel import prepare_image
+    ds = make()
+    stored = ds.pixel_array.copy()
+    prepared = prepare_image(ds)
+    assert (ds._pixel_array is None) is released
+    # Either way pydicom's array, cached or decoded again, is untouched by
+    # the in-place inversion of MONOCHROME1.
+    assert np.array_equal(ds.pixel_array, stored)
+    assert prepared.frames[0].shape == stored.shape
+
+
+def _rescaled(ds, slope=1, intercept=-1024):
+    ds.RescaleSlope = slope
+    ds.RescaleIntercept = intercept
+    return ds
+
+
+@pytest.mark.parametrize("slope,intercept,limit", [
+    (1, -1024, 1.1),        # CT: int16, the same size as the stored 16 bits
+    (0.5, 0, 2.1),          # fractional: float32, twice the stored 16 bits
+])
+def test_TC_IMG_64_decoded_series_keeps_one_copy(slope, intercept, limit):
+    """Kept after decoding: one image, not pydicom's cache plus a float64 copy."""
+    import gc
+    import tracemalloc
+    from factory import ds_min
+    from dicomviewer.ui.image_panel import prepare_image
+
+    ds = ds_min()
+    arr = np.random.default_rng(64).integers(0, 4096, (20, 256, 256), dtype=np.uint16)
+    _apply_pixels(ds, arr, "MONOCHROME2", bits=16)
+    ds.NumberOfFrames = 20
+    _rescaled(ds, slope, intercept)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        prepared = prepare_image(ds)
+        kept, _peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(prepared.frames) == 20
+    assert kept <= limit * arr.nbytes
