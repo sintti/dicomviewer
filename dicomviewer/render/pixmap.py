@@ -79,39 +79,52 @@ class _FramePixmaps:
 
 
 def apply_rescale(arr: np.ndarray, ds) -> np.ndarray:
-    """The Modality LUT (Rescale Slope/Intercept), kept in integers when it can be.
+    """The Modality LUT (Rescale Slope/Intercept), in the smallest type that holds it.
 
-    pydicom returns float64 for any rescale, even slope 1 and intercept 0, which
-    is eight bytes a pixel and rules out the lookup-table windowing below. A
-    whole-number slope and intercept on integer data give whole-number results,
-    so those are computed exactly in the smallest signed integer type that holds
-    them, with room for the MONOCHROME1 inversion (max - value) as well.
-    Everything else -- a fractional rescale, a Modality LUT Sequence, float
-    pixel data -- goes to pydicom unchanged.
+    pydicom returns float64 for any rescale, even slope 1 and intercept 0: eight
+    bytes a pixel, and no lookup-table windowing. On integer data instead:
+
+    - a whole-number slope and intercept give whole-number results, computed
+      exactly in the smallest signed integer type that holds them, the
+      intermediate product and the MONOCHROME1 inversion (max - value) too;
+    - a fractional one is computed in float32, which holds every value of a
+      16-bit pixel exactly and is ample for an image windowed to 8 bits.
+
+    Each is worked in one output buffer. A Modality LUT Sequence, float pixel
+    data, or 32-bit integers with a fractional rescale go to pydicom unchanged.
     """
-    if (arr.dtype.kind not in "iu" or "ModalityLUTSequence" in ds
+    if (arr.dtype.kind not in "iu" or arr.size == 0 or "ModalityLUTSequence" in ds
             or "RescaleSlope" not in ds or "RescaleIntercept" not in ds):
         return apply_modality_lut(arr, ds)
     slope = _window_value(ds.RescaleSlope)
     intercept = _window_value(ds.RescaleIntercept)
-    if (slope is None or intercept is None or slope == 0
-            or not slope.is_integer() or not intercept.is_integer()):
+    if slope is None or intercept is None or slope == 0:
         return apply_modality_lut(arr, ds)
-    if arr.size == 0:
+
+    if slope.is_integer() and intercept.is_integer():
+        slope, intercept = int(slope), int(intercept)
+        if slope == 1 and intercept == 0:
+            return arr
+        low, high = int(arr.min()), int(arr.max())
+        products = (low * slope, high * slope)
+        ends = sorted(p + intercept for p in products)
+        for dtype in (np.int16, np.int32):
+            info = np.iinfo(dtype)
+            if (all(info.min <= v <= info.max for v in (low, high, *products, *ends))
+                    and ends[1] - ends[0] <= info.max):
+                out = arr.astype(dtype)
+                # Every value fits by the checks above, so the unsafe casts
+                # back into the output type cannot wrap.
+                np.multiply(out, slope, out=out, casting="unsafe")
+                np.add(out, intercept, out=out, casting="unsafe")
+                return out
         return apply_modality_lut(arr, ds)
-    slope, intercept = int(slope), int(intercept)
-    if slope == 1 and intercept == 0:
-        return arr
-    ends = sorted((int(arr.min()) * slope + intercept,
-                   int(arr.max()) * slope + intercept))
-    for dtype in (np.int16, np.int32):
-        info = np.iinfo(dtype)
-        # The inversion's result, max - min, must fit too.
-        if info.min <= ends[0] and ends[1] <= info.max and ends[1] - ends[0] <= info.max:
-            wide = arr.astype(np.int64 if dtype is np.int32 else np.int32)
-            wide *= slope
-            wide += intercept
-            return wide.astype(dtype)
+
+    if arr.dtype.itemsize <= 2:
+        out = arr.astype(np.float32)
+        out *= np.float32(slope)
+        out += np.float32(intercept)
+        return out
     return apply_modality_lut(arr, ds)
 
 

@@ -18,7 +18,23 @@ except ImportError:                       # pydicom 2
     )
     _DECODER_CONVERTS_YBR = False
 
+
+
+def release_decoded_pixels(ds) -> None:
+    """Drop pydicom's cached decode of *ds*'s pixel data.
+
+    ``Dataset.pixel_array`` keeps the array it decoded for the dataset's
+    lifetime. Once the viewer has made its own rescaled or inverted copy that
+    cache is a second full image held for nothing. pydicom has no public way to
+    drop it; 2.x and 3.x both keep it in ``_pixel_array`` keyed by
+    ``_pixel_id``, and decode again on the next access when it is empty.
+    """
+    if getattr(ds, "_pixel_array", None) is not None:
+        ds._pixel_array = None
+        ds._pixel_id = {}
+
+
 __all__ = [
     "apply_color_lut", "apply_modality_lut", "convert_color_space",
-    "_DECODER_CONVERTS_YBR",
+    "release_decoded_pixels", "_DECODER_CONVERTS_YBR",
 ]

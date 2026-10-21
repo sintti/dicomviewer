@@ -12,7 +12,9 @@ from PyQt6.QtWidgets import (
     QSlider, QVBoxLayout, QWidget,
 )
 
-from dicomviewer.compat import _DECODER_CONVERTS_YBR, convert_color_space
+from dicomviewer.compat import (
+    _DECODER_CONVERTS_YBR, convert_color_space, release_decoded_pixels,
+)
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.limits import (
     MAX_DECODED_BYTES, declared_pixel_bytes, pixel_size_refusal,
@@ -313,6 +315,7 @@ def prepare_image(ds) -> PreparedImage:
         log.warning("Pixel data could not be decoded: %s: %s",
                     type(e).__name__, e)
         return PreparedImage(message=f"Cannot render image:\n{e}")
+    decoded = arr       # pydicom keeps this one cached on the dataset
 
     photometric = getattr(ds, "PhotometricInterpretation", "MONOCHROME2")
     if isinstance(photometric, bytes):
@@ -362,8 +365,12 @@ def prepare_image(ds) -> PreparedImage:
     # so it has to be reflected through the same pivot to stay meaningful.
     mono1_pivot = None
     if photometric == "MONOCHROME1":
-        mono1_pivot = float(arr.max())
-        arr = arr.max() - arr
+        top = arr.max()
+        mono1_pivot = float(top)
+        if arr is decoded or not arr.flags.writeable:
+            arr = top - arr                     # never alter pydicom's copy
+        else:
+            np.subtract(top, arr, out=arr)      # our own copy: no second one
 
     # ── Split into frames ──
     n_frames = getattr(ds, "NumberOfFrames", 1)
@@ -377,6 +384,11 @@ def prepare_image(ds) -> PreparedImage:
         frames = tuple(arr[i] for i in range(arr.shape[0]))
     else:
         frames = (arr,)
+
+    # Once the frames are a copy of their own, pydicom's cached decode is a
+    # second full image held for nothing.
+    if not np.may_share_memory(arr, decoded):
+        release_decoded_pixels(ds)
 
     if is_color:
         return PreparedImage(frames=frames, is_color=True)

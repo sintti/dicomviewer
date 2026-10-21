@@ -2,7 +2,7 @@
 
 ``array_to_qpixmap(arr, wc, ww, is_color)`` — main.py.
 
-TC-A2P-01 .. TC-A2P-09.
+TC-A2P-01 .. TC-A2P-10.
 """
 
 from __future__ import annotations
@@ -166,13 +166,13 @@ def test_TC_A2P_08_integral_rescale_stays_integer_and_exact(
 
 
 @pytest.mark.parametrize("ds_kwargs,arr", [
-    (dict(slope=0.5, intercept=0), np.arange(16, dtype=np.uint16)),
-    (dict(slope=1, intercept=-0.5), np.arange(16, dtype=np.uint16)),
     (dict(slope=1, intercept=-1024), np.arange(16, dtype=np.float32)),
+    (dict(slope=0.5, intercept=0), np.arange(16, dtype=np.int32)),
 ])
 def test_TC_A2P_09_other_rescales_go_to_pydicom(ds_kwargs, arr):
-    """TC-A2P-09 — a fractional rescale or float data is pydicom's, unchanged;
-    and an integer-rescaled CT renders exactly as its float64 version did."""
+    """TC-A2P-09 — float data, and 32-bit integers with a fractional rescale,
+    are pydicom's, unchanged; and an integer-rescaled CT renders exactly as
+    its float64 version did."""
     ds = _rescale_ds(ds_kwargs["slope"], ds_kwargs["intercept"])
     got = apply_rescale(arr, ds)
     expected = apply_modality_lut(arr, ds)
@@ -183,3 +183,19 @@ def test_TC_A2P_09_other_rescales_go_to_pydicom(ds_kwargs, arr):
     fast = array_to_qpixmap(apply_rescale(ct, ct_ds), 40.0, 400.0, False).toImage()
     slow = array_to_qpixmap(apply_modality_lut(ct, ct_ds), 40.0, 400.0, False).toImage()
     assert fast == slow
+
+
+# ── TC-A2P-10 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.int16])
+@pytest.mark.parametrize("slope,intercept", [(0.5, 0), (1, -0.5), (2.5, -1024.25)])
+def test_TC_A2P_10_fractional_rescale_is_float32(dtype, slope, intercept):
+    """TC-A2P-10 — a fractional rescale of 8/16-bit data is float32 (audit P2
+    item 14): half of pydicom's float64, and the same values to float32 precision."""
+    info = np.iinfo(dtype)
+    arr = np.random.default_rng(10).integers(info.min, info.max, (40, 40), dtype=dtype,
+                                             endpoint=True)
+    ds = _rescale_ds(slope, intercept)
+    got = apply_rescale(arr, ds)
+    assert got.dtype == np.float32
+    np.testing.assert_allclose(got, apply_modality_lut(arr, ds), rtol=1e-6, atol=1e-3)

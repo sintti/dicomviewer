@@ -34,6 +34,7 @@ wrong.
 | AC-024-4 | A MONOCHROME1 image is inverted by subtracting each value from the maximum of the whole decoded array, taken before any frame splitting, so low stored values render bright. |
 | AC-024-5 | A YBR_FULL or YBR_FULL_422 image is converted to RGB before display. |
 | AC-024-6 | A dataset whose photometric interpretation is absent renders as MONOCHROME2 rather than failing. |
+| AC-024-7 | A grayscale image's Rescale Slope and Intercept are applied before inversion and windowing, and the result keeps one copy of the image in memory: a whole-number rescale of integer data in the smallest signed integer type that holds the result and its inversion, a fractional rescale of 8- or 16-bit data in float32, anything else as pydicom computes it. Once the frames are a copy of their own, pydicom's cached decode of the pixel data is released. |
 
 ## Known deviations
 
@@ -45,10 +46,10 @@ wrong.
 2. **PALETTE COLOR is not resolved.** It satisfies AC-024-3 and is classed as
    colour, but its colour lookup table is never applied, so palette indices are
    rendered as grayscale brightness. See code review finding M2.
-3. **The Modality LUT is not applied.** Rescale Slope and Rescale Intercept are
-   not read anywhere, so stored values are windowed in the wrong value space on
-   rescaled modalities. See code review finding M1 and SRS-027.
+3. ~~**The Modality LUT is not applied.**~~ Fixed (code review finding M1): the
+   rescale is applied by `apply_rescale` per AC-024-7.
 
 ## Traceability
 
-- Implemented in `DicomImagePanel.load_dataset`.
+- Implemented in `prepare_image` (`ui/image_panel.py`) and `apply_rescale` (`render/pixmap.py`).
+- AC-024-7 (audit P2 items 13 and 14) is verified by TC-A2P-08 .. 10, TC-IMG-63 and TC-IMG-64.
