@@ -303,18 +303,37 @@ Windows Registry Editor Version 5.00
 
 ---
 
+## Running the tests
+
+The suite is run locally before every merge; GitHub Actions no longer runs it
+on pushes or pull requests.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+On a Linux machine without a display, run it headless with
+`QT_QPA_PLATFORM=offscreen python -m pytest`. Changes that touch platform
+behaviour (file dialogs, menus, packaging) should also be run on Windows and
+macOS, or through the **Tests** workflow below.
+
+---
+
 ## CI/CD — installers for Windows and macOS
 
-Two GitHub Actions workflows build the installers:
+Two GitHub Actions workflows build the installers. Both are **manual only**:
+nothing runs on a push, a pull request or a tag. Start them from the
+repository's Actions tab.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `.github/workflows/build-installers.yml` | every pull request, pushes to `main`, `v*` tags, manual | tests → installers → (tags only) draft release |
-| `.github/workflows/tests.yml` | called by the above; manual | the test suite on Ubuntu, Windows and macOS |
+| `.github/workflows/build-installers.yml` | manual | tests → installers → (on a `v*` tag only) draft release |
+| `.github/workflows/tests.yml` | manual, or called by the above | the test suite on Ubuntu, Windows and macOS |
 
-Every run builds and smoke-tests these four packages. A push to `main` or a
-manual run keeps them as downloadable workflow artifacts for one day; a pull
-request keeps nothing, and a tag build puts them in the draft release:
+Every run builds and smoke-tests these four packages. A run on a branch keeps
+them as downloadable workflow artifacts for one day; a run on a tag puts them
+in the draft release:
 
 | File | What it is |
 |---|---|
@@ -327,8 +346,7 @@ Outside a release, `<version>` carries the commit too (`1.0.0-3f0a91c`).
 
 Artifact storage for a private repository comes out of a small monthly
 allowance, and once it is used up every upload fails until it resets. That is
-why retention is this short. To get a fresh set, run **Build installers** from
-the Actions tab on the branch you want.
+why retention is this short.
 
 **Each build is launched before it is shipped.** The packaged-build smoke test
 `TC-E2E-09` (`tests/test_e2e.py`) runs the frozen executable headless through the
@@ -353,10 +371,11 @@ DICOMVIEWER_PACKAGED_APP="dist/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" \
    git tag v1.2.0
    git push origin v1.2.0
    ```
-3. The workflow checks the tag against `__version__` (a mismatch fails the run
+3. Run **Build installers** from the Actions tab on that tag.
+4. The workflow checks the tag against `__version__` (a mismatch fails the run
    before anything is built), builds and tests all four packages, and creates a
    **draft** GitHub Release holding them and `SHA256SUMS.txt`.
-4. Download and check the installers, then publish the draft.
+5. Download and check the installers, then publish the draft.
 
 ### Code signing (optional)
 
@@ -376,8 +395,8 @@ notarized and stapled, automatically:
 
 The signing steps live in `packaging/windows/sign.ps1` and
 `packaging/macos/sign_and_notarize.sh`; each is a no-op when its secrets are absent.
-Only a tag build is given the secrets, so pull requests and pushes to `main` run
-without them, and the Apple ID credentials reach the notarization step alone.
+Only a tag build is given the secrets, so a branch build runs without them, and
+the Apple ID credentials reach the notarization step alone.
 The workflows pin every action to a commit rather than a tag.
 
 ---
@@ -408,7 +427,7 @@ dicomviewer/
 ├── packaging/
 │   ├── windows/             # Inno Setup installer script, Authenticode signing
 │   └── macos/               # disk image, signing + notarization, entitlements
-├── .github/workflows/       # CI: tests, installers, draft releases
+├── .github/workflows/       # manual CI: tests, installers, draft releases
 ├── requirements.txt         # runtime dependencies
 ├── requirements-dev.txt     # + pytest, pytest-qt
 ├── requirements-mac.txt     # + py2app
