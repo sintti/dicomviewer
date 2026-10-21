@@ -9,7 +9,9 @@
 # tag must match __version__ or the run fails before building anything.
 #
 # Signing is optional. Without the secrets below every build still completes,
-# unsigned; with them, tag builds are signed (and macOS builds notarized):
+# unsigned; with them, tag builds are signed (and macOS builds notarized).
+# Only a tag build is handed them: a pull request or a push to main runs with
+# every one of them empty, so code under review never sees a credential.
 #   Windows  WINDOWS_CERTIFICATE_PFX_BASE64, WINDOWS_CERTIFICATE_PASSWORD
 #   macOS    MACOS_CERTIFICATE_P12_BASE64, MACOS_CERTIFICATE_PASSWORD,
 #            MACOS_SIGNING_IDENTITY, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
@@ -24,6 +26,10 @@ on:
 
 permissions:
   contents: read
+
+# Actions are pinned to a commit, not a tag: a tag can be moved to code that
+# then runs with this workflow's secrets. The comment names the release; to
+# update, resolve the new tag's commit and change both together.
 
 concurrency:
   group: installers-${{ github.ref }}
@@ -47,7 +53,7 @@ jobs:
       label: ${{ steps.resolve.outputs.label }}
       release: ${{ steps.resolve.outputs.release }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Read __version__ and check it against the tag
         id: resolve
@@ -95,9 +101,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           architecture: x64
@@ -165,7 +171,7 @@ jobs:
           7z a -tzip -mx=9 "dist\installer\DICOMViewer-$env:LABEL-windows-x64-portable.zip" ".\$env:APP_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installer-windows-x64
           path: dist/installer/*
@@ -195,16 +201,13 @@ jobs:
       MACOS_CERTIFICATE_P12_BASE64: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
       MACOS_CERTIFICATE_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
       MACOS_SIGNING_IDENTITY: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_SIGNING_IDENTITY || '' }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -241,6 +244,12 @@ jobs:
         run: ./packaging/macos/make_dmg.sh "$APP" "$DMG"
 
       - name: Notarize the disk image
+        # The Apple ID and its app-specific password reach this step alone,
+        # and only on a release build.
+        env:
+          APPLE_ID: ${{ needs.version.outputs.release == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ needs.version.outputs.release == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.APPLE_APP_PASSWORD || '' }}
         run: ./packaging/macos/sign_and_notarize.sh notarize "$DMG"
 
       - name: Check the disk image
@@ -251,7 +260,7 @@ jobs:
           "$mount/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" --version
           [ -L "$mount/Applications" ]
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installer-macos-${{ matrix.arch }}
           path: dist/installer/*
@@ -269,7 +278,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: installer-*
           path: release

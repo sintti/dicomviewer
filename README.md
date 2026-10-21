@@ -369,6 +369,9 @@ notarized and stapled, automatically:
 
 The signing steps live in `packaging/windows/sign.ps1` and
 `packaging/macos/sign_and_notarize.sh`; each is a no-op when its secrets are absent.
+Only a tag build is given the secrets, so pull requests and pushes to `main` run
+without them, and the Apple ID credentials reach the notarization step alone.
+The workflows pin every action to a commit rather than a tag.
 
 ---
 
