@@ -6,7 +6,7 @@
 | **Category** | Image viewing |
 | **Verification method** | Test |
 | **Source** | `dicomviewer/ui/image_panel.py` |
-| **Status** | Implemented with known deviations |
+| **Status** | Implemented |
 
 ## Requirement
 
@@ -32,28 +32,7 @@ least shows all the data.
 | AC-027-5 | Derived values place the centre midway between the first frame's minimum and maximum. |
 | AC-027-6 | The derived width is the difference between the first frame's maximum and minimum, floored at 1. |
 | AC-027-7 | Defaults are computed only for grayscale datasets; colour datasets do not compute or display them. |
-
-## Known deviations
-
-1. **The dataset window is applied to inverted MONOCHROME1 data.** The
-   MONOCHROME1 inversion of SRS-024 runs before the Window Center and Window
-   Width attributes are read, so for MONOCHROME1 images the device-supplied
-   window of AC-027-1 is applied to values that have already been inverted and
-   is therefore wrong. The derived fallback of AC-027-5 is unaffected, because
-   it is computed from the inverted data. See code review finding M5.
-2. **Rescale Slope and Rescale Intercept are never applied.** The attribute
-   values of AC-027-1, which the DICOM standard defines in rescaled output
-   units, are applied to unrescaled stored values. On modalities with a
-   non-identity rescale, notably CT, the resulting display window is
-   incorrect. See code review finding M1 and SRS-024 deviation 3.
-
-## Robustness note
-
-Multi-valued attributes are detected with an iterability test. A `str` is
-iterable, so a Window Center arriving as a plain string is taken through the
-multi-value path and yields the float of its first character rather than
-triggering the AC-027-4 fallback. A value such as `"128.0"` therefore becomes
-1.0 with no error raised.
+| AC-027-8 | NaN and infinite values take no part: a non-finite Window Center or Window Width is unusable under AC-027-4, values are derived from the first frame's finite pixels only, and a NaN pixel renders as the bottom of the window. |
 
 ## Traceability
 

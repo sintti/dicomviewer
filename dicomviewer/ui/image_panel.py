@@ -21,6 +21,12 @@ from dicomviewer.ui.plain_text import plain_label
 
 log = get_logger(__name__)
 
+_SLIDER_LIMIT = 2**31 - 1       # the widest value a QSlider holds
+
+
+def _clamp(value: int, limit: int) -> int:
+    return max(-limit, min(value, limit))
+
 
 class DicomImagePanel(QWidget):
     """Right-side panel that renders DICOM pixel data with frame navigation
@@ -129,13 +135,13 @@ class DicomImagePanel(QWidget):
         self._image_label.setText(message)
         self._image_label.setStyleSheet("color: gray; font-size: 13px;")
 
-    def clear(self):
+    def clear(self, message: str = "No image data"):
         self._raw_frames = []
         self._pixmaps = []
         self._current_frame = 0
         self._is_color = False
         self._image_label.setPixmap(QPixmap())
-        self._image_label.setText("No image data")
+        self._image_label.setText(message)
         self._image_label.setStyleSheet("color: gray; font-size: 13px;")
         self._nav_widget.setVisible(False)
         self._wl_widget.setVisible(False)
@@ -301,13 +307,21 @@ class DicomImagePanel(QWidget):
     def _auto_window(self):
         if self._raw_frames:
             f = self._raw_frames[0]
+            if f.dtype.kind == "f":
+                # Float pixel data may hold NaN or infinity, which have no
+                # place on a slider: window the pixels that are numbers.
+                f = f[np.isfinite(f)]
+            if not f.size:
+                return
             lo, hi = float(f.min()), float(f.max())   # no cast: only min/max is read
             self._wc = (lo + hi) / 2.0
             self._ww = max(hi - lo, 1.0)
 
     def _init_wl_controls(self):
-        wc_int = int(round(self._wc))
-        ww_int = max(1, int(round(self._ww)))
+        # A QSlider holds a 32-bit int, and Qt raises on anything wider. Keep
+        # every slider value inside it, with room for the span either side.
+        wc_int = _clamp(int(round(self._wc)), _SLIDER_LIMIT // 2)
+        ww_int = _clamp(max(1, int(round(self._ww))), _SLIDER_LIMIT // 8)
         span = max(ww_int * 3, 1000)
 
         self._wc_slider.blockSignals(True)

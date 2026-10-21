@@ -1,5 +1,7 @@
 """Frame windowing and numpy-to-QPixmap conversion."""
 
+import math
+
 import numpy as np
 from pydicom.multival import MultiValue
 
@@ -20,9 +22,10 @@ def _window_value(v) -> float | None:
     if v is None or isinstance(v, (str, bytes)):
         return None
     try:
-        return float(v)
+        value = float(v)
     except (TypeError, ValueError):
         return None
+    return value if math.isfinite(value) else None
 
 
 def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
@@ -88,6 +91,10 @@ def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> Q
         # float32 is ample for an 8-bit result and halves the intermediate buffers.
         scale = np.float32(255.0 / max(hi - lo, 1))
         arr_f = np.clip((arr.astype(np.float32) - np.float32(lo)) * scale, 0, 255)
+        if arr.dtype.kind == "f":
+            # NaN survives the clip, and casting it to uint8 is undefined.
+            # It is not a value, so it shows as the bottom of the window.
+            np.nan_to_num(arr_f, copy=False, nan=0.0)
         arr8 = np.ascontiguousarray(arr_f.astype(np.uint8))
         h, w = arr8.shape
         img = QImage(arr8.tobytes(), w, h, w, QImage.Format.Format_Grayscale8)

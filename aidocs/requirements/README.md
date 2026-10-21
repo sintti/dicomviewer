@@ -92,7 +92,7 @@ a session may not be one.
 | [SRS-024](SRS-024-apply-photometric-interpretation.md) | Apply photometric interpretation | Deviation |
 | [SRS-025](SRS-025-navigate-multi-frame-images.md) | Navigate multi-frame images | Deviation |
 | [SRS-026](SRS-026-window-centre-and-width-controls.md) | Provide window centre and width controls | Implemented |
-| [SRS-027](SRS-027-derive-default-window-settings.md) | Derive default window settings | Deviation |
+| [SRS-027](SRS-027-derive-default-window-settings.md) | Derive default window settings | Implemented |
 | [SRS-028](SRS-028-fit-image-to-viewport.md) | Fit the displayed image to the viewport | Implemented |
 | [SRS-029](SRS-029-render-encapsulated-pdf.md) | Render encapsulated PDF documents | Deviation |
 

@@ -6,7 +6,7 @@
     _try_auto_rnfl   -> (vals, total, labels, desc, item_idx, json_keys) | 6*None
     _try_auto_macula -> (vals, total, desc, item_idx, labels)            | 5*None
 
-Adversarial set — TC-RNFL-01..12, TC-MAC-01..11.
+Adversarial set — TC-RNFL-01..13, TC-MAC-01..12.
 """
 
 from __future__ import annotations
@@ -260,3 +260,15 @@ def test_TC_MAC_11_nul_padded_un_payload_is_detected():
     """TC-MAC-11 — as TC-RNFL-12, for the macula payload."""
     vals, *_ = macula(topcon_seq(_nul_padded(macula_item(as_bytes=True))))
     assert vals == _MAC_DEFAULT
+
+
+@pytest.mark.parametrize("payload", ["5", '"S NS NI I TI TS"', "null", "[]"])
+def test_TC_RNFL_13_payload_that_is_not_a_json_object_is_skipped(payload):
+    """TC-RNFL-13 — valid JSON that is not an object is not sector data."""
+    assert rnfl(topcon_seq(rnfl_item(payload), rnfl_item())) [0] == _RNFL_DEFAULT
+
+
+@pytest.mark.parametrize("payload", ["5", '"S NS NI I TI TS"', "null", "[]"])
+def test_TC_MAC_12_payload_that_is_not_a_json_object_is_skipped(payload):
+    """TC-MAC-12 — as TC-RNFL-13, for the macula payload."""
+    assert macula(topcon_seq(macula_item(payload), macula_item()))[0] == _MAC_DEFAULT

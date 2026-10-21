@@ -29,6 +29,7 @@ names in different folders.
 | AC-016-3 | The count is the number of top-level elements in the main dataset, excluding elements nested inside sequences and excluding the file meta information group `(0002,xxxx)`. |
 | AC-016-4 | After a successful save the status bar is refreshed from the saved file, so the size reflects what was just written. |
 | AC-016-5 | Before any file is loaded the status bar is empty. |
+| AC-016-6 | When a view could not show the loaded file (SRS-007 AC-007-6), the status bar continues `   |   Could not show: <views> (Help → Recent Problems)`. When the file's size cannot be read after it was opened, the size reads `size unknown`. |
 
 ## Traceability
 

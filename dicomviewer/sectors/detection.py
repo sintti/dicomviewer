@@ -39,7 +39,9 @@ def _try_auto_macula(ds):
             data = decode_payload(json_elem.value)
         except Exception:
             continue
-        if not all(k in data for k in labels):
+        # Valid JSON need not be an object: a bare number or string is not
+        # sector data, and `in` on a number raises.
+        if not isinstance(data, dict) or not all(k in data for k in labels):
             continue
 
         try:
@@ -99,7 +101,7 @@ def _try_auto_rnfl(ds):
             data = decode_payload(json_elem.value)
         except Exception:
             continue
-        if not all(k in data for k in KEYS_CW):
+        if not isinstance(data, dict) or not all(k in data for k in KEYS_CW):
             continue
 
         try:

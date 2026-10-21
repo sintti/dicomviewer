@@ -3,7 +3,7 @@
 Headless QApplication; full main window; QFileDialog / QMessageBox / QInputDialog
 static methods monkeypatched; isolated QSettings scope (``iso_settings``).
 
-TC-OPEN-01 .. TC-OPEN-28. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
+TC-OPEN-01 .. TC-OPEN-31. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
 require a ``main()`` self-test seam that does not exist in the source; they are
 deferred to §3.14 and marked skip here.
 """
@@ -19,6 +19,7 @@ from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
+from dicomviewer.diagnostics import path_for_log
 from factory import ds_flat_multivr, ds_min, write_malformed
 from packaging_meta import bundle_plist
 
@@ -508,3 +509,98 @@ def test_TC_OPEN_28_load_directory_path_treated_as_not_found(qtbot, qmb, tmp_pat
     assert warn[1][1] == "File Not Found"
     assert (app._dataset, app.current_file, app._modified) == good
     assert app._get_recent() == recent_before
+
+
+# ── TC-OPEN-29 ───────────────────────────────────────────────────────────────
+
+def _strip_values(app):
+    return [value.text() for _caption, value in app.header_strip._cells]
+
+
+# Each view is filled and then made to raise, so the case also checks that
+# what it had built for the new file is taken down, not left half-shown.
+_EMPTIED = {
+    "tag tree": lambda app: app.tag_tree.topLevelItemCount() == 0,
+    "header strip": lambda app: set(_strip_values(app)) == {"—"},
+    "image panel": lambda app: (
+        app.image_panel._image_label.text() == "Cannot show this image."
+        and app.image_panel._raw_frames == []),
+    "sector panel": lambda app: (
+        app._sector_panel._dataset is None
+        and app._right_tabs.currentIndex() == 0),
+}
+
+
+@pytest.mark.parametrize("view,attr,method", [
+    ("tag tree", "tag_tree", "populate"),
+    ("header strip", "header_strip", "load_dataset"),
+    ("image panel", "image_panel", "load_dataset"),
+    ("sector panel", "_sector_panel", "load_dataset"),
+])
+def test_TC_OPEN_29_view_that_cannot_show_file_does_not_stop_the_switch(
+        qtbot, tmp_path, monkeypatch, view, attr, method):
+    """SRS-007 AC-007-6: one view failing costs that view, not the switch."""
+    from factory import ds_monochrome2, ds_topcon
+    a = _dicom(tmp_path, "a.dcm")
+    new = ds_topcon("rnfl")
+    pix = ds_monochrome2()
+    for keyword in ("Rows", "Columns", "SamplesPerPixel",
+                    "PhotometricInterpretation", "BitsAllocated", "BitsStored",
+                    "HighBit", "PixelRepresentation", "PixelData"):
+        setattr(new, keyword, getattr(pix, keyword))
+    b = _write(new, tmp_path / "b.dcm")
+
+    app = _app(qtbot)
+    app.load_file(a)
+
+    target = getattr(app, attr)
+    real = getattr(target, method)
+
+    def fill_then_raise(ds):
+        real(ds)
+        if ds is not None:          # the header strip is emptied through None
+            raise ValueError("cannot convert float NaN to integer")
+    monkeypatch.setattr(target, method, fill_then_raise)
+
+    app.load_file(b)                               # must not raise
+
+    resolved = str((tmp_path / "b.dcm").resolve())
+    assert app.current_file == resolved
+    assert app.windowTitle() == "b.dcm — DICOM Viewer"
+    assert app._modified is False
+    assert app._dataset_context["File"] == path_for_log(resolved)
+    status = app.status_label.text()
+    assert status.startswith(resolved)
+    assert f"Could not show: {view} (Help → Recent Problems)" in status
+    assert app._get_recent()[0] == resolved
+    assert app._folder_files[app._folder_index] == resolved
+    assert app.save_action.isEnabled() and app.save_as_action.isEnabled()
+    assert _EMPTIED[view](app)
+
+
+# ── TC-OPEN-30 ───────────────────────────────────────────────────────────────
+
+def test_TC_OPEN_30_views_that_show_the_file_name_nothing_in_status(
+        qtbot, tmp_path):
+    """SRS-007 AC-007-6: the status bar names a view only when it failed."""
+    app = _app(qtbot)
+    app.load_file(_dicom(tmp_path))
+    assert "Could not show" not in app.status_label.text()
+
+
+# ── TC-OPEN-31 ───────────────────────────────────────────────────────────────
+
+def test_TC_OPEN_31_size_unreadable_after_read_still_switches(
+        qtbot, tmp_path, monkeypatch):
+    """SRS-016 AC-016-6: a file gone by the time its size is read still opens."""
+    path = _dicom(tmp_path)
+    app = _app(qtbot)
+
+    def gone(_path):
+        raise FileNotFoundError(_path)
+    monkeypatch.setattr(fileiomod.os.path, "getsize", gone)
+    app.load_file(path)
+
+    resolved = str((tmp_path / "a.dcm").resolve())
+    assert app.current_file == resolved
+    assert app.status_label.text().startswith(f"{resolved}   |   size unknown   |   ")

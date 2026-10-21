@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-56.
+TC-IMG-01 .. TC-IMG-58.
 """
 
 from __future__ import annotations
@@ -791,3 +791,44 @@ def test_TC_IMG_53_rescale_slope_intercept_applied(qtbot):
     p.load_dataset(ds)
     # The frame the window is applied to must be in HU space (contains negatives).
     assert p._raw_frames[0].min() < 0
+
+
+# ── TC-IMG-57 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("window", [
+    {},                                                    # derived
+    {"WindowCenter": float("nan"), "WindowWidth": 400.0},  # stored, unusable
+    {"WindowCenter": 40.0, "WindowWidth": float("inf")},
+])
+def test_TC_IMG_57_non_finite_pixels_window_from_the_finite_ones(qtbot, window):
+    """SRS-027 AC-027-8: NaN and infinity neither set the window nor stop the render."""
+    arr = np.linspace(0.0, 100.0, 16, dtype=np.float32).reshape(4, 4)
+    arr[0, 0] = np.nan
+    arr[0, 1] = np.inf
+    arr[0, 2] = -np.inf
+    ds = _FakeDS(arr, PhotometricInterpretation="MONOCHROME2", **window)
+    p = _panel(qtbot)
+    p.load_dataset(ds)                           # used to raise ValueError
+
+    finite = arr[np.isfinite(arr)]
+    assert p._wc == pytest.approx((finite.min() + finite.max()) / 2)
+    assert p._ww == pytest.approx(finite.max() - finite.min())
+    assert len(p._pixmaps) == 1
+    assert _lum(p._pixmaps[0], 0, 0) == 0        # NaN shows as the window floor
+
+
+# ── TC-IMG-58 ────────────────────────────────────────────────────────────────
+
+def test_TC_IMG_58_window_wider_than_a_slider_is_clamped(qtbot):
+    """SRS-026 AC-026-10: a window a QSlider cannot hold still opens."""
+    arr = np.array([[0, 4_000_000_000]], dtype=np.uint32)
+    ds = _FakeDS(arr, PhotometricInterpretation="MONOCHROME2",
+                 WindowCenter=2.0e9, WindowWidth=4.0e9)
+    p = _panel(qtbot)
+    p.load_dataset(ds)                           # used to raise OverflowError
+
+    assert len(p._pixmaps) == 1
+    assert p._wc == 2.0e9 and p._ww == 4.0e9     # the image keeps its window
+    limit = 2**31 - 1
+    for slider in (p._wc_slider, p._ww_slider):
+        assert -limit <= slider.minimum() <= slider.value() <= slider.maximum() <= limit

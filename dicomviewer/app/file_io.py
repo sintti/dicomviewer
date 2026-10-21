@@ -67,37 +67,62 @@ class FileIoMixin:
         if not self._confirm_discard_if_modified():
             return
 
-        self.current_file = path
-        self._dataset = ds
-        self._modified = False
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
         # can be read against it and the Recent Problems dialog can carry it.
-        self._dataset_context = describe_dataset(ds, path)
-        log.info("Opened %s", context_summary(self._dataset_context))
-        filename = os.path.basename(path)
-        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
+        context = describe_dataset(ds, path)
+        log.info("Opened %s", context_summary(context))
 
         self.filter_box.blockSignals(True)
         self.filter_box.clear()
         self.filter_box.blockSignals(False)
 
-        self.tag_tree.populate(ds)
-        self.header_strip.load_dataset(ds)
-        self.image_panel.load_dataset(ds)
-        has_sector_data = self._sector_panel.load_dataset(ds)
+        # The views first, and the window's own state after them, so that a view
+        # that cannot show this file costs that view and nothing else. Raised
+        # out of here, it left the title and tags on the new file while the
+        # status bar, Save, the recent list and ◀ ▶ still described the old one.
+        unshown = []
+
+        def show(name, load, empty):
+            try:
+                return load(ds)
+            except Exception as e:
+                log.error("The %s could not show this file: %s: %s",
+                          name, type(e).__name__, e)
+                unshown.append(name)
+                empty()
+                return None
+
+        show("tag tree", self.tag_tree.populate, self.tag_tree.clear)
+        show("header strip", self.header_strip.load_dataset,
+             lambda: self.header_strip.load_dataset(None))
+        show("image panel", self.image_panel.load_dataset,
+             lambda: self.image_panel.clear("Cannot show this image."))
+        has_sector_data = show("sector panel", self._sector_panel.load_dataset,
+                               self._sector_panel.clear)
         # Show whichever tab is more useful for this file
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
+
+        self.current_file = path
+        self._dataset = ds
+        self._modified = False
+        self._dataset_context = context
+        filename = os.path.basename(path)
+        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
 
         if self.editing_enabled:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)
 
-        file_size = os.path.getsize(path)
-        tag_count = len(ds)
-        self.status_label.setText(
-            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
-        )
+        try:
+            size = f"{os.path.getsize(path):,} bytes"
+        except OSError:
+            size = "size unknown"       # gone or unreadable since it was read
+        status = f"{path}   |   {size}   |   {len(ds)} top-level tags"
+        if unshown:
+            status += (f"   |   Could not show: {', '.join(unshown)} "
+                       f"(Help → Recent Problems)")
+        self.status_label.setText(status)
         self._add_to_recent(path)
         self._scan_folder(path)
 

@@ -33,9 +33,9 @@ the user is looking for. Interactive control is the standard mechanism.
 | AC-026-7 | The centre slider spans the initial centre plus and minus a span of at least 1000, or three times the initial width if that is larger. |
 | AC-026-8 | The width slider spans 1 to four times the initial width. |
 | AC-026-9 | Setting the initial slider positions does not itself trigger a re-render. |
+| AC-026-10 | A window whose slider range would exceed what a slider holds (a signed 32-bit integer) still opens: the slider positions and ranges are clamped to that limit, and the image is rendered with its unclamped window. |
 
 ## Traceability
 
 - Implemented by `DicomImagePanel._setup_ui`, `_init_wl_controls`, `_on_wc_changed`, `_on_ww_changed`, and the grayscale branch of `array_to_qpixmap`.
-- Related: SRS-027 (initial values), SRS-024 (deviation 3: the Modality LUT is not applied, so these values operate on stored rather than rescaled units).
-- Limitation: each slider movement re-renders every frame in the series, not only the displayed one. See code review finding P1.
+- Related: SRS-027 (initial values), SRS-024 (the Modality LUT is applied first, so these values are in rescaled units).
