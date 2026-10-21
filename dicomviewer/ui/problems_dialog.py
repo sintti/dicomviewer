@@ -19,6 +19,7 @@ from dicomviewer.diagnostics import (
     clear_problems, current_state, diagnostics_report, recent_problems,
 )
 from dicomviewer.platform import _monospace_font
+from dicomviewer.ui.plain_text import plain_label, plain_tooltip
 
 
 class ProblemsDialog(QDialog):
@@ -52,7 +53,7 @@ class ProblemsDialog(QDialog):
 
         # Where the full history is, for the user who is about to be asked for
         # it. Selectable because the next thing they do with it is paste it.
-        self.log_label = QLabel(self._log_location())
+        self.log_label = plain_label(self._log_location())
         self.log_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
@@ -84,7 +85,7 @@ class ProblemsDialog(QDialog):
                 # The message may carry an exception's traceback; the table
                 # shows its first line and the tooltip the whole of it, beside
                 # the logger the record came from.
-                cell.setToolTip(f"{problem.source}\n{problem.message}")
+                cell.setToolTip(plain_tooltip(f"{problem.source}\n{problem.message}"))
                 self.table.setItem(row, column, cell)
         self.table.resizeRowsToContents()
 

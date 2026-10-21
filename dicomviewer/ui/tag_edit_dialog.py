@@ -13,6 +13,7 @@ from dicomviewer.core.values import (
     BINARY_VRS, NUMERIC_VRS, parse_edit_str, tag_str, value_to_edit_str,
 )
 from dicomviewer.platform import _monospace_font
+from dicomviewer.ui.plain_text import plain_label
 
 
 class TagEditDialog(QDialog):
@@ -37,7 +38,7 @@ class TagEditDialog(QDialog):
         form = QFormLayout()
         form.addRow("Tag:", QLabel(tag_str(self._element.tag)))
         form.addRow("VR:", QLabel(vr))
-        form.addRow("Description:", QLabel(desc))
+        form.addRow("Description:", plain_label(desc))
         layout.addLayout(form)
 
         is_pixel_data = self._element.tag == (0x7FE0, 0x0010)

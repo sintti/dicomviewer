@@ -312,7 +312,9 @@ Two GitHub Actions workflows build the installers:
 | `.github/workflows/build-installers.yml` | every pull request, pushes to `main`, `v*` tags, manual | tests → installers → (tags only) draft release |
 | `.github/workflows/tests.yml` | called by the above; manual | the test suite on Ubuntu, Windows and macOS |
 
-Every run produces, as downloadable workflow artifacts:
+Every run builds and smoke-tests these four packages. A push to `main` or a
+manual run keeps them as downloadable workflow artifacts for one day; a pull
+request keeps nothing, and a tag build puts them in the draft release:
 
 | File | What it is |
 |---|---|
@@ -322,6 +324,11 @@ Every run produces, as downloadable workflow artifacts:
 | `DICOMViewer-<version>-macos-x86_64.dmg` | the same for Intel Macs |
 
 Outside a release, `<version>` carries the commit too (`1.0.0-3f0a91c`).
+
+Artifact storage for a private repository comes out of a small monthly
+allowance, and once it is used up every upload fails until it resets. That is
+why retention is this short. To get a fresh set, run **Build installers** from
+the Actions tab on the branch you want.
 
 **Each build is launched before it is shipped.** The packaged-build smoke test
 `TC-E2E-09` (`tests/test_e2e.py`) runs the frozen executable headless through the
@@ -369,6 +376,9 @@ notarized and stapled, automatically:
 
 The signing steps live in `packaging/windows/sign.ps1` and
 `packaging/macos/sign_and_notarize.sh`; each is a no-op when its secrets are absent.
+Only a tag build is given the secrets, so pull requests and pushes to `main` run
+without them, and the Apple ID credentials reach the notarization step alone.
+The workflows pin every action to a commit rather than a tag.
 
 ---
 
