@@ -84,7 +84,7 @@ an inspector, with editing as the exception.
 | Item | Why |
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
-| 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. |
+| 6 monetisation | 2 has built its seam; what remains is the regulatory question and the dependency licensing decision below, both unanswered. |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
 ### Dependencies worth remembering
@@ -304,6 +304,48 @@ forgery infeasible and keeping honest customers honest. No obfuscation.
 
 **Regulatory framing belongs in this research.** Selling a tool that edits
 clinical data raises questions this backlog does not attempt to answer.
+
+### Decision required before commercialisation: dependency licences
+
+**Status:** Deferred (decided 2026-10-21: keep the current dependencies for
+now). This must be settled before any build is sold or distributed under
+closed-source terms.
+
+The installers bundle every dependency, so their licences govern what is
+shipped:
+
+| Dependency | Licence | Obligation when installers are distributed |
+|---|---|---|
+| PyMuPDF (`fitz`) | AGPL-3.0, or Artifex commercial | The whole application's source, under the AGPL |
+| PyQt6 | GPL-3.0, or Riverbank commercial | The whole application's source, under the GPL |
+| pydicom, numpy | MIT / BSD | Keep their notices |
+
+Under either copyleft licence the application may still be sold, but buyers
+receive the source and may remove a licence check and share the result, which
+defeats the paid-editing model above. The repository also has no LICENSE file
+yet, so its own terms are undefined.
+
+Options:
+
+1. **Open source** under the GPL/AGPL: no cost, no code change; add a LICENSE
+   file. Paid features become hard to enforce.
+2. **Buy commercial licences** from Artifex (PyMuPDF, quote on request) and
+   Riverbank (PyQt6, per developer). No code change.
+3. **Switch to permissive libraries:** PyMuPDF → `pypdfium2` (Apache/BSD; one
+   module, `render/pdf.py`, plus the spec, `setup.py` and the PDF tests), and
+   PyQt6 → PySide6 (LGPL; near-identical API, a mechanical port touching every
+   UI module; Qt must stay a replaceable shared library in the bundles).
+
+Work waiting on this decision (code audit, 2026-10-20):
+
+- **P1 item 8, PDF half:** render encapsulated-PDF pages on demand and cap the
+  page count and page size. Write it once, on whichever PDF library stays.
+- **P1 item 10:** replace `import fitz` (deprecated in PyMuPDF 2.x) and pin
+  the dependencies for release builds.
+- **Item 26:** this licensing finding itself.
+
+Have the final arrangement checked by someone qualified before selling;
+the summary above is orientation, not legal advice.
 
 ## 7. Anonymisation / de-identification
 
