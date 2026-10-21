@@ -43,6 +43,11 @@ def _read_and_prepare(path: str):
     return ds, prepared
 
 
+#: What load_file did, for a caller that needs to know: folder navigation steps
+#: past a file that could not be opened rather than stopping on it.
+OPENED, FAILED, CANCELLED, DEFERRED = "opened", "failed", "cancelled", "deferred"
+
+
 def _new_file_mode() -> int:
     """The mode open() would give a new file: 0666 less the process umask."""
     umask = os.umask(0)
@@ -61,7 +66,8 @@ class FileIoMixin:
         if path:
             self.load_file(path)
 
-    def load_file(self, path: str):
+    def load_file(self, path: str) -> str:
+        """Open *path*; return OPENED, FAILED, CANCELLED or DEFERRED."""
         path = str(Path(path).resolve())
         if not os.path.isfile(path):
             log.warning("File not found: %s", path_for_log(path))
@@ -70,14 +76,14 @@ class FileIoMixin:
             # all of them on every open: one on a disconnected share would
             # otherwise stall each open until the network gave up.
             self._forget_recent(path)
-            return
+            return FAILED
 
         # One file at a time. A request that arrives while one is being read
         # (an operating-system open event, which is not held back as user
         # input is) is opened once the first is done.
         if self._loading:
             self._pending_open = path
-            return
+            return DEFERRED
         self._loading = True
         try:
             ds, prepared = run_in_background(
@@ -87,7 +93,7 @@ class FileIoMixin:
             log.error("Could not read %s: %s: %s",
                       path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
-            return
+            return FAILED
         finally:
             self._loading = False
             if self._pending_open is not None:
@@ -99,7 +105,7 @@ class FileIoMixin:
         # It runs once the new file has been read, so a file that cannot be
         # opened never costs the user the edits they were asked to give up.
         if not self._confirm_discard_if_modified():
-            return
+            return CANCELLED
 
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
@@ -136,6 +142,7 @@ class FileIoMixin:
         self._show_status()
         self._add_to_recent(path)
         self._scan_folder(path)
+        return OPENED
 
     def _show_image(self, prepared: PreparedImage | Exception):
         if isinstance(prepared, Exception):
@@ -309,7 +316,10 @@ class FileIoMixin:
             log.error("Save refused: this session is read-only")
             return
 
-        previous_file = self.current_file
+        # The form load_file records, so a file saved and later reopened is
+        # one recent-files entry, not two spellings of the same path (a
+        # dialog's C:/a/b.dcm and the resolved C:\a\b.dcm on Windows).
+        path = str(Path(path).resolve())
         # A link is written through to the file it names: replacing the link
         # itself would leave a plain copy here and the real file unchanged.
         target = os.path.realpath(path)
@@ -356,15 +366,15 @@ class FileIoMixin:
             QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
             return
 
-        folder_changed = os.path.dirname(path) != os.path.dirname(previous_file or "")
         self.current_file = path
         self._modified = False
+        # The report describes the file as it now is, where it now is.
+        self._dataset_context = describe_dataset(self._dataset, path)
         log.info("Saved %s (%d top-level elements)",
                  path_for_log(path), len(self._dataset))
         self._show_title()
         self._show_status()
         self._add_to_recent(path)
-        if folder_changed:
-            # Save As into another directory: the sibling list and the prev/next
-            # targets still describe the directory we came from.
-            self._scan_folder(path)
+        # Into another folder or as a new file beside the old one, the sibling
+        # list has changed; _scan_folder reads it again only if it has.
+        self._scan_folder(path)

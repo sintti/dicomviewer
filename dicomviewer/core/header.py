@@ -66,7 +66,7 @@ def _as_iso_date(text: str) -> str:
     A DA that is not eight digits is non-conformant, and SRS-006 keeps such a
     file readable — so it is displayed rather than rejected or reformatted.
     """
-    if len(text) == 8 and text.isdigit():
+    if len(text) == 8 and text.isascii() and text.isdigit():
         return f"{text[:4]}-{text[4:6]}-{text[6:]}"
     return text
 

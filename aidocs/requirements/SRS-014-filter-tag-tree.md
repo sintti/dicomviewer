@@ -37,6 +37,7 @@ sequence context a match depends on for meaning.
 | AC-014-11 | Loading a new file clears the filter field without re-running the filter on the previous tree. |
 | AC-014-12 | Rows that a filter has auto-expanded per AC-014-8 are not returned to their previous expansion state when the filter is cleared. |
 | AC-014-13 | On a tree of 5,000 rows or more, the filter is applied 150 ms after the last change to the field rather than on every keystroke; on a smaller tree it is applied on every keystroke. Clearing the field is applied at once, and stepping to the next or previous match applies a pending filter first. |
+| AC-014-14 | Re-applying the filter after an edit keeps the current match current if it still matches, so stepping continues from it rather than from the first match. (Audit P3 item 24; TC-ROB-07.) |
 
 ## Traceability
 

@@ -79,8 +79,8 @@ class ProblemsDialog(QDialog):
         problems = recent_problems()
         self.table.setRowCount(len(problems))
         for row, problem in enumerate(problems):
-            for column, text in enumerate(
-                    (problem.when, problem.level, problem.message)):
+            first_line = problem.message.split("\n", 1)[0]
+            for column, text in enumerate((problem.when, problem.level, first_line)):
                 cell = QTableWidgetItem(text)
                 # The message may carry an exception's traceback; the table
                 # shows its first line and the tooltip the whole of it, beside

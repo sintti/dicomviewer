@@ -12,11 +12,12 @@ DICOM_EXTS = {".dcm", ".dicom"}
 def natural_key(name: str):
     """Sort key that orders file2 before file10 (number-aware).
 
-    Splits on digit runs; numeric runs compare as integers, alphabetic runs
-    compare case-folded.
+    Splits on runs of ASCII digits; those compare as integers, everything else
+    case-folded. ASCII only: str.isdigit is also true of "²" and "①", which
+    int() refuses, so a file named "scan²" used to stop the folder listing.
     """
-    return [int(t) if t.isdigit() else t.lower()
-            for t in re.split(r"(\d+)", name)]
+    return [int(t) if t.isascii() and t.isdigit() else t.lower()
+            for t in re.split(r"([0-9]+)", name)]
 
 
 def is_browsable(name: str) -> bool:

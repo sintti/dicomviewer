@@ -54,6 +54,14 @@ def _sector_values(item, keys: list[str]):
     return values, total
 
 
+def _text(value) -> str:
+    """An LO marker as text. A private element read without its dictionary
+    comes back as UN bytes: str() of those is "b'TSNIT'", which never matched."""
+    if isinstance(value, (bytes, bytearray)):
+        value = bytes(value).decode("latin-1").rstrip("\x00")
+    return str(value).strip()
+
+
 def _caption(layer: str, total) -> str:
     if total is None:
         return layer
@@ -84,7 +92,7 @@ def detect_macula(ds) -> SectorData | None:
             continue
         values, total = found
         try:
-            layer = str(item[ITEM_LAYER].value).strip()
+            layer = _text(item[ITEM_LAYER].value)
         except (KeyError, TypeError):
             layer = "Macula6"
         return SectorData(values, total, _caption(layer, total), idx, labels, labels)
@@ -100,8 +108,8 @@ def detect_rnfl(ds) -> SectorData | None:
     for idx in range(len(seq)):
         item = seq[idx]
         try:
-            kind = str(item[ITEM_KIND].value).strip()
-            layer = str(item[ITEM_LAYER].value).strip()
+            kind = _text(item[ITEM_KIND].value)
+            layer = _text(item[ITEM_LAYER].value)
         except (KeyError, TypeError):
             continue
         if kind != "TSNIT" or layer != "RNFL":

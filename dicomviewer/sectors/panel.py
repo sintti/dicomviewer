@@ -1,9 +1,11 @@
 """The sector panel: shows the wheels for a dataset and writes edits back."""
 
+import math
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QInputDialog, QMessageBox, QVBoxLayout, QWidget
 
-from dicomviewer.core.values import NA_VALUE, is_na
+from dicomviewer.core.values import NA_VALUE, is_na, parse_sector_value
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import editing_enabled
 from dicomviewer.sectors.detection import SectorData, detect_macula, detect_rnfl
@@ -148,9 +150,13 @@ class SectorPanel(QWidget):
         if is_na(new_str):
             new_val = NA_VALUE
         else:
+            # As in the tag editor: a decimal comma is accepted as a typo for
+            # the point, and only a finite number is a thickness.
             try:
-                new_val = float(new_str)
+                new_val = parse_sector_value(new_str)
             except ValueError:
+                new_val = None
+            if new_val is None or not math.isfinite(new_val):
                 QMessageBox.warning(self, "Invalid Value", "Please enter a number or n/a.")
                 return
 

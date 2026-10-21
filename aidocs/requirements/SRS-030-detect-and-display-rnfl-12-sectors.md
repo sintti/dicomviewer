@@ -36,6 +36,7 @@ which part of the disc is thinning; the wheel does.
 | AC-030-9 | An item whose JSON is unparseable, or whose values cannot be converted, is skipped and the search continues with the next item. |
 | AC-030-10 | When no matching item is found, the wheel is drawn empty with no caption and no error. |
 | AC-030-11 | Loading a different file clears the wheel, its total and its caption before the new dataset is examined. |
+| AC-030-12 | The (3F93,1020) and (3F93,1021) markers are recognised whether they are read as text or, for a private element read without its dictionary, as UN bytes (trailing NUL and spaces ignored). (Audit P3 item 24; TC-ROB-05.) |
 
 ## Traceability
 
