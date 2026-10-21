@@ -16,11 +16,23 @@ class RecentFilesMixin:
         return self.settings.value("recent_files", [], type=list)
 
     def _add_to_recent(self, path: str):
+        # The other entries are not checked against the disk here: that was a
+        # stat per entry on every open, and an entry on a disconnected share
+        # can take seconds to fail. A stale entry is dropped instead when
+        # activating it finds the file gone (_forget_recent).
         recent = self._get_recent()
         if path in recent:
             recent.remove(path)
         recent.insert(0, path)
-        recent = [p for p in recent if os.path.isfile(p)][:self.MAX_RECENT]
+        self.settings.setValue("recent_files", recent[:self.MAX_RECENT])
+        self._update_recent_menu()
+
+    def _forget_recent(self, path: str):
+        """Drop *path*, which could not be found, from the list if it is there."""
+        recent = self._get_recent()
+        if path not in recent:
+            return
+        recent.remove(path)
         self.settings.setValue("recent_files", recent)
         self._update_recent_menu()
 

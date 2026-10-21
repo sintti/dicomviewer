@@ -27,7 +27,7 @@ across sessions; re-navigating the file system each time is avoidable work.
 | AC-005-2 | After a file is saved, to its original path or a new one, that path appears as the first entry. |
 | AC-005-3 | Re-opening a file already in the list moves it to the first position rather than duplicating it. |
 | AC-005-4 | The list holds at most 10 entries; opening an eleventh removes the oldest. |
-| AC-005-5 | Entries whose file no longer exists on disk are removed the next time a file is added to the list, that is on the next successful load or save. Until then a stale entry remains visible in the menu, and activating it reports File Not Found per SRS-007. |
+| AC-005-5 | An entry whose file no longer exists stays in the menu until it is activated; activating it reports File Not Found per SRS-007 and removes it. Adding a file to the list does not check the other entries against the disk. |
 | AC-005-6 | Each menu entry displays the file's base name and carries the full path as its tooltip. |
 | AC-005-7 | Activating an entry loads that file. |
 | AC-005-8 | When the list is empty the submenu shows a single disabled item reading "(No recent files)". |
@@ -36,6 +36,7 @@ across sessions; re-navigating the file system each time is avoidable work.
 
 ## Traceability
 
-- Implemented by `_get_recent`, `_add_to_recent`, `_clear_recent`, `_update_recent_menu`.
+- Implemented by `_get_recent`, `_add_to_recent`, `_forget_recent`, `_clear_recent`, `_update_recent_menu`.
+- AC-005-5 was changed by audit P2 item 17. Entries used to be checked against the disk on every load and save, one stat each, and an entry on a disconnected network share could take seconds to fail. Verified by TC-OPEN-16 and TC-OPEN-38.
 - Persisted through `QSettings("DicomViewer", "DicomViewer")` under the key `recent_files`.
 - Privacy consideration: full paths are stored in plaintext platform settings. See code review finding S4.

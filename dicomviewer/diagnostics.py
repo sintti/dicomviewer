@@ -492,19 +492,24 @@ def _uid_text(uid) -> str:
     return text if not name or name == text else f"{text} ({name})"
 
 
-def describe_dataset(ds, path=None) -> dict[str, str]:
+def describe_dataset(ds, path=None, size: int | None = None) -> dict[str, str]:
     """The technical identity of one file, as ordered label/value pairs.
 
     This is the half of a bug report that the About dialog's environment block
     cannot supply: which kind of file, written how, by what. Every field is read
     defensively and independently -- a dataset that raises on one attribute is
     exactly the dataset a report is being written about.
+
+    *size* is the file's size when the caller has already measured it, which
+    saves asking the disk again (slow on a network share).
     """
     context: dict[str, str] = {}
     if path is not None:
         context["File"] = path_for_log(path)
         try:
-            context["Bytes"] = f"{os.path.getsize(path):,}"
+            if size is None:
+                size = os.path.getsize(path)
+            context["Bytes"] = f"{size:,}"
         except OSError:
             pass
 

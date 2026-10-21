@@ -7,6 +7,7 @@ the methods on the window preserves the names the rest of the app calls.
 
 import os
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import pydicom
@@ -17,6 +18,7 @@ from PyQt6.QtWidgets import (
 )
 
 from dicomviewer.app.background import run_in_background
+from dicomviewer.app.folder_nav import list_siblings
 from dicomviewer.core.values import (
     parse_edit_str, tag_str, _set_element_value,
 )
@@ -30,19 +32,53 @@ from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 log = get_logger(__name__)
 
 
-def _read_and_prepare(path: str):
+class _NotAFile(Exception):
+    """The path to open is missing, or is not a regular file."""
+
+    def __init__(self, path: str):
+        super().__init__(path)
+        self.path = path
+
+
+@dataclass
+class _Opened:
+    """What the worker thread found: everything opening a file reads from disk."""
+
+    path: str                   # resolved
+    ds: object
+    prepared: object            # PreparedImage, or the exception decoding raised
+    size: int
+    siblings: object            # list_siblings(path), the OSError it raised, or None
+
+
+def _read_and_prepare(path: str, known_siblings=()) -> _Opened:
     """Read *path* and decode its image: the slow half of opening a file.
 
-    Runs on a worker thread, so it touches no widget. A failure to read
-    raises; a failure to decode is returned in place of the image, for the
-    image panel's own guard to report, because the tags may still be shown.
+    Every filesystem call opening a file makes is made here, on the worker
+    thread, so a slow or unreachable network share stalls the busy dialog
+    rather than the window. The folder is listed only when *path* is not
+    already among *known_siblings*, the listing the window holds.
+
+    Touches no widget. A failure to read raises; a failure to decode is
+    returned in place of the image, for the image panel's own guard to
+    report, because the tags may still be shown.
     """
+    path = str(Path(path).resolve())
+    if not os.path.isfile(path):
+        raise _NotAFile(path)
     ds = pydicom.dcmread(path, force=True)
     try:
         prepared = prepare_image(ds)
     except Exception as e:
         prepared = e
-    return ds, prepared
+    size = os.path.getsize(path)
+    siblings = None
+    if path not in known_siblings:
+        try:
+            siblings = list_siblings(path)
+        except OSError as e:
+            siblings = e
+    return _Opened(path, ds, prepared, size, siblings)
 
 
 def _new_file_mode() -> int:
@@ -63,13 +99,9 @@ class FileIoMixin:
         if path:
             self.load_file(path)
 
-    def load_file(self, path: str):
-        path = str(Path(path).resolve())
-        if not os.path.isfile(path):
-            log.warning("File not found: %s", path_for_log(path))
-            QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
-            return
-
+    def load_file(self, path: str, *, rescan_folder: bool = True):
+        """Open *path*. *rescan_folder* False reuses the folder listing held
+        when *path* is in it, as stepping to a sibling does."""
         # One file at a time. A request that arrives while one is being read
         # (an operating-system open event, which is not held back as user
         # input is) is opened once the first is done.
@@ -77,10 +109,16 @@ class FileIoMixin:
             self._pending_open = path
             return
         self._loading = True
+        known = () if rescan_folder else tuple(self._folder_files)
         try:
-            ds, prepared = run_in_background(
+            opened = run_in_background(
                 self, f"Opening {os.path.basename(path)}…",
-                lambda: _read_and_prepare(path))
+                lambda: _read_and_prepare(path, known))
+        except _NotAFile as e:
+            log.warning("File not found: %s", path_for_log(e.path))
+            QMessageBox.warning(self, "File Not Found", f"Could not find:\n{e.path}")
+            self._forget_recent(e.path)
+            return
         except Exception as e:
             log.error("Could not read %s: %s: %s",
                       path_for_log(path), type(e).__name__, e)
@@ -91,6 +129,7 @@ class FileIoMixin:
             if self._pending_open is not None:
                 pending, self._pending_open = self._pending_open, None
                 QTimer.singleShot(0, lambda: self.load_file(pending))
+        path, ds, prepared = opened.path, opened.ds, opened.prepared
 
         # Every way of switching files funnels through here, so this is the single
         # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
@@ -105,7 +144,7 @@ class FileIoMixin:
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
         # can be read against it and the Recent Problems dialog can carry it.
-        self._dataset_context = describe_dataset(ds, path)
+        self._dataset_context = describe_dataset(ds, path, opened.size)
         log.info("Opened %s", context_summary(self._dataset_context))
         filename = os.path.basename(path)
         self.setWindowTitle(f"{filename} — {self.APP_NAME}")
@@ -135,13 +174,16 @@ class FileIoMixin:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)
 
-        file_size = os.path.getsize(path)
         tag_count = len(ds)
         self.status_label.setText(
-            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
+            f"{path}   |   {opened.size:,} bytes   |   {tag_count} top-level tags"
         )
         self._add_to_recent(path)
-        self._scan_folder(path)
+        # The listing made before the read when it is reused: a Discard at the
+        # unsaved-edits prompt has closed the previous file, and with it the
+        # window's copy.
+        self._set_folder_files(
+            path, list(known) if opened.siblings is None else opened.siblings)
 
     def _show_image(self, prepared: PreparedImage | Exception):
         if isinstance(prepared, Exception):

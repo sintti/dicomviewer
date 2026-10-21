@@ -35,10 +35,13 @@ reviewing a series.
 | AC-008-9 | Activating previous or next loads the adjacent file and updates the position indicator. |
 | AC-008-10 | The shortcuts Alt+Left and Alt+Right invoke previous and next respectively. |
 | AC-008-11 | If the containing folder cannot be listed, the list degrades to the open file alone and the navigation controls are disabled. |
+| AC-008-12 | The folder is listed in one directory read, without a separate check per sibling, on the worker thread that reads the file (SRS-006). Previous and next reuse the list already made rather than listing the folder again; every other way of opening a file lists its folder afresh. |
+| AC-008-13 | If previous or next reaches a file deleted since the folder was listed, File Not Found is reported, the folder is listed again and the open file stays open. |
 
 ## Traceability
 
-- Implemented by `_scan_folder`, `_is_browsable`, `_natural_key`, `_update_nav_state`, `_navigate`.
+- Implemented by `list_siblings`, `_scan_folder`, `_set_folder_files`, `_is_browsable`, `_natural_key`, `_update_nav_state`, `_navigate`.
+- AC-008-12 and AC-008-13 (audit P2 item 17) are verified by TC-FOLDER-18 .. 21.
 - Constant: `DicomViewerApp.DICOM_EXTS = {".dcm", ".dicom"}`.
 - Related: SRS-009 (unsaved-change protection on switching).
 - Limitation: the list is rebuilt only when a file is loaded. Saving to a different folder per SRS-035 changes the current file without rescanning, leaving the position indicator and the previous/next targets pointing at the previous file's folder.

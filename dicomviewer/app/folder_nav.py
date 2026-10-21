@@ -8,6 +8,33 @@ from dicomviewer.diagnostics import get_logger, path_for_log
 log = get_logger(__name__)
 
 
+def list_siblings(path: str) -> list[str]:
+    """The browsable files beside *path*, *path* included, in natural order.
+
+    One directory read: ``os.scandir`` reports whether each entry is a file
+    from the listing itself on Windows and on most local filesystems, where a
+    separate ``isfile`` per sibling cost one round trip each on a network
+    share. Touches no widget, so it runs on the worker thread that opens the
+    file. Raises OSError when the folder cannot be listed.
+    """
+    folder = os.path.dirname(path)
+    files = []
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if not _is_browsable(entry.name):
+                continue
+            try:
+                if entry.is_file():
+                    files.append(os.path.join(folder, entry.name))
+            except OSError:
+                continue        # e.g. a link to somewhere unreachable
+    if path not in files:
+        # The open file has an unusual extension — include it anyway.
+        files.append(path)
+    files.sort(key=lambda p: _natural_key(os.path.basename(p)))
+    return files
+
+
 class FolderNavMixin:
     """The ◀ ▶ navigation over the browsable siblings of the open file."""
 
@@ -21,27 +48,20 @@ class FolderNavMixin:
 
     def _scan_folder(self, path: str):
         """Build the sorted list of sibling DICOM files and locate `path` in it."""
-        folder = os.path.dirname(path)
         try:
-            names = os.listdir(folder)
+            files = list_siblings(path)
         except OSError as e:
+            files = e
+        self._set_folder_files(path, files)
+
+    def _set_folder_files(self, path: str, files: "list[str] | OSError"):
+        """Adopt a listing made by :func:`list_siblings`, or the error it raised."""
+        if isinstance(files, OSError):
+            folder = os.path.dirname(path)
             log.warning("Folder %s could not be listed, so the open file is "
                         "the only sibling: %s: %s",
-                        path_for_log(folder), type(e).__name__, e)
-            self._folder_files = [path]
-            self._folder_index = 0
-            self._update_nav_state()
-            return
-
-        files = [
-            os.path.join(folder, n) for n in names
-            if self._is_browsable(n) and os.path.isfile(os.path.join(folder, n))
-        ]
-        if path not in files:
-            # The open file has an unusual extension — include it anyway.
-            files.append(path)
-        files.sort(key=lambda p: self._natural_key(os.path.basename(p)))
-
+                        path_for_log(folder), type(files).__name__, files)
+            files = [path]
         self._folder_files = files
         try:
             self._folder_index = files.index(path)
@@ -64,4 +84,11 @@ class FolderNavMixin:
         new_index = self._folder_index + delta
         if not (0 <= new_index < len(self._folder_files)):
             return
-        self.load_file(self._folder_files[new_index])   # guard runs inside load_file
+        target = self._folder_files[new_index]
+        # Stepping within the folder: the listing already made is reused
+        # rather than read again, which on a network share is the slow part.
+        self.load_file(target, rescan_folder=False)  # guard runs inside load_file
+        if self.current_file != target and not os.path.isfile(target):
+            # The sibling has gone since the folder was listed: list it again,
+            # so the controls stop offering it.
+            self._scan_folder(self.current_file or target)

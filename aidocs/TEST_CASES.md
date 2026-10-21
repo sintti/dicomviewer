@@ -2027,12 +2027,13 @@ methods monkeypatched; isolated `QSettings` scope. Temp files via `tmp_path`.
 - Expected: 2) length 10; the first-loaded file has been dropped; most-recent first — AC-005-4.
 - Deviation: PASS.
 
-**TC-OPEN-16 — Recent files: stale entries pruned on next add**
+**TC-OPEN-16 — Recent files: a stale entry is dropped when activating it finds the file gone**
 - Level Integration · Priority P2 · Traces SRS-005 AC-005-5
 - Fixtures: files A, B loaded (recent = [B, A]); delete A from disk; load C.
-- Steps: 1) after loading C, read `_get_recent()`; 2) separately, before loading C, open the Recent menu.
-- Expected: 1) `[C, B]` — A pruned because its file no longer exists — AC-005-5; 2) before the prune, A is still shown in the menu and activating it triggers the SRS-007 "File Not Found" path — AC-005-5.
+- Steps: 1) after loading C, read `_get_recent()` and open the Recent menu; 2) activate A.
+- Expected: 1) `[C, B, A]`, A still shown — loading C does not check the list against the disk — AC-005-5; 2) the SRS-007 "File Not Found" path runs and the list becomes `[C, B]` — AC-005-5.
 - Deviation: PASS.
+- Amended after Round 3 by audit P2 item 17, which moved the prune from "next add" to "activation", so an open no longer stats every recent entry.
 
 **TC-OPEN-17 — Recent menu: empty-state placeholder**
 - Level Integration · Priority P2 · Traces SRS-005 AC-005-8

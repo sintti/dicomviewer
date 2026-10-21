@@ -295,18 +295,18 @@ def test_TC_OPEN_16_recent_stale_entries_pruned(qtbot, qmb, tmp_path):
     app.load_file(b)
     os.remove(a)
 
-    # Before the prune: A still appears in the menu and activating it warns.
-    app._update_recent_menu()
+    # Opening another file does not check the list against the disk, so A
+    # still appears in the menu; activating it warns and drops it.
+    c = _dicom(tmp_path, "c.dcm")
+    app.load_file(c)
+    assert app._get_recent() == [c, b, a]
     texts = [act.text() for act in app.recent_menu.actions()]
     assert "a.dcm" in texts
     a_action = next(act for act in app.recent_menu.actions() if act.text() == "a.dcm")
     a_action.trigger()
     assert any(c[0] == "warning" and c[1][1] == "File Not Found" for c in calls)
-
-    # Loading C prunes the now-missing A.
-    c = _dicom(tmp_path, "c.dcm")
-    app.load_file(c)
     assert app._get_recent() == [c, b]
+    assert "a.dcm" not in [act.text() for act in app.recent_menu.actions()]
 
 
 # ── TC-OPEN-17 ───────────────────────────────────────────────────────────────
@@ -674,3 +674,52 @@ def test_TC_OPEN_36_a_decode_that_raises_still_opens_the_tags(qtbot, qmb, tmp_pa
     app.load_file(path)
     assert _describes(app, path)
     assert "decoder crashed" in app.image_panel._image_label.text()
+
+
+# ── TC-OPEN-37 .. 38 : fewer disk checks per open (audit P2 item 17) ────────
+
+def test_TC_OPEN_37_every_disk_access_of_an_open_runs_off_the_ui_thread(
+        qtbot, qmb, tmp_path, monkeypatch):
+    """Resolving the path, checking it, reading it, sizing it and listing its
+    folder all wait on a network share; none of them may block the window."""
+    from dicomviewer.app import folder_nav as navmod
+    qmb()
+    seen = {}
+
+    def spy(module, name):
+        real = getattr(module, name)
+
+        def wrapper(*a, **k):
+            seen.setdefault(name, set()).add(threading.current_thread())
+            return real(*a, **k)
+
+        monkeypatch.setattr(module, name, wrapper)
+
+    spy(fileiomod.os.path, "isfile")
+    spy(fileiomod.os.path, "getsize")
+    spy(navmod.os, "scandir")
+    path = _dicom(tmp_path)
+    app = _app(qtbot)
+    app.load_file(path)
+    assert _describes(app, path)
+    assert set(seen) == {"isfile", "getsize", "scandir"}
+    assert all(threading.main_thread() not in threads for threads in seen.values())
+
+
+def test_TC_OPEN_38_opening_does_not_check_the_other_recent_entries(
+        qtbot, qmb, tmp_path, monkeypatch):
+    """An entry on a disconnected share could take seconds to fail a stat, on
+    every open; the list is no longer pruned against the disk on an add."""
+    from dicomviewer.app import recent as recentmod
+    qmb()
+    app = _app(qtbot)
+    unreachable = [f"/net/gone/{n}.dcm" for n in range(3)]
+    app.settings.setValue("recent_files", unreachable)
+    real_isfile = recentmod.os.path.isfile
+    checked = []
+    monkeypatch.setattr(recentmod.os.path, "isfile",
+                        lambda p: checked.append(p) or real_isfile(p))
+    path = _dicom(tmp_path)
+    app.load_file(path)
+    assert not set(checked) & set(unreachable)
+    assert app._get_recent() == [path] + unreachable

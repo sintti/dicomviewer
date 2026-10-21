@@ -4,7 +4,7 @@ Headless QApplication; full main window; isolated QSettings. The sibling list is
 ``app._folder_files`` (resolved absolute paths); position is ``app._folder_index``;
 the toolbar indicator is ``app.nav_label``.
 
-TC-FOLDER-01 .. TC-FOLDER-17.
+TC-FOLDER-01 .. TC-FOLDER-21.
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def test_TC_FOLDER_04_unlistable_folder_single_file_nav_disabled(qtbot, tmp_path
     def boom(*a, **k):
         raise PermissionError("nope")
 
-    monkeypatch.setattr(navmod.os, "listdir", boom)
+    monkeypatch.setattr(navmod.os, "scandir", boom)
     app._scan_folder(app.current_file)
 
     assert app._folder_files == [app.current_file]
@@ -337,3 +337,82 @@ def test_TC_FOLDER_17_unreadable_file_costs_no_edits(qtbot, tmp_path, qmb, monke
     assert [c[1][1] for c in calls if c[0] == "critical"] == ["Error Reading File"]
     assert app._dataset is original
     assert app._modified is True
+
+
+# ── TC-FOLDER-18 .. 21 : fewer disk checks per open (audit P2 item 17) ──────
+
+def _three(tmp_path):
+    return [_dcm(tmp_path / n) for n in ("s1.dcm", "s2.dcm", "s3.dcm")]
+
+
+def _count_scandir(monkeypatch):
+    calls = []
+    real = navmod.os.scandir
+
+    def counting(*a, **k):
+        calls.append(a)
+        return real(*a, **k)
+
+    monkeypatch.setattr(navmod.os, "scandir", counting)
+    return calls
+
+
+def test_TC_FOLDER_18_stepping_to_a_sibling_reuses_the_listing(qtbot, tmp_path, monkeypatch):
+    """On a network share the folder read is the slow part of a step, and the
+    listing made when the folder was opened still holds."""
+    _three(tmp_path)
+    app = _app(qtbot)
+    calls = _count_scandir(monkeypatch)
+    app.load_file(str(tmp_path / "s1.dcm"))
+    assert len(calls) == 1
+    app._navigate(1)
+    app._navigate(1)
+    assert len(calls) == 1
+    assert os.path.basename(app.current_file) == "s3.dcm"
+    assert app.nav_label.text() == "3 / 3"
+    # Any other way of opening a file lists its folder afresh.
+    app.load_file(str(tmp_path / "s1.dcm"))
+    assert len(calls) == 2
+
+
+def test_TC_FOLDER_19_discarding_edits_on_a_step_keeps_the_listing(qtbot, tmp_path, qmb):
+    """Discard closes the old file, and its folder state, before the new one is
+    shown; the reused listing must not be the one that was just closed."""
+    qmb(SB.Discard)
+    _three(tmp_path)
+    app = _app(qtbot)
+    app.load_file(str(tmp_path / "s1.dcm"))
+    app._modified = True
+    app._navigate(1)
+    assert os.path.basename(app.current_file) == "s2.dcm"
+    assert app.nav_label.text() == "2 / 3"
+    assert app.next_action.isEnabled() and app.prev_action.isEnabled()
+
+
+def test_TC_FOLDER_20_a_sibling_deleted_since_the_listing_is_dropped(qtbot, tmp_path, qmb):
+    calls = qmb()
+    s1, s2, s3 = _three(tmp_path)
+    app = _app(qtbot)
+    app.load_file(s1)
+    os.remove(s2)
+    app._navigate(1)
+    assert [c[1][1] for c in calls if c[0] == "warning"] == ["File Not Found"]
+    assert app.current_file == s1
+    assert _names(app) == ["s1.dcm", "s3.dcm"]
+    assert app.nav_label.text() == "1 / 2"
+    app._navigate(1)
+    assert app.current_file == s3
+
+
+def test_TC_FOLDER_21_listing_does_not_stat_each_sibling(qtbot, tmp_path, monkeypatch):
+    """os.scandir says which entries are files; a separate isfile per sibling
+    was one network round trip each."""
+    _three(tmp_path)
+    (tmp_path / "sub").mkdir()
+
+    def no_isfile(*_a, **_k):
+        raise AssertionError("a sibling was checked with os.path.isfile")
+
+    monkeypatch.setattr(navmod.os.path, "isfile", no_isfile)
+    files = navmod.list_siblings(str(tmp_path / "s2.dcm"))
+    assert [os.path.basename(f) for f in files] == ["s1.dcm", "s2.dcm", "s3.dcm"]
