@@ -48,6 +48,9 @@ class DicomTagTree(QTreeWidget):
         self.setUniformRowHeights(True)
         self.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
         self._filter_text = ""      # the filter currently applied to the rows
+        # A row has changed since that filter was applied, so neither skipping
+        # an unchanged filter nor narrowing from its matches is safe.
+        self._rows_changed = False
         # Rows matching the filter in their own right, in document order, and
         # the position within them that next/previous steps through. Ancestors
         # kept visible for context are not matches and are not stepped onto.
@@ -64,7 +67,12 @@ class DicomTagTree(QTreeWidget):
         self.setFont(_monospace_font(12))
         self.itemDoubleClicked.connect(self._on_double_click)
 
+    def clear(self):
+        super().clear()
+        self._rows_changed = True
+
     def populate(self, dataset, parent_item=None):
+        self._rows_changed = True
         if parent_item is None:
             self.clear()
             self._filter_text = ""      # fresh tree: no filter is applied to it
@@ -159,6 +167,7 @@ class DicomTagTree(QTreeWidget):
 
     def refresh_row(self, item: QTreeWidgetItem, element):
         """Re-render one row's value after its element has been edited."""
+        self._rows_changed = True
         displayed = format_value(element)
         item.setText(3, displayed)
         self._store_search_text(item, element, displayed)
@@ -178,12 +187,28 @@ class DicomTagTree(QTreeWidget):
             return  # binary data is not editable
         self.edit_requested.emit(element, item)
 
-    def filter(self, text: str):
+    def filter(self, text: str, *, force: bool = False):
+        """Show the rows matching *text*, with their context; hide the rest.
+
+        A filter equal to the one applied is not run again unless *force*,
+        or a row has changed since.
+        """
         text = text.strip().lower()
+        force = force or self._rows_changed
+        if text == self._filter_text and not force:
+            return          # e.g. a trailing space typed: nothing would change
+        self._rows_changed = False
+        # Typing on to a query only narrows it: a row that did not match the
+        # shorter text cannot match the longer, so only the previous matches
+        # need their text tested. Held by id; the list keeps the items alive.
+        narrowing = bool(self._filter_text) and self._filter_text in text and not force
+        candidates = {id(item) for item in self._matches} if narrowing else None
         self._filter_text = text
         matches: list[QTreeWidgetItem] = []
 
         def match_item(item: QTreeWidgetItem) -> bool:
+            if candidates is not None and id(item) not in candidates:
+                return False
             for col in range(item.columnCount()):
                 if text in item.text(col).lower():
                     return True
@@ -223,7 +248,7 @@ class DicomTagTree(QTreeWidget):
     def reapply_filter(self):
         """Re-run the active filter, e.g. after a row's value changed."""
         if self._filter_text:
-            self.filter(self._filter_text)
+            self.filter(self._filter_text, force=True)
 
     # ── Match navigation ─────────────────────────────────────────────────────
 

@@ -6,7 +6,7 @@ a value past the display cap, and the contents of a binary block. ``DicomTagTree
 then matches against it and steps through the matches, and the window reports
 the count.
 
-TC-SEARCH-01 .. TC-SEARCH-29.
+TC-SEARCH-01 .. TC-SEARCH-33.
 """
 
 from __future__ import annotations
@@ -355,6 +355,7 @@ def test_TC_SEARCH_21_match_label_reports_total_then_position(qtbot):
     assert not win.next_match_action.isEnabled()
 
     win.filter_box.setText(NEEDLE)
+    qtbot.waitUntil(lambda: win.tag_tree.match_count > 0, timeout=2000)
     total = win.tag_tree.match_count
     assert win.match_label.text() == f"{total} matches"
     assert win.next_match_action.isEnabled()
@@ -364,7 +365,7 @@ def test_TC_SEARCH_21_match_label_reports_total_then_position(qtbot):
     assert win.match_label.text() == f"1 / {total}"
 
     win.filter_box.setText("no-such-text-anywhere")
-    assert win.match_label.text() == "No matches"
+    qtbot.waitUntil(lambda: win.match_label.text() == "No matches", timeout=2000)
     assert not win.next_match_action.isEnabled()
 
 
@@ -503,3 +504,73 @@ def test_TC_SEARCH_29_ascii_text_inside_binary_is_found_and_not_joined():
     text = search_text(DataElement(0x00091010, "OB", raw))
     lines = text.split("\n")
     assert "PATIENT-4711" in lines and "ACC-99" in lines
+
+
+# ── TC-SEARCH-30 .. 33 : the filter does not re-walk the tree per keystroke (audit P2 item 18)
+
+def test_TC_SEARCH_30_keystrokes_in_quick_succession_filter_once(qtbot):
+    win = DicomViewerApp()
+    qtbot.addWidget(win)
+    win.tag_tree.populate(_ds_with_needles())
+    calls = []
+    real = win.tag_tree.filter
+    win.tag_tree.filter = lambda text, **k: (calls.append(text), real(text, **k))[1]
+
+    for typed in ("f", "fi", "fin", "find"):
+        win.filter_box.setText(typed)
+    assert calls == []                              # still typing
+    qtbot.waitUntil(lambda: calls == ["find"], timeout=2000)
+    qtbot.wait(win.FILTER_DELAY_MS * 2)
+    assert calls == ["find"]
+    assert win.tag_tree.match_count == len(_NEEDLE_TAGS)
+
+
+@pytest.mark.parametrize("step", ["return", "next_action", "previous_action"])
+def test_TC_SEARCH_31_stepping_straight_after_typing_uses_what_was_typed(qtbot, step):
+    """AC-041-12 — a step does not wait for the pause: it applies the typed
+    filter first, so it lands on that filter's match, not the previous one's."""
+    win = DicomViewerApp()
+    qtbot.addWidget(win)
+    win.tag_tree.populate(_ds_with_needles())
+    win.filter_box.setText("findme-study")
+    {"return": win.filter_box.returnPressed.emit,
+     "next_action": win.next_match_action.trigger,
+     "previous_action": win.prev_match_action.trigger}[step]()
+    assert win.tag_tree.match_count == 1
+    assert win.tag_tree.currentItem().text(0) == "(0008,1030)"
+
+
+def test_TC_SEARCH_32_an_unchanged_filter_is_not_run_again():
+    """A trailing space changes the field but not the filter (AC-014-9)."""
+    tree = DicomTagTree()
+    tree.populate(_ds_with_needles())
+    tree.filter(NEEDLE)
+    emitted = []
+    tree.matches_changed.connect(lambda *a: emitted.append(a))
+    tree.filter(NEEDLE + " ")
+    assert emitted == []
+    tree.reapply_filter()                           # an edit still re-runs it
+    assert emitted == [(0, len(_NEEDLE_TAGS))]
+
+
+def test_TC_SEARCH_33_typing_on_narrows_to_what_a_fresh_filter_shows():
+    """Typing on to a query tests only the rows the shorter query matched;
+    the rows shown, expanded and matched are those a fresh filter gives."""
+    ds = ds_nested_sq(3)
+    ds.Manufacturer = "FINDME-MAKER"
+    ds.StudyDescription = "FINDME-STUDY"
+
+    def state(tree):
+        return ([(r.text(0), r.text(3), r.isHidden(), r.isExpanded()) for r in _all_rows(tree)],
+                [m.text(0) for m in tree._matches])
+
+    queries = ["f", "fi", "findme", "findme-s", "findme-st", "1", "12"]
+    typed = DicomTagTree()
+    typed.populate(ds)
+    for query in queries:
+        typed.filter(query)
+        fresh = DicomTagTree()
+        fresh.populate(ds)
+        fresh.filter(query)
+        assert state(typed)[1] == state(fresh)[1], query
+        assert [row[:3] for row in state(typed)[0]] == [row[:3] for row in state(fresh)[0]], query

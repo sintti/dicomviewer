@@ -480,7 +480,7 @@ def test_TC_TREE_23_load_file_clears_filter_without_rerunning_filter(qtbot, tmp_
 
     app.load_file(str(a))
     app.filter_box.setText("PatientName")   # user keystroke -> filter runs
-    assert calls and calls[-1] == "PatientName"
+    qtbot.waitUntil(lambda: bool(calls) and calls[-1] == "PatientName", timeout=2000)
 
     calls.clear()
     app.load_file(str(b))
@@ -488,7 +488,7 @@ def test_TC_TREE_23_load_file_clears_filter_without_rerunning_filter(qtbot, tmp_
     assert calls == []                      # clear did not re-run filter()
 
     app.filter_box.setText("z")             # control: a real keystroke still filters
-    assert calls == ["z"]
+    qtbot.waitUntil(lambda: calls == ["z"], timeout=2000)
 
 
 # ── TC-TREE-24 ───────────────────────────────────────────────────────────────

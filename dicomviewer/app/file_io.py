@@ -152,6 +152,7 @@ class FileIoMixin:
         self.filter_box.blockSignals(True)
         self.filter_box.clear()
         self.filter_box.blockSignals(False)
+        self._filter_timer.stop()           # typing meant for the previous tree
 
         # Each panel is filled on its own guard: one that cannot show this file
         # says so in place, and the rest of the switch -- status bar, Save,

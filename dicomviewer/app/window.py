@@ -7,7 +7,7 @@ state -- so that what is left here is construction and wiring.
 
 import os
 
-from PyQt6.QtCore import Qt, QSettings, QSize
+from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
@@ -44,6 +44,9 @@ class DicomViewerApp(
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
     APP_NAME = _APP_NAME
+    #: How long typing in the filter field must pause before the tree is
+    #: filtered, in milliseconds. Short enough to feel immediate.
+    FILTER_DELAY_MS = 150
 
     def __init__(self):
         super().__init__()
@@ -360,8 +363,15 @@ class DicomViewerApp(
         self.filter_box.setClearButtonEnabled(True)
         self.filter_box.setMinimumWidth(250)
         self.filter_box.textChanged.connect(self._on_filter_changed)
+        # Filtering walks the whole tree, which on a large enhanced multi-frame
+        # dataset takes long enough to make typing stutter, so keystrokes that
+        # arrive in quick succession are filtered once, when typing pauses.
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(self.FILTER_DELAY_MS)
+        self._filter_timer.timeout.connect(self._apply_filter)
         # Enter steps to the next match, the habit every search field teaches.
-        self.filter_box.returnPressed.connect(self.tag_tree.next_match)
+        self.filter_box.returnPressed.connect(self._next_match)
         toolbar.addWidget(self.filter_box)
 
         # Step through the matches. Laid out ▲ count ▼ to mirror the folder
@@ -372,7 +382,7 @@ class DicomViewerApp(
             + _key_hint(QKeySequence.StandardKey.FindPrevious))
         self.prev_match_action.setShortcut(QKeySequence.StandardKey.FindPrevious)
         self.prev_match_action.setEnabled(False)
-        self.prev_match_action.triggered.connect(self.tag_tree.previous_match)
+        self.prev_match_action.triggered.connect(self._previous_match)
         toolbar.addAction(self.prev_match_action)
 
         self.match_label = QLabel("")
@@ -386,7 +396,7 @@ class DicomViewerApp(
             "Next match" + _key_hint(QKeySequence.StandardKey.FindNext))
         self.next_match_action.setShortcut(QKeySequence.StandardKey.FindNext)
         self.next_match_action.setEnabled(False)
-        self.next_match_action.triggered.connect(self.tag_tree.next_match)
+        self.next_match_action.triggered.connect(self._next_match)
         toolbar.addAction(self.next_match_action)
 
         self.tag_tree.matches_changed.connect(self._on_matches_changed)
@@ -398,7 +408,32 @@ class DicomViewerApp(
     # ── Filter ────────────────────────────────────────────────────────────────
 
     def _on_filter_changed(self, text: str):
-        self.tag_tree.filter(text)
+        self._filter_timer.start()          # restarts it while typing goes on
+        # A step taken before the pause applies the pending filter first, so
+        # the step controls must not still be disabled from the last one.
+        pending = bool(text.strip())
+        self.prev_match_action.setEnabled(pending)
+        self.next_match_action.setEnabled(pending)
+
+    def _apply_filter(self):
+        self._filter_timer.stop()
+        self.tag_tree.filter(self.filter_box.text())
+        # Said here too: an unchanged filter is not re-run, so it emits nothing.
+        self._on_matches_changed(self.tag_tree.match_position,
+                                 self.tag_tree.match_count)
+
+    def _flush_filter(self):
+        """Apply typing still waiting on the timer, so a step sees what is typed."""
+        if self._filter_timer.isActive():
+            self._apply_filter()
+
+    def _next_match(self):
+        self._flush_filter()
+        self.tag_tree.next_match()
+
+    def _previous_match(self):
+        self._flush_filter()
+        self.tag_tree.previous_match()
 
     def _on_matches_changed(self, position: int, count: int):
         """Report the match set beside the filter field."""
