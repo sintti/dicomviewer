@@ -15,6 +15,8 @@ What is returned here is the full value, plus a ``strings(1)``-style reading of
 binary content, for the filter to match against alongside the four columns.
 """
 
+import re
+
 #: Longest search text kept for one element. Values are already in memory as
 #: part of the dataset, so this caps the *duplication*, not the dataset.
 MAX_SEARCH_LENGTH = 64 * 1024
@@ -28,7 +30,28 @@ DECODE_LIMIT = 64 * 1024
 #: decode into incidental fragments that match short queries by coincidence.
 MIN_PRINTABLE_RUN = 4
 
+#: Share of a binary value's bytes that must be printable single-byte text for
+#: it to be read as such (latin-1) rather than as binary. Random bytes score
+#: about three quarters, so this keeps the fallback to values that are text.
+TEXT_FRACTION = 0.9
+
 _PIXEL_DATA_TAG = (0x7FE0, 0x0010)
+
+# What ends a run: control characters (tab aside) and lone surrogates. Every
+# other character is kept. Matched by one character class, so the scan runs
+# in C rather than character by character in Python.
+_NOT_PRINTABLE = "\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f\\ud800-\\udfff"
+_TEXT_RUNS = re.compile("[^%s]{%d,}" % (_NOT_PRINTABLE, MIN_PRINTABLE_RUN))
+
+# Binary that is not text: printable ASCII only. Any other byte is a code
+# point only by accident, and counting it made most random bytes "text".
+_ASCII_RUNS = re.compile(rb"[\t\x20-\x7e]{%d,}" % MIN_PRINTABLE_RUN)
+
+# Single-byte text that is not UTF-8: printable latin-1, upper half included.
+_LATIN1_PRINTABLE = rb"\t\x20-\x7e\xa0-\xff"
+_LATIN1_RUNS = re.compile(rb"[%s]{%d,}" % (_LATIN1_PRINTABLE, MIN_PRINTABLE_RUN))
+_LATIN1_TEXT_BYTES = bytes(b for b in range(256)
+                           if re.match(rb"[%s\n\r]" % _LATIN1_PRINTABLE, bytes([b])))
 
 
 def printable_runs(text: str, min_run: int = MIN_PRINTABLE_RUN) -> str:
@@ -40,36 +63,50 @@ def printable_runs(text: str, min_run: int = MIN_PRINTABLE_RUN) -> str:
     cannot match across the gap between two of them, which would be a match on
     text that is not adjacent in the data.
     """
-    runs: list[str] = []
-    current: list[str] = []
+    pattern = (_TEXT_RUNS if min_run == MIN_PRINTABLE_RUN
+               else re.compile("[^%s]{%d,}" % (_NOT_PRINTABLE, min_run)))
+    return "\n".join(pattern.findall(text))
 
-    for char in text:
-        if char == "\t" or (char != "\n" and char.isprintable()):
-            current.append(char)
-            continue
-        if len(current) >= min_run:
-            runs.append("".join(current))
-        current = []
 
-    if len(current) >= min_run:
-        runs.append("".join(current))
+def _is_single_byte_text(raw: bytes) -> bool:
+    """True when nearly every byte of *raw* is printable latin-1 text.
 
-    return "\n".join(runs)
+    Trailing NUL and space padding is not counted either way.
+    """
+    body = raw.rstrip(b"\x00 ")
+    if not body:
+        return False
+    other = len(body.translate(None, _LATIN1_TEXT_BYTES))
+    return other <= (1 - TEXT_FRACTION) * len(body)
 
 
 def _text_from_bytes(raw: bytes) -> str:
-    """A best-effort text reading of binary content, or "" when not worth one."""
+    """A best-effort text reading of binary content, or "" when not worth one.
+
+    Content that is valid UTF-8 (ASCII included) is read as such. A value
+    that is not, but is nearly all printable single-byte text -- a private
+    text element in ISO_IR 100 read as UN, say -- is read as latin-1. Anything
+    else is binary, and only its printable ASCII runs are kept. Reading all
+    binary as latin-1, as this used to, made three bytes in four printable:
+    a blob became mostly runs of noise, which short queries matched by
+    coincidence.
+    """
     if not raw or len(raw) > DECODE_LIMIT:
         return ""
 
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        # latin-1 cannot raise: every byte maps to a code point. Genuinely
-        # binary content becomes mojibake, which printable_runs then discards.
-        text = raw.decode("latin-1")
+        pass
+    else:
+        return printable_runs(text)[:MAX_SEARCH_LENGTH]
 
-    return printable_runs(text)[:MAX_SEARCH_LENGTH]
+    if _is_single_byte_text(raw):
+        runs = _LATIN1_RUNS.findall(raw)
+        return "\n".join(run.decode("latin-1") for run in runs)[:MAX_SEARCH_LENGTH]
+
+    runs = _ASCII_RUNS.findall(raw)
+    return "\n".join(run.decode("ascii") for run in runs)[:MAX_SEARCH_LENGTH]
 
 
 def search_text(element) -> str:

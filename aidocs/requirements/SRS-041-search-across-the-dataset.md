@@ -49,7 +49,7 @@ place.
 | AC-041-1 | A query matches an element whose stored value contains it beyond the point at which the displayed value is truncated. |
 | AC-041-2 | A query matches text held inside a binary or UN element, whether that element's value is `bytes` or, following finding S3, a `str`. The row continues to *display* its byte-count caption. |
 | AC-041-3 | Pixel Data `(7FE0,0010)` is never read for search, whatever its size, and a sequence element contributes no search text of its own; each item's elements are rows in their own right and are searched as those. |
-| AC-041-4 | A binary value larger than the decode limit is not read at all. Text is taken from binary content as runs of at least `MIN_PRINTABLE_RUN` printable characters, and a query cannot match across the gap between two runs. |
+| AC-041-4 | A binary value larger than the decode limit is not read at all. Text is taken from binary content as runs of at least `MIN_PRINTABLE_RUN` printable characters, and a query cannot match across the gap between two runs. A value that is valid UTF-8 is read as UTF-8; one that is not, but whose bytes are nearly all (`TEXT_FRACTION`) printable single-byte text, is read as latin-1; any other value is binary, and only its printable ASCII runs are kept. |
 | AC-041-5 | An element that raises on value access yields no search text and does not raise; the remaining rows keep their own matches. |
 | AC-041-6 | Search text is retained on a row only when it differs from the displayed value, and is retained already case-folded. |
 | AC-041-7 | The match set contains the rows that match in their own right, in document order. An ancestor kept visible only for a descendant's context is not a match. |
@@ -89,9 +89,22 @@ five-kilobyte binary blobs, a keystroke costs about 7 ms.
 The binary reading is the heuristic `strings` uses, for the same reason: text
 embedded in binary content is worth finding and the bytes around it are not.
 Runs are newline-joined rather than concatenated so a query cannot match across
-material that is not adjacent in the data. UTF-8 is tried first and latin-1 is
-the fallback, which cannot raise; genuinely binary content becomes mojibake and
-the run filter then discards it.
+material that is not adjacent in the data. UTF-8 is tried first. Latin-1 is
+the fallback only for values that are nearly all printable single-byte text,
+such as a private text element in ISO_IR 100 that was read as UN. Every other
+non-UTF-8 value is binary, and only its printable ASCII runs are kept.
+
+Audit P2 item 19 changed this. Latin-1 used to be the fallback for every
+value, but three random bytes in four are printable latin-1, so the run filter
+did not discard binary content: it kept most of it as noise that short queries
+matched by coincidence. The runs were also found one character at a time in
+Python, on the UI thread, while the tree was being built. They are now found
+by a compiled regular expression. On random binary that keeps about a ninth
+of the text and is about five times faster, and on a UTF-8 JSON payload it is
+about fourteen times faster. Building a tree with 5,000 two-kilobyte private
+blobs fell from 2.1 s to 0.8 s. UTF-8 text embedded in otherwise binary
+content loses its non-ASCII characters at the edges of a run, as it did when
+latin-1 turned them into mojibake. Verified by TC-SEARCH-26 .. 29.
 
 This requirement is feature idea 15 from [`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md).
 Its "lookup by tag number or keyword" bullet needed no new mechanism: SRS-014

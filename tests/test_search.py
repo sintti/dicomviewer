@@ -6,7 +6,7 @@ a value past the display cap, and the contents of a binary block. ``DicomTagTree
 then matches against it and steps through the matches, and the window reports
 the count.
 
-TC-SEARCH-01 .. TC-SEARCH-25.
+TC-SEARCH-01 .. TC-SEARCH-29.
 """
 
 from __future__ import annotations
@@ -457,3 +457,49 @@ def test_TC_SEARCH_25_editing_to_a_short_value_clears_the_search_text():
 
     assert row.data(0, SEARCH_ROLE) is None
     assert row.text(3) == "short"
+
+
+# ── TC-SEARCH-26 .. 29 : binary content is read with less noise (audit P2 item 19)
+
+def _random_bytes(n, seed=19):
+    import numpy as np
+    raw = np.random.default_rng(seed).integers(0, 256, n, dtype=np.uint8).tobytes()
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw
+    raise AssertionError("fixture is wrong: random bytes decoded as UTF-8")
+
+
+def test_TC_SEARCH_26_random_binary_keeps_only_printable_ascii_runs():
+    """AC-041-4 — read as latin-1, three random bytes in four were printable,
+    so a binary blob became mostly runs of noise that short queries matched."""
+    raw = _random_bytes(8192)
+    text = search_text(DataElement(0x00091010, "UN", raw))
+    assert text.isascii()
+    runs = text.split("\n")
+    assert all(len(r) >= MIN_PRINTABLE_RUN for r in runs)
+    # About an eighth of what the latin-1 reading kept.
+    latin1 = printable_runs(raw.decode("latin-1"))
+    assert len(text) * 4 < len(latin1)
+
+
+def test_TC_SEARCH_27_single_byte_text_read_as_un_is_still_found():
+    """AC-041-4 — a private text element in ISO_IR 100 that lost its VR reads
+    as UN; it is nearly all printable latin-1, so it is read as that."""
+    raw = "Mäkinen^Erkka Öljymäki".encode("latin-1") + b"\x00"
+    assert "Mäkinen^Erkka Öljymäki" in search_text(DataElement(0x00091010, "UN", raw))
+
+
+def test_TC_SEARCH_28_utf8_text_keeps_its_non_ascii_characters():
+    payload = json.dumps({"operator": "Müller", "note": "ääkköset"},
+                         ensure_ascii=False).encode()
+    text = search_text(DataElement(0x3F931023, "UN", payload))
+    assert "Müller" in text and "ääkköset" in text
+
+
+def test_TC_SEARCH_29_ascii_text_inside_binary_is_found_and_not_joined():
+    raw = _random_bytes(512, seed=3)[:200] + b"\x00PATIENT-4711\x00" + b"\x01\x02ACC-99\x00"
+    text = search_text(DataElement(0x00091010, "OB", raw))
+    lines = text.split("\n")
+    assert "PATIENT-4711" in lines and "ACC-99" in lines
