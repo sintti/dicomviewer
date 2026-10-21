@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from dicomviewer.app.background import run_in_background
-from dicomviewer.core.values import tag_str, _set_element_value
+from dicomviewer.core.values import tag_str, set_element_value
 from dicomviewer.diagnostics import (
     context_summary, describe_dataset, get_logger, path_for_log,
 )
@@ -229,7 +229,7 @@ class FileIoMixin:
             return
 
         new_value = dlg.get_result_value()
-        _set_element_value(element, new_value)
+        set_element_value(element, new_value)
         # The tag and its VR, never the value: this is the line that says a
         # file was altered, and it has to be safe to send with the rest.
         log.info("Edited element %s VR %s", tag_str(element.tag), element.VR)

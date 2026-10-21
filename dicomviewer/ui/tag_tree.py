@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
 from dicomviewer.core.search import search_text
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
 from dicomviewer.diagnostics import get_logger
-from dicomviewer.platform import _monospace_font
+from dicomviewer.platform import monospace_font
 
 log = get_logger(__name__)
 
@@ -80,7 +80,7 @@ class DicomTagTree(QTreeWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.setColumnWidth(2, 240)
 
-        self.setFont(_monospace_font(12))
+        self.setFont(monospace_font(12))
         self.itemDoubleClicked.connect(self._on_double_click)
 
     def populate(self, dataset, parent_item=None):

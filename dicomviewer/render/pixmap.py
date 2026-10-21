@@ -11,7 +11,7 @@ from PyQt6.QtGui import QPixmap, QImage
 from dicomviewer.compat import apply_color_lut, apply_modality_lut
 
 
-def _window_value(v) -> float | None:
+def window_value(v) -> float | None:
     """First usable number from a WindowCenter/WindowWidth attribute, else None.
 
     Multi-valued windows are DICOM MultiValue/list; a bare ``str`` is not a
@@ -31,7 +31,7 @@ def _window_value(v) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
+def palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
     """Expand PALETTE COLOR indices to an 8-bit RGB frame via the dataset's LUT."""
     rgb = apply_color_lut(arr, ds)
     if rgb.dtype == np.uint8:
@@ -55,7 +55,7 @@ def _pixmap_bytes(pixmap: QPixmap) -> int:
     return pixmap.width() * pixmap.height() * max(pixmap.depth(), 8) // 8
 
 
-class _FramePixmaps:
+class FramePixmaps:
     """Lazily windowed, per-frame pixmap cache.
 
     Windowing and encoding a frame is the expensive part of the display path, so
@@ -116,8 +116,8 @@ def apply_rescale(arr: np.ndarray, ds) -> np.ndarray:
     if (arr.dtype.kind not in "iu" or arr.size == 0 or "ModalityLUTSequence" in ds
             or "RescaleSlope" not in ds or "RescaleIntercept" not in ds):
         return apply_modality_lut(arr, ds)
-    slope = _window_value(ds.RescaleSlope)
-    intercept = _window_value(ds.RescaleIntercept)
+    slope = window_value(ds.RescaleSlope)
+    intercept = window_value(ds.RescaleIntercept)
     if slope is None or intercept is None or slope == 0:
         return apply_modality_lut(arr, ds)
 

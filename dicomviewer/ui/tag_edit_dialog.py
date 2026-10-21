@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 from dicomviewer.core.values import (
     BINARY_VRS, NUMERIC_VRS, parse_edit_str, tag_str, value_to_edit_str,
 )
-from dicomviewer.platform import _monospace_font
+from dicomviewer.platform import monospace_font
 from dicomviewer.ui.plain_text import plain_label
 
 
@@ -55,7 +55,7 @@ class TagEditDialog(QDialog):
         elif vr == "SQ":
             layout.addWidget(QLabel("Sequence items as DICOM JSON (array of objects, one per item):"))
             self._edit_widget = QPlainTextEdit()
-            self._edit_widget.setFont(_monospace_font(11))
+            self._edit_widget.setFont(monospace_font(11))
             self._edit_widget.setMinimumHeight(320)
             try:
                 seq_list = [json.loads(item.to_json()) for item in (self._element.value or [])]
@@ -71,7 +71,7 @@ class TagEditDialog(QDialog):
                 layout.addWidget(QLabel(hint))
             layout.addWidget(QLabel("Value:"))
             self._edit_widget = QLineEdit()
-            self._edit_widget.setFont(_monospace_font(12))
+            self._edit_widget.setFont(monospace_font(12))
             self._edit_widget.setText(value_to_edit_str(self._element.value))
             layout.addWidget(self._edit_widget)
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from PyQt6.QtGui import QFont, QFontDatabase, QKeySequence
 
 
-def _monospace_font(point_size: int) -> QFont:
+def monospace_font(point_size: int) -> QFont:
     """The platform's own fixed-pitch UI face at the given size.
 
     A specific macOS face was hardcoded here, which resolves to a proportional
@@ -22,13 +22,13 @@ def _monospace_font(point_size: int) -> QFont:
     return font
 
 
-def _key_hint(sequence) -> str:
+def key_hint(sequence) -> str:
     """Render a shortcut in the platform's own key notation, e.g. " (Ctrl+O)"."""
     text = QKeySequence(sequence).toString(QKeySequence.SequenceFormat.NativeText)
     return f" ({text})" if text else ""
 
 
-def _resource_path(name: str) -> str:
+def resource_path(name: str) -> str:
     """Resolve a bundled resource path for dev runs and both frozen builds.
 
     The three layouts put resources in three different places, and only one of

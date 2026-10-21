@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 from dicomviewer.diagnostics import (
     clear_problems, current_state, diagnostics_report, recent_problems,
 )
-from dicomviewer.platform import _monospace_font
+from dicomviewer.platform import monospace_font
 from dicomviewer.ui.plain_text import plain_label, plain_tooltip
 
 
@@ -44,7 +44,7 @@ class ProblemsDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setFont(_monospace_font(11))
+        self.table.setFont(monospace_font(11))
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)

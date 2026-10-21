@@ -21,7 +21,7 @@ from pydicom.dataelem import DataElement
 from PyQt6.QtWidgets import QDialog, QFileDialog
 
 from dicomviewer.app import file_io as fileiomod
-from dicomviewer.core.values import _set_element_value, parse_edit_str
+from dicomviewer.core.values import set_element_value, parse_edit_str
 from dicomviewer.app.window import DicomViewerApp
 from factory import ds_flat_multivr, ds_min, ds_topcon
 
@@ -315,7 +315,7 @@ def test_TC_SAVE_14_round_trip_fidelity_all_vr_families_and_na(qtbot, tmp_path, 
         0x00280030: ["1", "n/a", "3"],       # DS multi-value with n/a
     }
     for tag, val in edits.items():
-        _set_element_value(app._dataset[tag], val)
+        set_element_value(app._dataset[tag], val)
 
     out = tmp_path / "out.dcm"
     app._dataset.save_as(str(out), enforce_file_format=False)
@@ -395,7 +395,7 @@ def test_TC_SAVE_17_every_value_the_editor_accepts_can_be_written(tmp_path):
     for offset, (vr, text) in enumerate(entries):
         element = DataElement(0x00091010 + offset, vr, None)
         ds.add(element)
-        _set_element_value(element, parse_edit_str(text, vr))
+        set_element_value(element, parse_edit_str(text, vr))
 
     out = tmp_path / "out.dcm"
     ds.save_as(str(out), enforce_file_format=False)             # must not raise
@@ -443,7 +443,7 @@ def test_TC_SAVE_19_save_through_a_link_writes_the_file_it_names(qtbot, tmp_path
     link.symlink_to(real)
     app = _app(qtbot)
     app.load_file(real)
-    _set_element_value(app._dataset[0x00100010], "Linked^Edit")
+    set_element_value(app._dataset[0x00100010], "Linked^Edit")
     app._modified = True
 
     qfd(link)
@@ -497,7 +497,7 @@ def test_TC_SAVE_21_untouched_values_are_written_back_as_they_were(tmp_path):
         ds.add(element)
         tags.append(element.tag)
         before = value_to_edit_str(element.value)
-        _set_element_value(element, parse_edit_str(before, vr))
+        set_element_value(element, parse_edit_str(before, vr))
 
     out = tmp_path / "out.dcm"
     ds.save_as(str(out), enforce_file_format=False)

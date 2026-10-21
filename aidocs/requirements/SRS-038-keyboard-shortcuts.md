@@ -37,7 +37,7 @@ specific bindings for the common operations.
 ## Traceability
 
 - Implemented in `DicomViewerApp._setup_menus` and `DicomViewerApp._setup_toolbar`, using `QKeySequence.StandardKey` for the file, find and search-stepping commands and literal sequences for the view and folder-navigation commands.
-- Tooltip hints are rendered by `dicomviewer.platform._key_hint`, which asks Qt
+- Tooltip hints are rendered by `dicomviewer.platform.key_hint`, which asks Qt
   for `NativeText` rather than stating key names itself.
 
 ## History

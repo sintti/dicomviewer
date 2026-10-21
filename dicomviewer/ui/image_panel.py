@@ -13,15 +13,15 @@ from PyQt6.QtWidgets import (
 )
 
 from dicomviewer.compat import (
-    _DECODER_CONVERTS_YBR, convert_color_space, release_decoded_pixels,
+    DECODER_CONVERTS_YBR, convert_color_space, release_decoded_pixels,
 )
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.limits import (
     MAX_DECODED_BYTES, declared_pixel_bytes, pixel_size_refusal,
 )
-from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
+from dicomviewer.render.pdf import is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
-    _FramePixmaps, _palette_to_rgb8, _window_value, apply_rescale,
+    FramePixmaps, palette_to_rgb8, window_value, apply_rescale,
 )
 from dicomviewer.ui.plain_text import plain_label
 
@@ -207,7 +207,7 @@ class DicomImagePanel(QWidget):
         self._ww_slider.blockSignals(False)
 
     def _rebuild_pixmaps(self):
-        self._pixmaps = _FramePixmaps(
+        self._pixmaps = FramePixmaps(
             self._raw_frames, self._wc, self._ww, self._is_color)
         if self._raw_frames:
             # Render the visible frame eagerly so a frame the renderer cannot
@@ -297,7 +297,7 @@ def _auto_window_values(frame) -> tuple[float, float]:
 def prepare_image(ds) -> PreparedImage:
     """Decode *ds* into display frames. Touches no widget: safe off the UI thread."""
     # ── Encapsulated PDF takes priority ──
-    if _is_encapsulated_pdf(ds):
+    if is_encapsulated_pdf(ds):
         return _prepare_pdf(ds)
 
     # ── Decode pixel data ──
@@ -341,7 +341,7 @@ def prepare_image(ds) -> PreparedImage:
     # through the LUT here or the renderer would paint the raw indices as grey.
     if photometric == "PALETTE COLOR":
         try:
-            arr = _palette_to_rgb8(arr, ds)
+            arr = palette_to_rgb8(arr, ds)
         except Exception as e:
             log.warning("PALETTE COLOR LUT could not be applied: %s: %s",
                         type(e).__name__, e)
@@ -349,7 +349,7 @@ def prepare_image(ds) -> PreparedImage:
                                  message=f"Cannot render image:\n{e}")
 
     # Convert YBR colour space → RGB
-    if photometric in ("YBR_FULL", "YBR_FULL_422") and not _DECODER_CONVERTS_YBR:
+    if photometric in ("YBR_FULL", "YBR_FULL_422") and not DECODER_CONVERTS_YBR:
         try:
             arr = convert_color_space(arr, photometric, "RGB")
         except Exception as e:
@@ -394,8 +394,8 @@ def prepare_image(ds) -> PreparedImage:
         return PreparedImage(frames=frames, is_color=True)
 
     # ── Window / Level defaults ──
-    wc = _window_value(getattr(ds, "WindowCenter", None))
-    ww = _window_value(getattr(ds, "WindowWidth", None))
+    wc = window_value(getattr(ds, "WindowCenter", None))
+    ww = window_value(getattr(ds, "WindowWidth", None))
     if wc is not None and ww is not None:
         if mono1_pivot is not None:
             wc = mono1_pivot - wc

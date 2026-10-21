@@ -5,12 +5,12 @@ No ``QApplication``. Covers:
   tag_str               TC-TSTR-01
   value_to_edit_str     TC-VES-01, TC-VES-02
   _lenient_float        TC-LF-01 .. TC-LF-03
-  _is_na / _has_na      TC-ISNA-01, TC-ISNA-02
-  _parse_sector_value   TC-PSV-01 .. TC-PSV-04
-  _set_element_value    TC-SEV-01 .. TC-SEV-03
+  is_na / _has_na      TC-ISNA-01, TC-ISNA-02
+  parse_sector_value   TC-PSV-01 .. TC-PSV-04
+  set_element_value    TC-SEV-01 .. TC-SEV-03
   parse_edit_str        TC-PARSE-01 .. TC-PARSE-20
-  _natural_key          TC-NKEY-01, TC-NKEY-02
-  _is_browsable         TC-BROW-01 .. TC-BROW-04
+  natural_key          TC-NKEY-01, TC-NKEY-02
+  is_browsable         TC-BROW-01 .. TC-BROW-04
 
 Each test names the TC id and the acceptance criteria it traces.
 """
@@ -23,10 +23,10 @@ from pydicom.dataset import Dataset
 from pydicom.multival import MultiValue
 from pydicom.sequence import Sequence
 
-from dicomviewer.core.paths import _is_browsable, _natural_key
+from dicomviewer.core.paths import is_browsable, natural_key
 from dicomviewer.core.values import (
     format_value, tag_str, value_to_edit_str, _lenient_float,
-    _is_na, _has_na, _parse_sector_value, _set_element_value, parse_edit_str,
+    is_na, _has_na, parse_sector_value, set_element_value, parse_edit_str,
     NA_VALUE,
 )
 
@@ -155,7 +155,7 @@ def test_TC_LF_03_non_numeric_raises(bad):
         _lenient_float(bad)
 
 
-# ── _is_na() / _has_na() — SRS-020 ───────────────────────────────────────────
+# ── is_na() / _has_na() — SRS-020 ───────────────────────────────────────────
 
 @pytest.mark.parametrize("value,expected", [
     ("n/a", True), ("N/A", True), (" N/a ", True),
@@ -163,7 +163,7 @@ def test_TC_LF_03_non_numeric_raises(bad):
 ])
 def test_TC_ISNA_01_scalar_marker(value, expected):
     """TC-ISNA-01 — Scalar marker recognised case/whitespace-insensitively (AC-020-1)."""
-    assert _is_na(value) is expected
+    assert is_na(value) is expected
 
 
 @pytest.mark.parametrize("value,expected", [
@@ -174,19 +174,19 @@ def test_TC_ISNA_02_has_na_scans_multivalue(value, expected):
     assert _has_na(value) is expected
 
 
-# ── _parse_sector_value() — SRS-020 / SRS-030 / SRS-031 ──────────────────────
+# ── parse_sector_value() — SRS-020 / SRS-030 / SRS-031 ──────────────────────
 
 @pytest.mark.parametrize("value,expected", [("85", 85.0), ("85.4", 85.4), (85, 85.0)])
 def test_TC_PSV_01_numeric_string_to_float(value, expected):
     """TC-PSV-01 — Numeric string parses to float (AC-030-7)."""
-    r = _parse_sector_value(value)
+    r = parse_sector_value(value)
     assert r == expected and isinstance(r, float)
 
 
 @pytest.mark.parametrize("value", ["n/a", " N/A "])
 def test_TC_PSV_02_na_marker_preserved(value):
     """TC-PSV-02 — n/a marker returns the fixed NA_VALUE literal, not normalised (AC-020-6)."""
-    r = _parse_sector_value(value)
+    r = parse_sector_value(value)
     assert r == NA_VALUE == "n/a"
     assert not isinstance(r, float)
 
@@ -194,31 +194,31 @@ def test_TC_PSV_02_na_marker_preserved(value):
 def test_TC_PSV_03_no_value_result_is_caller_guard():
     """TC-PSV-03 — the "no value" result comes from the caller's guard, not this function."""
     with pytest.raises(TypeError):
-        _parse_sector_value(None)
+        parse_sector_value(None)
     with pytest.raises(ValueError):
-        _parse_sector_value("")
+        parse_sector_value("")
 
 
 @pytest.mark.parametrize("value", ["eighty", "1,2,3"])
 def test_TC_PSV_04_unconvertible_value_raises(value):
     """TC-PSV-04 — unconvertible sector value raises ValueError (caught by the caller loop)."""
     with pytest.raises(ValueError):
-        _parse_sector_value(value)
+        parse_sector_value(value)
 
 
-# ── _set_element_value() — SRS-020 · regression against Q2 ────────────────────
+# ── set_element_value() — SRS-020 · regression against Q2 ────────────────────
 
 def test_TC_SEV_01_marker_free_uses_validated_path():
     """TC-SEV-01 — Marker-free value uses the normal validated path (AC-020-5)."""
     e = DataElement(0x00281050, "DS", None)
-    _set_element_value(e, [40, 400])
+    set_element_value(e, [40, 400])
     assert [float(x) for x in e.value] == [40.0, 400.0]
 
 
 def test_TC_SEV_02_na_in_numeric_vr_bypasses_validation():
     """TC-SEV-02 — n/a in a numeric VR bypasses validation via _value (AC-020-2/4, finding Q2)."""
     e = DataElement(0x00281050, "DS", "100")
-    _set_element_value(e, "n/a")            # must not raise
+    set_element_value(e, "n/a")            # must not raise
     assert e._value == "n/a"
     assert e.value == "n/a"
 
@@ -228,7 +228,7 @@ def test_TC_SEV_03_mixed_numeric_and_marker_multivalue():
     # The realistic upstream value is what parse_edit_str produces: an all-str
     # MultiValue with the marker preserved.
     value = parse_edit_str("1\\n/a\\3", "DS")
-    _set_element_value(e := DataElement(0x00281050, "DS", None), value)
+    set_element_value(e := DataElement(0x00281050, "DS", None), value)
     parts = list(e.value)
     assert len(parts) == 3
     assert all(isinstance(p, str) for p in parts)
@@ -423,45 +423,45 @@ def test_TC_PARSE_20_at_accepts_the_form_it_is_shown_in():
     with pytest.raises(ValueError, match="gggg,eeee"):
         parse_edit_str("PatientName", "AT")
 
-# ── _natural_key() — SRS-008 ─────────────────────────────────────────────────
+# ── natural_key() — SRS-008 ─────────────────────────────────────────────────
 
 def test_TC_NKEY_01_number_aware_ordering():
     """TC-NKEY-01 — Number-aware ordering: file2 before file10 (AC-008-6)."""
     names = ["file10", "file2", "file1", "file20"]
-    assert sorted(names, key=_natural_key) == ["file1", "file2", "file10", "file20"]
+    assert sorted(names, key=natural_key) == ["file1", "file2", "file10", "file20"]
 
 
 def test_TC_NKEY_02_mixed_alpha_numeric_case_folded():
     """TC-NKEY-02 — Mixed alpha/numeric segments; alpha runs compared case-folded (AC-008-6)."""
     names = ["IMG_9", "img_10", "IMG_1", "scan", "scan2"]
-    ordered = sorted(names, key=_natural_key)
+    ordered = sorted(names, key=natural_key)
     assert ordered == ["IMG_1", "IMG_9", "img_10", "scan", "scan2"]
 
 
-# ── _is_browsable() — SRS-008 ────────────────────────────────────────────────
+# ── is_browsable() — SRS-008 ────────────────────────────────────────────────
 
 @pytest.mark.parametrize("name", ["a.dcm", "a.DCM", "a.Dicom", "a.DICOM"])
 def test_TC_BROW_01_dicom_extensions_any_case(name):
     """TC-BROW-01 — .dcm / .dicom in any case are browsable (AC-008-1)."""
-    assert _is_browsable(name) is True
+    assert is_browsable(name) is True
 
 
 @pytest.mark.parametrize("name", ["IM000001", "scan"])
 def test_TC_BROW_02_extensionless_browsable(name):
     """TC-BROW-02 — Extensionless files are browsable (AC-008-2)."""
-    assert _is_browsable(name) is True
+    assert is_browsable(name) is True
 
 
 @pytest.mark.parametrize("name", [".DS_Store", ".hidden", ".a.dcm"])
 def test_TC_BROW_03_dotfiles_excluded(name):
     """TC-BROW-03 — Dotfiles are excluded (AC-008-3)."""
-    assert _is_browsable(name) is False
+    assert is_browsable(name) is False
 
 
 @pytest.mark.parametrize("name", ["notes.txt", "preview.png", "archive.zip"])
 def test_TC_BROW_04_unrelated_extensions_excluded(name):
     """TC-BROW-04 — Unrelated extensions are excluded (AC-008-1 by exclusion)."""
-    assert _is_browsable(name) is False
+    assert is_browsable(name) is False
 
 
 

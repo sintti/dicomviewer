@@ -532,19 +532,19 @@ def test_TC_IMG_35_wl_change_rewindows_only_visible_frame(qtbot):
 # ── TC-IMG-36..38 : encapsulated-PDF detection ──────────────────────────────
 
 def test_TC_IMG_36_encap_pdf_detected_by_sop_class():
-    assert pdfmod._is_encapsulated_pdf(ds_encap_pdf(pages=1)) is True
+    assert pdfmod.is_encapsulated_pdf(ds_encap_pdf(pages=1)) is True
 
 
 def test_TC_IMG_37_encap_pdf_detected_by_mime_substring():
     ds = ds_min()
     ds.MIMETypeOfEncapsulatedDocument = "Application/PDF"
-    assert pdfmod._is_encapsulated_pdf(ds) is True
+    assert pdfmod.is_encapsulated_pdf(ds) is True
 
 
 def test_TC_IMG_38_encap_pdf_detected_by_magic_bytes():
     ds = ds_min()
     ds.add(DataElement(0x00420011, "OB", b"%PDF-1.7 rest"))
-    assert pdfmod._is_encapsulated_pdf(ds) is True
+    assert pdfmod.is_encapsulated_pdf(ds) is True
 
 
 # ── TC-IMG-39 ────────────────────────────────────────────────────────────────

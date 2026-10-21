@@ -3,7 +3,7 @@
 import os
 import time
 
-from dicomviewer.core.paths import _is_browsable, _natural_key
+from dicomviewer.core.paths import is_browsable, natural_key
 from dicomviewer.diagnostics import get_logger, path_for_log
 
 log = get_logger(__name__)
@@ -43,7 +43,7 @@ class FolderNavMixin:
             # one directory read rather than a stat per file.
             with os.scandir(folder) as entries:
                 files = [entry.path for entry in entries
-                         if _is_browsable(entry.name) and entry.is_file()]
+                         if is_browsable(entry.name) and entry.is_file()]
         except OSError as e:
             log.warning("Folder %s could not be listed, so the open file is "
                         "the only sibling: %s: %s",
@@ -57,7 +57,7 @@ class FolderNavMixin:
         if path not in files:
             # The open file has an unusual extension — include it anyway.
             files.append(path)
-        files.sort(key=lambda p: _natural_key(os.path.basename(p)))
+        files.sort(key=lambda p: natural_key(os.path.basename(p)))
 
         self._folder_scan = (folder, stamp, time.monotonic()) if stamp is not None else None
         self._folder_files = files

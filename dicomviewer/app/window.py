@@ -22,7 +22,7 @@ from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
     EDITING_ENV, EditingMode, resolve_editing, set_editing_mode,
 )
-from dicomviewer.platform import _key_hint
+from dicomviewer.platform import key_hint
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
@@ -329,7 +329,7 @@ class DicomViewerApp(
 
         open_btn = QAction("Open…", self)
         open_btn.setToolTip(
-            "Open DICOM file" + _key_hint(QKeySequence.StandardKey.Open))
+            "Open DICOM file" + key_hint(QKeySequence.StandardKey.Open))
         open_btn.triggered.connect(self.open_file_dialog)
         toolbar.addAction(open_btn)
 
@@ -338,7 +338,7 @@ class DicomViewerApp(
         # Browse between DICOM files in the same folder
         self.prev_action = QAction("◀", self)
         self.prev_action.setToolTip(
-            "Previous file in folder" + _key_hint("Alt+Left"))
+            "Previous file in folder" + key_hint("Alt+Left"))
         self.prev_action.setShortcut("Alt+Left")
         self.prev_action.setEnabled(False)
         self.prev_action.triggered.connect(lambda: self._navigate(-1))
@@ -352,7 +352,7 @@ class DicomViewerApp(
 
         self.next_action = QAction("▶", self)
         self.next_action.setToolTip(
-            "Next file in folder" + _key_hint("Alt+Right"))
+            "Next file in folder" + key_hint("Alt+Right"))
         self.next_action.setShortcut("Alt+Right")
         self.next_action.setEnabled(False)
         self.next_action.triggered.connect(lambda: self._navigate(1))
@@ -381,7 +381,7 @@ class DicomViewerApp(
         self.prev_match_action = QAction("▲", self)
         self.prev_match_action.setToolTip(
             "Previous match"
-            + _key_hint(QKeySequence.StandardKey.FindPrevious))
+            + key_hint(QKeySequence.StandardKey.FindPrevious))
         self.prev_match_action.setShortcut(QKeySequence.StandardKey.FindPrevious)
         self.prev_match_action.setEnabled(False)
         self.prev_match_action.triggered.connect(self._previous_match)
@@ -395,7 +395,7 @@ class DicomViewerApp(
 
         self.next_match_action = QAction("▼", self)
         self.next_match_action.setToolTip(
-            "Next match" + _key_hint(QKeySequence.StandardKey.FindNext))
+            "Next match" + key_hint(QKeySequence.StandardKey.FindNext))
         self.next_match_action.setShortcut(QKeySequence.StandardKey.FindNext)
         self.next_match_action.setEnabled(False)
         self.next_match_action.triggered.connect(self._next_match)
