@@ -1,3 +1,4 @@
 # Windows build dependencies
 -r requirements.txt
-pyinstaller>=6.0.0
+# Pinned: the bootloader it builds ships in the installer. Upgrade deliberately.
+pyinstaller==6.22.3

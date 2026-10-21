@@ -84,7 +84,7 @@ an inspector, with editing as the exception.
 | Item | Why |
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
-| 6 monetisation | 2 has built its seam; what remains is the regulatory question and the dependency licensing decision below, both unanswered. |
+| 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. The dependency licences are settled (permissive; see below). |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
 ### Dependencies worth remembering
@@ -305,47 +305,35 @@ forgery infeasible and keeping honest customers honest. No obfuscation.
 **Regulatory framing belongs in this research.** Selling a tool that edits
 clinical data raises questions this backlog does not attempt to answer.
 
-### Decision required before commercialisation: dependency licences
+### Dependency licences: decided, permissive
 
-**Status:** Deferred (decided 2026-10-21: keep the current dependencies for
-now). This must be settled before any build is sold or distributed under
-closed-source terms.
+**Status:** Decided 2026-10-21 — permissive. Done, except the application's
+own LICENSE file, which waits on the choice of licence (MIT or Apache-2.0) and
+copyright holder.
 
 The installers bundle every dependency, so their licences govern what is
-shipped:
+shipped. PyMuPDF (AGPL-3.0) and PyQt6 (GPL-3.0) would each have obliged the
+whole application to be released under their terms, which also defeats the
+paid-editing model above. Both were replaced:
 
-| Dependency | Licence | Obligation when installers are distributed |
+| Dependency | Licence | In place of |
 |---|---|---|
-| PyMuPDF (`fitz`) | AGPL-3.0, or Artifex commercial | The whole application's source, under the AGPL |
-| PyQt6 | GPL-3.0, or Riverbank commercial | The whole application's source, under the GPL |
-| pydicom, numpy | MIT / BSD | Keep their notices |
+| pypdfium2 (PDFium) | BSD-3-Clause / Apache-2.0 | PyMuPDF, AGPL-3.0 |
+| PySide6-Essentials, shiboken6 | LGPL-3.0 | PyQt6, GPL-3.0 |
+| pydicom, numpy, cryptography | MIT / BSD / Apache-2.0 | — |
 
-Under either copyleft licence the application may still be sold, but buyers
-receive the source and may remove a licence check and share the result, which
-defeats the paid-editing model above. The repository also has no LICENSE file
-yet, so its own terms are undefined.
+The LGPL lets the application keep a licence of its own as long as Qt stays a
+separate, replaceable library, as it is in the PyInstaller and py2app bundles,
+and the bundle says so and where Qt's source is: every installer now carries
+THIRD_PARTY_NOTICES.txt (packaging/third_party_notices.py), and
+tests/test_release_inputs.py fails if an AGPL or GPL-only library comes back.
 
-Options:
+What waited on this decision is done: the PDF half of P1 item 8 (pages drawn
+on demand, page-count and page-size limits; #26), and P1 item 10 (`import fitz`
+gone with PyMuPDF; release builds from a hashed lock file).
 
-1. **Open source** under the GPL/AGPL: no cost, no code change; add a LICENSE
-   file. Paid features become hard to enforce.
-2. **Buy commercial licences** from Artifex (PyMuPDF, quote on request) and
-   Riverbank (PyQt6, per developer). No code change.
-3. **Switch to permissive libraries:** PyMuPDF → `pypdfium2` (Apache/BSD; one
-   module, `render/pdf.py`, plus the spec, `setup.py` and the PDF tests), and
-   PyQt6 → PySide6 (LGPL; near-identical API, a mechanical port touching every
-   UI module; Qt must stay a replaceable shared library in the bundles).
-
-Work waiting on this decision (code audit, 2026-10-20):
-
-- **P1 item 8, PDF half:** render encapsulated-PDF pages on demand and cap the
-  page count and page size. Write it once, on whichever PDF library stays.
-- **P1 item 10:** replace `import fitz` (deprecated in PyMuPDF 2.x) and pin
-  the dependencies for release builds.
-- **Item 26:** this licensing finding itself.
-
-Have the final arrangement checked by someone qualified before selling;
-the summary above is orientation, not legal advice.
+Have the final arrangement checked by someone qualified before selling; the
+summary above is orientation, not legal advice.
 
 ## 7. Anonymisation / de-identification
 

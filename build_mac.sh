@@ -61,6 +61,9 @@ fi
 PYTHON="$VENV/bin/python"
 echo ""
 echo "▸ Installing / verifying dependencies…"
+# The locked versions first, as the installer workflow does, so a local build
+# bundles exactly what CI's would; then the build and test tools.
+"$PYTHON" -m pip install --require-hashes --no-deps -r requirements-lock.txt --quiet
 "$PYTHON" -m pip install -r requirements-mac.txt -r requirements-dev.txt --quiet
 
 # ── Clean ─────────────────────────────────────────────────────────────────────

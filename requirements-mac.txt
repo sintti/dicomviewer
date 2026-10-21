@@ -1,6 +1,7 @@
 # macOS build dependencies
 -r requirements.txt
-py2app>=0.28.0
+# Pinned: its bootstrap ships in the bundle. Upgrade deliberately.
+py2app==0.28.10
 # py2app (through 0.28.10) calls distutils' spawn(..., verbose=) and
 # copy_file(..., dry_run); setuptools 81 dropped dry_run and 84 dropped verbose
 # from its vendored distutils, which fails the build at byte-compilation.

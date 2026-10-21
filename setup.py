@@ -12,12 +12,20 @@ Then copy dist/DicomViewer.app to /Applications.
 """
 
 import re
+import sys
 from pathlib import Path
 
 from setuptools import setup
 
 APP = ["main.py"]
 DATA_FILES = ["icon.svg"]
+if "py2app" in sys.argv:
+    # The licences of everything bundled, written from the versions installed
+    # for this build. Only when building: the tests run this file for its
+    # metadata, and must not write anything.
+    import runpy
+    DATA_FILES.append(str(runpy.run_path("packaging/third_party_notices.py")["write_notices"](
+        "build/THIRD_PARTY_NOTICES.txt")))
 
 
 def _read_version():
