@@ -24,10 +24,10 @@ header.
 
 | Theme | Items |
 |---|---|
-| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · 20 raw inspector · 9 diff |
+| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · 21 SOP class in strip · 20 raw inspector · 22 side by side · 9 diff |
 | Trusting the display | 17 display fundamentals · 18 ophthalmic specifics |
 | Naming the unknown | 3 private dictionaries |
-| Working at scale | 14 study/series browsing · 8 batch · 10 export |
+| Working at scale | 14 study/series browsing · 8 batch · 23 multi-file save · 10 export |
 | Safety and privacy | 7 anonymisation · 11 undo/redo · ~~2 editing gate~~ |
 | Product plumbing | 1 settings · ~~12 logging~~ · 5 updates · 6 monetisation · 13 telemetry |
 | Reach | 4 broader DICOM support |
@@ -46,10 +46,11 @@ breadth every time.
 | ~~15 search~~ | **Done** — graduated to [SRS-041](requirements/SRS-041-search-across-the-dataset.md). The two blind spots in the existing filter closed, plus a match count and next/previous. See item 15. |
 | ~~19 header strip~~ | **Done** — graduated to [SRS-040](requirements/SRS-040-present-header-summary-strip.md). Seven fields above the tree, less the four dropped from the original sketch (see item 19); carries 18's laterality bullet and gives 7 its before/after view. |
 | ~~12 logging~~ | **Done** — graduated to [SRS-042](requirements/SRS-042-structured-logging-and-diagnostics.md). A rotating per-user log, a Recent Problems view, and a diagnostics report that adds the per-file context around SRS-039's environment block. See item 12. |
-| ~~2 editing gate~~ | **Done** — graduated to [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md). `DICOMVIEWER_EDITING`, read once; with it off the Save commands are never built, the double-click and the sector click are not edit gestures, and all three mutation paths refuse on their own. See item 2. |
+| ~~2 editing gate~~ | **Done** — graduated to [SRS-043](requirements/SRS-043-viewing-and-editing-modes.md). *File → Enable Editing* (remembered, switches at once) or `DICOMVIEWER_EDITING` at launch; with editing off the Save commands do not exist, the double-click and the sector click are not edit gestures, and all three mutation paths refuse on their own. See item 2. |
 | ~~*version constant*~~ | **Done** — graduated to [SRS-039](requirements/SRS-039-report-release-identity.md). One declaration in `dicomviewer/version.py`, surfaced in About, on `--version`, and in the macOS bundle; the diagnostics block 12 needs is built and copyable. |
+| 21 SOP class in strip | Asked for by a user, and the smallest item on the list: one field entry, one presenter, an amendment to SRS-040. |
 
-**This tier is clear.** 16 — still the strongest item on the list — has 12
+**One new item, from user feedback (21); otherwise this tier is clear.** 16 — still the strongest item on the list — has 12
 underneath it to report through, and the product now says what it is by default:
 an inspector, with editing as the exception.
 
@@ -57,11 +58,13 @@ an inspector, with editing as the exception.
 
 | Item | Why here |
 |---|---|
-| 16 validation | **Specified** — [SRS-044](requirements/SRS-044-validate-the-open-file.md), 22 rules, not yet built. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
+| 16 validation | **Specified** — [SRS-046](requirements/SRS-046-validate-the-open-file.md), 22 rules, not yet built. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
 | 10 export | **PDF and PNG done** — [SRS-045](requirements/SRS-045-export-document-and-frames.md). The encapsulated PDF byte for byte, and the frame on screen or every frame as displayed. The tag tree and sector values as CSV/JSON remain. |
-| 1 settings | Do it before 3, 5 and 7 each invent their own keys. |
+| 1 settings | Do it before 3 and 7 each invent their own keys. 5 has already specified its own, under `update/`, for 1 to absorb. |
 | 17 display fundamentals | After the known-issue display bugs are fixed, not before. |
+| 22 side by side | Asked for by a user. Multi-window support is mostly plumbing around a window that is already self-contained, and it is the first half of 9. |
+| 5 updates | Specified as [SRS-044](requirements/SRS-044-check-for-and-install-updates.md), and planned in [UPDATER_PLAN.md](UPDATER_PLAN.md). Releases now come out of CI and a second person uses the tool. The first version with an updater has to be installed by hand everywhere, so the sooner it ships, the fewer machines that means. |
 
 ### Later — valuable, but each is blocked or bigger
 
@@ -74,14 +77,14 @@ an inspector, with editing as the exception.
 | 18 ophthalmic | Laterality shipped with SRS-040; what is left — the wheel generalisation and thickness maps — is a real build. |
 | 7 anonymisation | Needs 3, and needs the PDF question answered before any of it ships. |
 | 8 batch | Needs 14 to see the set and 7 to have something worth batching. |
+| 23 multi-file save | Asked for as a nice-to-have, and it is still open which of two features it is. Reading A is built together with 11; reading B is 8. |
 
 ### Not yet — research, or waiting on a decision that has not been made
 
 | Item | Why |
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
-| 5 remote updates | The version constant is done (SRS-039); the rest waits on distribution actually hurting. |
-| 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. |
+| 6 monetisation | 2 has built its seam; what remains is the regulatory question and the dependency licensing decision below, both unanswered. |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
 ### Dependencies worth remembering
@@ -101,6 +104,18 @@ an inspector, with editing as the exception.
   is what would let them be named rather than only searched.
 - **20 is where a search hit in a binary block gets read** — SRS-041 finds the
   text, and the raw inspector is what shows the bytes around it.
+- **22 is the first half of 9** — two windows put two datasets in front of the
+  reader; 9 is what marks the differences between them.
+- **23 is built with 11 (reading A) or is 8 (reading B).** Reading A also
+  amends SRS-009 and SRS-022, whose single-file prompt and indicator it
+  replaces.
+- **21 does not include 16's mismatch check** — the strip shows the SOP class;
+  comparing it with the file meta is a validation finding.
+- **5 compares against SRS-039's `VERSION_INFO` and reports through 12** —
+  a manifest that fails verification, and an update that did not install, are
+  SRS-042 problems.
+- **1 takes over 5's `update/*` keys**, as it does 12's verbosity and 2's
+  editing choice.
 
 ---
 
@@ -113,10 +128,11 @@ notification and schema migration — plus a dialog grouping settings by categor
 instead of scattering them through menus.
 
 **Why now.** Persistence already exists ad hoc: `QSettings` holds window
-geometry in [session.py](dicomviewer/app/session.py) and the recent-files list
-in [recent.py](dicomviewer/app/recent.py). The architecture is half-built by
-accident; making it deliberate now avoids items 3, 5 and 7 each inventing their
-own keys.
+geometry in [session.py](dicomviewer/app/session.py), the recent-files list
+in [recent.py](dicomviewer/app/recent.py), and since SRS-043 the editing choice
+in [window.py](dicomviewer/app/window.py). SRS-044 adds keys under `update/`.
+The architecture is half-built by accident; making it deliberate now keeps
+items 3 and 7 from each inventing their own keys too.
 
 **Likely categories,** taking the cue from generic viewers: startup behaviour
 and default tab, display defaults (window/level presets, invert, fit mode),
@@ -166,6 +182,14 @@ covered by tests in one process rather than by a build flag.
 
 This predicate is the seam item 6 reuses; whether the variable survives in
 release builds is item 6's decision, not this one's.
+
+**Since extended: File → Enable Editing.** An app started from the Finder has
+no practical way to be handed an environment variable, so the mode is now also
+a checkable menu command that switches a running window at once and is
+remembered for the next launch (SRS-043, AC-043-13 and AC-043-14). The variable
+still works and outranks the remembered choice for the launch it is set on. The
+gestures' signals are now connected in both modes; the widgets not emitting, and
+the three mutation paths re-asking the mode, are what stand in the way.
 
 ## 3. Private dictionaries
 
@@ -221,27 +245,38 @@ effort and dependency weight. Not an implementation.
 
 ## 5. Remote update support
 
-**Status:** Research
+**Status:** Specified — [SRS-044](requirements/SRS-044-check-for-and-install-updates.md),
+planned in [UPDATER_PLAN.md](UPDATER_PLAN.md)
 
-Frozen builds are distributed by hand. Investigate check, download, signature
-verification and in-place replacement.
+The research question was "check, download, signature verification and
+in-place replacement". The answer, as specified:
 
-**Prerequisite — satisfied.** Release identity now exists as
-[SRS-039](requirements/SRS-039-report-release-identity.md):
-`dicomviewer.version.__version__` is the single declaration, and About,
-`--version` and the macOS bundle all derive from it. What remains here is the
-comparison against a published manifest and the replacement mechanism; a
-"check for updates" has something to compare now.
+- **Check.** *Help → Check for Updates…* always, and an automatic check only
+  once the user turns it on. One signed `update.json` is read from a fixed
+  HTTPS URL that always serves the newest release. Nothing is sent but the
+  request itself.
+- **Trust.** An Ed25519 signature over the manifest, which pins each
+  installer's size and SHA-256 digest. The key stays on the developer's Mac, so
+  the person who publishes a release is the person who signs it, and access to
+  GitHub alone cannot ship an update. TLS and platform code signing are kept,
+  but neither is relied on: Windows signing is optional in this pipeline.
+- **Replace.** Windows runs the existing Inno Setup installer silently; it
+  already knows how to upgrade in place. macOS stages the new bundle beside the
+  old one, checks it, and swaps the two with a short script after the app
+  exits, with a rollback. A portable copy, a copy run from the disk image and a
+  copy in a folder the user can't write all get *Open Release Page* instead.
+- **Never downgrade**, and always run the unsaved-edit guard before quitting to
+  install.
 
-**Staging.** A "check for updates" that compares against a published manifest
-and opens a download page delivers most of the value with almost none of the
-risk. In-place replacement is the expensive half, and it is platform-split:
-macOS interacts with code signing and notarisation (Sparkle-style appcast),
-Windows with the installer layout. One user-facing action, two mechanisms behind
-it.
+**What changed since this was a sketch.** "Distributed by hand" stopped being
+true: tags now produce installers and a draft release in CI, and macOS builds
+are notarized. That made the sketch's two stages — a check that opens a
+download page, then in-place replacement — one requirement delivered in
+phases. The check ships first, as the plan's Phase 2.
 
-Must be optional, disclosed and off by default — it means the application talks
-to the network.
+**Open before Phase 1:** where the channel is hosted. The repository is
+private, and whether the binaries, which carry the Topcon private-tag handling,
+may be published at all is not a technical question (plan, decision D1).
 
 ## 6. Research: monetisation
 
@@ -269,6 +304,48 @@ forgery infeasible and keeping honest customers honest. No obfuscation.
 
 **Regulatory framing belongs in this research.** Selling a tool that edits
 clinical data raises questions this backlog does not attempt to answer.
+
+### Decision required before commercialisation: dependency licences
+
+**Status:** Deferred (decided 2026-10-21: keep the current dependencies for
+now). This must be settled before any build is sold or distributed under
+closed-source terms.
+
+The installers bundle every dependency, so their licences govern what is
+shipped:
+
+| Dependency | Licence | Obligation when installers are distributed |
+|---|---|---|
+| PyMuPDF (`fitz`) | AGPL-3.0, or Artifex commercial | The whole application's source, under the AGPL |
+| PyQt6 | GPL-3.0, or Riverbank commercial | The whole application's source, under the GPL |
+| pydicom, numpy | MIT / BSD | Keep their notices |
+
+Under either copyleft licence the application may still be sold, but buyers
+receive the source and may remove a licence check and share the result, which
+defeats the paid-editing model above. The repository also has no LICENSE file
+yet, so its own terms are undefined.
+
+Options:
+
+1. **Open source** under the GPL/AGPL: no cost, no code change; add a LICENSE
+   file. Paid features become hard to enforce.
+2. **Buy commercial licences** from Artifex (PyMuPDF, quote on request) and
+   Riverbank (PyQt6, per developer). No code change.
+3. **Switch to permissive libraries:** PyMuPDF → `pypdfium2` (Apache/BSD; one
+   module, `render/pdf.py`, plus the spec, `setup.py` and the PDF tests), and
+   PyQt6 → PySide6 (LGPL; near-identical API, a mechanical port touching every
+   UI module; Qt must stay a replaceable shared library in the bundles).
+
+Work waiting on this decision (code audit, 2026-10-20):
+
+- **P1 item 8, PDF half:** render encapsulated-PDF pages on demand and cap the
+  page count and page size. Write it once, on whichever PDF library stays.
+- **P1 item 10:** replace `import fitz` (deprecated in PyMuPDF 2.x) and pin
+  the dependencies for release builds.
+- **Item 26:** this licensing finding itself.
+
+Have the final arrangement checked by someone qualified before selling;
+the summary above is orientation, not legal advice.
 
 ## 7. Anonymisation / de-identification
 
@@ -454,7 +531,7 @@ item 14, which is what would make a file set navigable at all.
 
 ### 16. Validation and conformance checking
 
-**Status:** Ready — specified as [SRS-044](requirements/SRS-044-validate-the-open-file.md), not yet built
+**Status:** Ready — specified as [SRS-046](requirements/SRS-046-validate-the-open-file.md), not yet built
 
 A panel listing what is wrong with the file, in the spirit of `dciodvfy`
 (dicom3tools), which checks a file against the IOD requirements of PS3.3, the
@@ -474,7 +551,7 @@ verifying vendor exports for a work project. A "what is wrong with this file"
 panel is that job, automated — and it is the feature the free competing tag
 viewers do not have.
 
-**What specifying it settled.** SRS-044 takes every bullet above except the
+**What specifying it settled.** SRS-046 takes every bullet above except the
 Type 1/Type 2 one, as a catalogue of 22 rules with stable IDs. The missing-element
 bullet is the expensive one — it needs PS3.3 module tables per SOP class and
 the 1C/2C condition logic — so it is recorded as the second revision, starting
@@ -536,7 +613,8 @@ are encoding facts, they push the fields a reader actually scans off to the
 right, and each is already reachable — file size in the status bar under
 SRS-016, the rest in the tree. Should they earn their way back, they belong in
 20's raw inspector or in 16's validation panel, where the encoding is the
-subject rather than a caption.
+subject rather than a caption. *Since then a user has asked for SOP class back,
+and item 21 makes the case for it; the other three stay out.*
 
 **What shipping it settled.** Absent, present-but-empty and undecodable are
 rendered as three different things, because PS3.15 removes some elements and
@@ -552,6 +630,147 @@ A hex/byte view for binary, UN and undecodable elements, showing declared length
 actual length and a best-effort text rendering. Binary elements are correctly not
 editable, but they are currently not *inspectable* either, which is where
 investigations of odd vendor files tend to stall.
+
+---
+
+## Additions from user feedback
+
+From a colleague using the tool, 2026-10-20. What they liked, as it stands:
+the file name is visible, and the patient and study basics sit together in one
+row (SRS-040). Each item starts with the request, then what it would take.
+
+### 21. SOP class in the header strip
+
+**Status:** Ready — amends [SRS-040](requirements/SRS-040-present-header-summary-strip.md)
+
+**Request.** Add SOP Class UID to the header strip.
+
+**Why reverse the cut.** Item 19 dropped SOP class along with transfer syntax,
+frame count and file size as "encoding facts", and left the door open for them
+to earn their way back. SOP class should, because it is not really an encoding
+fact. It says *what kind of object this is*: an OCT volume, a fundus photograph,
+an encapsulated PDF report, a secondary capture. In a Topcon export folder those
+sit next to each other under the same patient. Without SOP class, the strip
+says whose scan it is but not which of the scans. Modality does not settle it:
+`OPT`, `OP` and `DOC` are coarser, and vendors fill Modality in loosely.
+Transfer syntax, frame count and file size stay out.
+
+**How.**
+
+- **Show the registered name, not the dotted UID.** `Encapsulated PDF Storage`
+  tells the reader something; `1.2.840.10008.5.1.4.1.1.104.1` does not.
+  pydicom already knows the names, and `_uid_text` in
+  `dicomviewer/diagnostics.py` already does this lookup for the diagnostics
+  report. An unregistered or private UID is shown as stored.
+- **The tooltip carries the tag `(0008,0016)` and the full UID,** as AC-040-7
+  already requires of every field.
+- **Place it right after Modality,** so the two "what is it" fields read
+  together.
+- **Width.** Some names run past the 48-character cap
+  (`Multi-frame True Color Secondary Capture Image Storage`). Start by
+  accepting the truncation, since the tooltip already shows the full name. A
+  short-name table for the dozen classes this tool actually sees is the
+  follow-up if truncation proves annoying.
+- The absent / empty / unreadable rules apply unchanged.
+
+**Not this item:** checking SOP Class UID against Media Storage SOP Class UID in
+the file meta. That is a conformance finding and belongs to 16.
+
+**What changes in SRS-040:** AC-040-1 and AC-040-2 go from seven fields to
+eight, SOP class leaves the "Deliberately excluded" list, and one new criterion
+covers name-versus-UID display. In code: one entry in `_FIELDS` in
+`dicomviewer/core/header.py`, plus a branch in `_presented`.
+
+### 22. Two files side by side
+
+**Status:** Idea
+
+**Request.** Open two files next to each other to compare them.
+
+**Where the app stands.** It is single-window by construction.
+`DicomApplication` holds exactly one window (`set_window`), the macOS FileOpen
+event and Dock reactivation both go to that window, and geometry and splitter
+state are a single set of `QSettings` keys. The window itself is already
+self-contained: the dataset, the modified flag, the tree, the image panel and
+the sector panel all live on the instance. A second instance mostly works; the
+single-window assumption sits in the plumbing around it.
+
+**Smallest useful version: more than one window.** Add *File → New Window*, and
+*Open in New Window* from the open dialog, Recent Files and drag with a
+modifier. The OS handles the side-by-side placement (macOS tiling, Windows
+Snap). This compares images, sector wheels and tags at once, and it is probably
+what "two files side by side" means today. What has to change:
+
+- the application keeps a list of windows, and FileOpen goes to the active
+  window, or to a new one if none is visible;
+- Quit runs every window's unsaved-edit guard, not just one (SRS-009, SRS-037);
+- geometry: the last window closed writes the layout, and each new window
+  cascades from it instead of opening exactly on top;
+- the editing mode is a session property (SRS-043), so *File → Enable Editing*
+  has to switch every open window, not only the one whose menu was used;
+- the diagnostics report and Recent Problems carry per-file context, so with
+  two files open the report has to say which window it came from.
+
+**The payoff version is item 9.** Two windows put two datasets in front of the
+reader; 9 is what highlights the differences. A *Compare with…* action that
+takes the other window's dataset is the natural bridge. If two windows turn out
+not to be enough, an intermediate step is two tag trees aligned by tag that
+scroll together.
+
+**Ask the colleague** what they are comparing: two images (left eye against
+right, baseline against follow-up) or two headers (two vendor exports, a file
+before and after an edit). Two windows fully cover the first; the second needs
+9.
+
+### 23. Save edits to several files at once
+
+**Status:** Research — there are two readings of the request, and which one is
+meant decides the size.
+
+**Request (nice-to-have).** Save changes to several files in one go. Today,
+editing a field and then moving to another file first asks whether to save.
+
+**Why it asks.** The window holds one dataset and one `_modified` flag.
+`load_file` replaces the dataset, so `_confirm_discard_if_modified` (SRS-009)
+has to settle the edits before the switch: there is nowhere to keep them.
+
+**Reading A: edits survive navigation, then one Save All.** Edit file 1, press
+▶, edit file 2, press ▶, edit file 3, then *File → Save All (3)*. The complaint
+about the prompt points to this reading.
+
+- **Keep pending state per file, keyed by path.** Store an edit log (tag → new
+  value) and replay it on save, instead of keeping whole datasets in memory:
+  OCT volumes are large, and an edit log is also what item 11's undo stack and
+  pending-changes list are made of.
+- Going back to an edited file shows the edited version, not the one on disk.
+- The modification indicator (SRS-022) has to cover the whole set, not only
+  the open file: a count next to the ◀ ▶ position, and marked entries in
+  whatever list item 14 adds.
+- Close and Quit list every unsaved file, not only the current one.
+- **Save All is atomic per file, not across the set.** The temp-and-replace in
+  `_write_dataset` already makes each write atomic, so a failure partway
+  through needs a per-file result: the same report item 8 needs.
+- If a file changed on disk between the edit and the save, detect it (mtime
+  and size) and refuse that file rather than overwrite it.
+
+**Reading B: one edit applied to many files.** For example, set the same
+Institution Name or fix the same tag across a folder. That is item 8 (dry run,
+output folder, per-file report), and changing the prompt does not help with it.
+
+**A cheaper stopgap for A, at a cost:** a "save automatically when switching
+files" option in the Unsaved Changes dialog. It removes the friction with a few
+lines of code, but it writes clinical files in place with no review step, which
+goes against treating editing as the deliberate exception. Use it only if A is
+what is wanted and the full version cannot wait.
+
+**Ask the colleague** which reading they meant. The wording fits both; the
+complaint about the prompt fits A.
+
+**Pairs with 11.** One change model serves both: 11's pending-changes list is
+the review screen Save All should show before writing anything, so build them
+together. This request, from someone editing several files in a row, is also
+the first real evidence for 11's condition "once editing is used more than
+occasionally".
 
 ---
 

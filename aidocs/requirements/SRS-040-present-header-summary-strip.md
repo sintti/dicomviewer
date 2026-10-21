@@ -54,10 +54,11 @@ rest in the tree.
 | AC-040-7 | A value longer than the field limit is displayed truncated with an ellipsis, and every field carries a tooltip naming its source element, that element's tag number, and the value untruncated. |
 | AC-040-8 | Before any file is opened every field reads `—`. |
 | AC-040-9 | The strip is refreshed when a file is loaded and when the dataset is marked modified, so an edit to one of the named elements is reflected without reopening the file. |
+| AC-040-10 | Every value, and every tooltip, is displayed as the literal text stored: a value that looks like HTML, such as a Patient's Name of `<b>Doe</b>^John`, is shown with its angle brackets and is never rendered as markup. |
 
 ## Traceability
 
-- Verified by `tests/test_header_strip.py`, `TC-HDR-01` … `TC-HDR-14`, each
+- Verified by `tests/test_header_strip.py`, `TC-HDR-01` … `TC-HDR-15`, each
   citing the acceptance criterion it covers. As with SRS-039 these IDs are not
   in [`../TEST_CASES.md`](../TEST_CASES.md), which is closed at Round 3 against
   commit `e10dfd5`; the cases live with the tests.

@@ -4,7 +4,7 @@ Headless QApplication; full main window; isolated QSettings. The sibling list is
 ``app._folder_files`` (resolved absolute paths); position is ``app._folder_index``;
 the toolbar indicator is ``app.nav_label``.
 
-TC-FOLDER-01 .. TC-FOLDER-16.
+TC-FOLDER-01 .. TC-FOLDER-19.
 """
 
 from __future__ import annotations
@@ -86,14 +86,13 @@ def test_TC_FOLDER_03_open_file_always_in_list(qtbot, tmp_path):
 def test_TC_FOLDER_04_unlistable_folder_single_file_nav_disabled(qtbot, tmp_path, monkeypatch):
     path = _dcm(tmp_path / "a.dcm")
     _dcm(tmp_path / "b.dcm")
-    app = _app(qtbot)
-    app.load_file(path)
 
     def boom(*a, **k):
         raise PermissionError("nope")
 
-    monkeypatch.setattr(navmod.os, "listdir", boom)
-    app._scan_folder(app.current_file)
+    monkeypatch.setattr(navmod.os, "scandir", boom)
+    app = _app(qtbot)
+    app.load_file(path)
 
     assert app._folder_files == [app.current_file]
     assert app.prev_action.isEnabled() is False
@@ -316,3 +315,86 @@ def test_TC_FOLDER_16_unsaved_guard_across_switch_paths(qtbot, tmp_path, qfd, pa
 
     assert consulted == [1], "the unsaved-edit guard was not consulted"
     assert app._dataset is original_ds, "the dataset was replaced despite the abort"
+
+
+# ── TC-FOLDER-17 ─────────────────────────────────────────────────────────────
+
+def test_TC_FOLDER_17_unreadable_file_costs_no_edits(qtbot, tmp_path, qmb, monkeypatch):
+    """A file that cannot be read is reported without asking to give up the
+    edits: the guard runs once the new file has been read (audit P1 item 6)."""
+    app = _loaded_modified(qtbot, tmp_path)
+    original = app._dataset
+    calls = qmb(SB.Discard)
+
+    def unreadable(*_a, **_k):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr("dicomviewer.app.file_io.pydicom.dcmread", unreadable)
+    app.load_file(_dcm(tmp_path / "other.dcm"))
+
+    assert [c for c in calls if c[0] == "question"] == []
+    assert [c[1][1] for c in calls if c[0] == "critical"] == ["Error Reading File"]
+    assert app._dataset is original
+    assert app._modified is True
+
+
+# ── TC-FOLDER-18 .. 19 : the listing is reused while the folder is unchanged
+#    (audit P2 item 17)
+
+def _count_scandir(monkeypatch):
+    calls = []
+    real = navmod.os.scandir
+    monkeypatch.setattr(navmod.os, "scandir",
+                        lambda folder: (calls.append(folder), real(folder))[1])
+    return calls
+
+
+def _study(tmp_path):
+    """A folder of its own: the isolated settings file is written to tmp_path,
+    and each write would change that folder's modified time."""
+    folder = tmp_path / "study"
+    folder.mkdir()
+    return folder
+
+
+def test_TC_FOLDER_18_stepping_through_a_folder_lists_it_once(qtbot, tmp_path, monkeypatch):
+    tmp_path = _study(tmp_path)
+    for n in ("s1.dcm", "s2.dcm", "s3.dcm", "s4.dcm"):
+        _dcm(tmp_path / n)
+    isfile_calls = []
+    real_isfile = navmod.os.path.isfile
+    monkeypatch.setattr(navmod.os.path, "isfile",
+                        lambda p: (isfile_calls.append(p), real_isfile(p))[1])
+    listed = _count_scandir(monkeypatch)
+    app = _app(qtbot)
+    app.load_file(str(tmp_path / "s1.dcm"))
+    for _ in range(3):
+        app._navigate(+1)
+    assert app.nav_label.text() == "4 / 4"
+    assert listed == [str(tmp_path)]
+    # Only load_file's own check of each file it opens: the listing brings each
+    # entry's type with it, so no sibling is stat-ed.
+    assert isfile_calls == [str(tmp_path / f"s{i}.dcm") for i in range(1, 5)]
+
+
+def test_TC_FOLDER_19_a_changed_or_old_listing_is_read_again(qtbot, tmp_path, monkeypatch):
+    tmp_path = _study(tmp_path)
+    _dcm(tmp_path / "s1.dcm")
+    _dcm(tmp_path / "s2.dcm")
+    listed = _count_scandir(monkeypatch)
+    app = _app(qtbot)
+    app.load_file(str(tmp_path / "s1.dcm"))
+    assert _names(app) == ["s1.dcm", "s2.dcm"]
+
+    _dcm(tmp_path / "s3.dcm")             # changes the folder's modified time
+    app._navigate(+1)
+    assert _names(app) == ["s1.dcm", "s2.dcm", "s3.dcm"]
+    assert len(listed) == 2
+
+    # A modified time that does not move (coarse network or FAT clocks) is
+    # outlasted by the age limit.
+    folder_scan = app._folder_scan
+    app._folder_scan = (folder_scan[0], folder_scan[1],
+                        folder_scan[2] - app.FOLDER_SCAN_MAX_AGE_S)
+    app._navigate(+1)
+    assert len(listed) == 3

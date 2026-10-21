@@ -1,8 +1,9 @@
 # The test suite, on every platform the viewer ships for.
 #
-# Reusable: build-installers.yml calls it first on every push and pull
-# request, so no installer is built from a commit whose tests fail and the
-# suite does not run twice per push. Run it on its own from the Actions tab.
+# Manual only, like build-installers.yml, which calls it first so no
+# installer is built from a commit whose tests fail. Run it on its own from
+# the Actions tab; day to day the suite is run locally (README, "Running the
+# tests").
 name: Tests
 
 on:
@@ -32,9 +33,9 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONIOENCODING: utf-8
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip

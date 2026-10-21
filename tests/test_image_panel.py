@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-56.
+TC-IMG-01 .. TC-IMG-66.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 
 import numpy as np
+import pydicom
 import pytest
 from pydicom.dataelem import DataElement
 
@@ -531,19 +532,19 @@ def test_TC_IMG_35_wl_change_rewindows_only_visible_frame(qtbot):
 # ── TC-IMG-36..38 : encapsulated-PDF detection ──────────────────────────────
 
 def test_TC_IMG_36_encap_pdf_detected_by_sop_class():
-    assert pdfmod._is_encapsulated_pdf(ds_encap_pdf(pages=1)) is True
+    assert pdfmod.is_encapsulated_pdf(ds_encap_pdf(pages=1)) is True
 
 
 def test_TC_IMG_37_encap_pdf_detected_by_mime_substring():
     ds = ds_min()
     ds.MIMETypeOfEncapsulatedDocument = "Application/PDF"
-    assert pdfmod._is_encapsulated_pdf(ds) is True
+    assert pdfmod.is_encapsulated_pdf(ds) is True
 
 
 def test_TC_IMG_38_encap_pdf_detected_by_magic_bytes():
     ds = ds_min()
     ds.add(DataElement(0x00420011, "OB", b"%PDF-1.7 rest"))
-    assert pdfmod._is_encapsulated_pdf(ds) is True
+    assert pdfmod.is_encapsulated_pdf(ds) is True
 
 
 # ── TC-IMG-39 ────────────────────────────────────────────────────────────────
@@ -791,3 +792,218 @@ def test_TC_IMG_53_rescale_slope_intercept_applied(qtbot):
     p.load_dataset(ds)
     # The frame the window is applied to must be in HU space (contains negatives).
     assert p._raw_frames[0].min() < 0
+
+
+# ── TC-IMG-57 .. 58 : non-finite windows (audit P1 item 12) ─────────────────
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_TC_IMG_57_non_finite_stored_window_falls_back_to_auto(qtbot, monkeypatch, value):
+    """A stored WindowCenter of NaN or inf cannot place the sliders; before the
+    fix int(round(...)) raised out of load_dataset and left the window half
+    switched. The image's own range is used instead.
+
+    Read under pydicom's default (warning) validation, as the application
+    reads files; the suite's strict mode would refuse the value outright.
+    """
+    monkeypatch.setattr(pydicom.config.settings, "reading_validation_mode",
+                        pydicom.config.WARN)
+    p = _panel(qtbot)
+    p.load_dataset(ds_wl(value, "100", as_str=True))
+    expected = _panel(qtbot)
+    expected.load_dataset(ds_monochrome2())             # same ramp, no stored window
+    assert (p._wc, p._ww) == (expected._wc, expected._ww)
+    assert p._wl_widget.isVisibleTo(p)
+    assert len(p._pixmaps) == 1
+
+
+def test_TC_IMG_58_auto_window_ignores_non_finite_pixels(qtbot):
+    """Float pixel data may hold NaN or inf; the window covers the finite values."""
+    p = _panel(qtbot)
+    p._raw_frames = [np.array([[np.nan, 1.0], [3.0, np.inf]])]
+    p._auto_window()
+    assert (p._wc, p._ww) == (2.0, 2.0)
+    p._raw_frames = [np.full((2, 2), np.nan)]
+    p._auto_window()
+    assert (p._wc, p._ww) == (0.5, 1.0)
+
+
+# ── TC-IMG-59 .. 61 : declared pixel size is checked before decoding (audit P1 item 8)
+
+def _oversized():
+    """A tiny file whose header declares 40 GB of 16-bit frames."""
+    ds = ds_monochrome2()
+    ds.Rows = ds.Columns = 4096
+    ds.NumberOfFrames = 1200
+    return ds
+
+
+def test_TC_IMG_59_oversized_header_is_refused_without_decoding(qtbot, monkeypatch):
+    """pydicom allocates what the header declares, so the size is checked first."""
+    decoded = []
+    monkeypatch.setattr(pydicom.dataset.Dataset, "pixel_array",
+                        property(lambda self: decoded.append(1)))
+    p = _panel(qtbot)
+    p.load_dataset(_oversized())
+    assert decoded == []
+    assert p._image_label.text().startswith(
+        "This image declares 4,096 × 4,096 × 1,200 frames, 37.5 GB decoded")
+    assert not p._wl_widget.isVisibleTo(p)
+    assert p._raw_frames == []
+
+
+@pytest.mark.parametrize("attrs,expected", [
+    (dict(Rows=512, Columns=512, BitsAllocated=16), 512 * 512 * 2),
+    (dict(Rows=10, Columns=10, SamplesPerPixel=3, BitsAllocated=8), 300),
+    (dict(Rows=8, Columns=8, BitsAllocated=1), 64),
+    (dict(Rows=4, Columns=4, BitsAllocated=32, NumberOfFrames=3), 4 * 4 * 4 * 3),
+    (dict(Rows=4, Columns=4, BitsAllocated=16, NumberOfFrames="junk"), 32),
+    (dict(Columns=4, BitsAllocated=16), None),
+])
+def test_TC_IMG_60_declared_pixel_bytes(attrs, expected):
+    from dicomviewer.render.limits import declared_pixel_bytes
+    ds = ds_min()
+    for keyword, value in attrs.items():
+        if keyword == "NumberOfFrames" and value == "junk":
+            ds.add(DataElement(0x00280008, "IS", None))
+            ds[0x00280008]._value = value
+        else:
+            setattr(ds, keyword, value)
+    assert declared_pixel_bytes(ds) == expected
+
+
+def test_TC_IMG_61_limit_is_inclusive_and_needs_pixel_data(monkeypatch):
+    from dicomviewer.render import limits
+    ds = ds_monochrome2()                               # 8 x 8 x 16-bit = 128 bytes
+    monkeypatch.setattr(limits, "MAX_DECODED_BYTES", 128)
+    assert limits.pixel_size_refusal(ds) is None
+    monkeypatch.setattr(limits, "MAX_DECODED_BYTES", 127)
+    assert limits.pixel_size_refusal(ds) is not None
+    del ds.PixelData                                    # nothing to decode
+    assert limits.pixel_size_refusal(ds) is None
+
+
+# ── TC-IMG-62 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("make", [
+    lambda: ds_monochrome2(),
+    lambda: ds_multiframe_gray(3),
+    lambda: ds_monochrome1(),
+    lambda: ds_rgb(),
+    lambda: ds_encap_pdf(pages=2),
+])
+def test_TC_IMG_62_decoding_on_another_thread_shows_the_same_image(qtbot, make):
+    """prepare_image touches no widget, so the window runs it on a worker
+    thread (audit P2 item 16); what it shows is what load_dataset shows."""
+    import threading
+    from dicomviewer.ui.image_panel import prepare_image
+
+    result = {}
+    worker = threading.Thread(target=lambda: result.update(prepared=prepare_image(make())))
+    worker.start()
+    worker.join()
+
+    threaded, direct = _panel(qtbot), _panel(qtbot)
+    threaded.show_prepared(result["prepared"])
+    direct.load_dataset(make())
+    assert len(threaded._pixmaps) == len(direct._pixmaps) > 0
+    assert (threaded._wc, threaded._ww, threaded._is_color) == \
+        (direct._wc, direct._ww, direct._is_color)
+    assert threaded._pixmaps[0].toImage() == direct._pixmaps[0].toImage()
+
+
+# ── TC-IMG-63 .. 64 : one copy of the image, not two (audit P2 item 14) ─────
+
+@pytest.mark.parametrize("make,released", [
+    (lambda: ds_monochrome2(), False),            # frames are pydicom's array
+    (lambda: _rescaled(ds_monochrome2()), True),  # frames are our own copy
+    (lambda: ds_monochrome1(), True),             # inverted: our own copy
+    (lambda: _rescaled(ds_monochrome1()), True),
+])
+def test_TC_IMG_63_pydicom_cache_released_only_when_frames_are_a_copy(make, released):
+    from dicomviewer.ui.image_panel import prepare_image
+    ds = make()
+    stored = ds.pixel_array.copy()
+    prepared = prepare_image(ds)
+    assert (ds._pixel_array is None) is released
+    # Either way pydicom's array, cached or decoded again, is untouched by
+    # the in-place inversion of MONOCHROME1.
+    assert np.array_equal(ds.pixel_array, stored)
+    assert prepared.frames[0].shape == stored.shape
+
+
+def _rescaled(ds, slope=1, intercept=-1024):
+    ds.RescaleSlope = slope
+    ds.RescaleIntercept = intercept
+    return ds
+
+
+@pytest.mark.parametrize("slope,intercept,limit", [
+    (1, -1024, 1.1),        # CT: int16, the same size as the stored 16 bits
+    (0.5, 0, 2.1),          # fractional: float32, twice the stored 16 bits
+])
+def test_TC_IMG_64_decoded_series_keeps_one_copy(slope, intercept, limit):
+    """Kept after decoding: one image, not pydicom's cache plus a float64 copy."""
+    import gc
+    import tracemalloc
+    from factory import ds_min
+    from dicomviewer.ui.image_panel import prepare_image
+
+    ds = ds_min()
+    arr = np.random.default_rng(64).integers(0, 4096, (20, 256, 256), dtype=np.uint16)
+    _apply_pixels(ds, arr, "MONOCHROME2", bits=16)
+    ds.NumberOfFrames = 20
+    _rescaled(ds, slope, intercept)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        prepared = prepare_image(ds)
+        kept, _peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(prepared.frames) == 20
+    assert kept <= limit * arr.nbytes
+
+
+# ── TC-IMG-65 .. 66 : the frame cache is bounded (audit P2 item 15) ─────────
+
+def _count_renders(monkeypatch):
+    calls = []
+    real = pixmapmod.array_to_qpixmap
+    monkeypatch.setattr(pixmapmod, "array_to_qpixmap",
+                        lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    return calls
+
+
+def test_TC_IMG_65_scrolling_a_long_series_keeps_the_cache_within_budget(qtbot, monkeypatch):
+    """Before, every frame viewed stayed rendered until window/level changed."""
+    p = _panel(qtbot)
+    p.load_dataset(ds_multiframe_gray(40))
+    one_frame = pixmapmod._pixmap_bytes(p._pixmaps[0])
+    monkeypatch.setattr(pixmapmod, "FRAME_CACHE_BUDGET_BYTES", 5 * one_frame)
+    for _ in range(39):
+        p._next_frame()
+    cache = p._pixmaps._cache
+    assert len(cache) == 5
+    assert list(cache) == [35, 36, 37, 38, 39]          # the most recently viewed
+    assert p._pixmaps._bytes == 5 * one_frame
+
+
+def test_TC_IMG_66_cache_is_least_recently_used_and_keeps_the_current_frame(
+        qtbot, monkeypatch):
+    p = _panel(qtbot)
+    p.load_dataset(ds_multiframe_gray(6))
+    one_frame = pixmapmod._pixmap_bytes(p._pixmaps[0])
+    monkeypatch.setattr(pixmapmod, "FRAME_CACHE_BUDGET_BYTES", 2 * one_frame)
+    calls = _count_renders(monkeypatch)
+    p._show_frame(1)
+    p._show_frame(0)        # revisited: refreshed, not re-rendered
+    p._show_frame(2)        # drops 1, the least recently viewed
+    assert calls == [1, 1]
+    assert list(p._pixmaps._cache) == [0, 2]
+    p._show_frame(1)        # dropped, so rendered again
+    assert len(calls) == 3
+
+    # A budget smaller than one frame still keeps the frame on screen.
+    monkeypatch.setattr(pixmapmod, "FRAME_CACHE_BUDGET_BYTES", 1)
+    p._show_frame(3)
+    assert list(p._pixmaps._cache) == [3]

@@ -1,29 +1,42 @@
 # Builds the Windows and macOS installers, and publishes them on a release tag.
 #
-#   pull request, push to main   tests → installers, kept as workflow artifacts
-#   push of a tag v<version>     the same, then a *draft* GitHub Release with
-#                                the installers and their SHA-256 checksums
+# Manual only: nothing runs on a push, a pull request or a tag. The test suite
+# is run locally before merging (see README, "Running the tests"); start this
+# workflow from the Actions tab when installers are wanted.
+#
+#   manual run on a branch       tests → installers, kept as workflow artifacts
+#                                for a day
+#   manual run on a tag v<version>  the same, then a *draft* GitHub Release
+#                                with the installers and their SHA-256 checksums
+#
+# Artifact storage on a private repository comes out of a small monthly
+# allowance, and once it is spent every upload fails. So a branch build keeps
+# its installers one day and a release build seven: the draft release holds
+# its own copies, so the artifacts only carry them between jobs.
 #
 # A release is cut by setting __version__ in dicomviewer/version.py, merging,
-# and pushing the matching tag (git tag v1.2.0 && git push origin v1.2.0). The
-# tag must match __version__ or the run fails before building anything.
+# pushing the matching tag (git tag v1.2.0 && git push origin v1.2.0), and
+# running this workflow on that tag. The tag must match __version__ or the run
+# fails before building anything.
 #
 # Signing is optional. Without the secrets below every build still completes,
-# unsigned; with them, tag builds are signed (and macOS builds notarized):
+# unsigned; with them, tag builds are signed (and macOS builds notarized).
+# Only a tag build is handed them: a branch build runs with every one of them
+# empty, so unreleased code never sees a credential.
 #   Windows  WINDOWS_CERTIFICATE_PFX_BASE64, WINDOWS_CERTIFICATE_PASSWORD
 #   macOS    MACOS_CERTIFICATE_P12_BASE64, MACOS_CERTIFICATE_PASSWORD,
 #            MACOS_SIGNING_IDENTITY, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
 name: Build installers
 
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Actions are pinned to a commit, not a tag: a tag can be moved to code that
+# then runs with this workflow's secrets. The comment names the release; to
+# update, resolve the new tag's commit and change both together.
 
 concurrency:
   group: installers-${{ github.ref }}
@@ -47,7 +60,7 @@ jobs:
       label: ${{ steps.resolve.outputs.label }}
       release: ${{ steps.resolve.outputs.release }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Read __version__ and check it against the tag
         id: resolve
@@ -95,9 +108,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           architecture: x64
@@ -165,12 +178,13 @@ jobs:
           7z a -tzip -mx=9 "dist\installer\DICOMViewer-$env:LABEL-windows-x64-portable.zip" ".\$env:APP_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: installer-windows-x64
           path: dist/installer/*
           if-no-files-found: error
-          retention-days: ${{ needs.version.outputs.release == 'true' && 90 || 14 }}
+          retention-days: ${{ needs.version.outputs.release == 'true' && 7 || 1 }}
 
   macos:
     name: macOS installer (${{ matrix.arch }})
@@ -194,17 +208,14 @@ jobs:
       # script then signs and notarizes, and otherwise skips both.
       MACOS_CERTIFICATE_P12_BASE64: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
       MACOS_CERTIFICATE_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
-      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      MACOS_SIGNING_IDENTITY: ${{ needs.version.outputs.release == 'true' && secrets.MACOS_SIGNING_IDENTITY || '' }}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -241,6 +252,12 @@ jobs:
         run: ./packaging/macos/make_dmg.sh "$APP" "$DMG"
 
       - name: Notarize the disk image
+        # The Apple ID and its app-specific password reach this step alone,
+        # and only on a release build.
+        env:
+          APPLE_ID: ${{ needs.version.outputs.release == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ needs.version.outputs.release == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ needs.version.outputs.release == 'true' && secrets.APPLE_APP_PASSWORD || '' }}
         run: ./packaging/macos/sign_and_notarize.sh notarize "$DMG"
 
       - name: Check the disk image
@@ -251,12 +268,13 @@ jobs:
           "$mount/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" --version
           [ -L "$mount/Applications" ]
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: installer-macos-${{ matrix.arch }}
           path: dist/installer/*
           if-no-files-found: error
-          retention-days: ${{ needs.version.outputs.release == 'true' && 90 || 14 }}
+          retention-days: ${{ needs.version.outputs.release == 'true' && 7 || 1 }}
 
   release:
     name: Draft GitHub release
@@ -269,7 +287,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: installer-*
           path: release

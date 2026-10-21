@@ -38,7 +38,7 @@ every open.
 
 ## Pending amendment
 
-[SRS-044](SRS-044-validate-the-open-file.md) adds a third tab, Validation, after
+[SRS-046](SRS-046-validate-the-open-file.md) adds a third tab, Validation, after
 these two. When it is implemented, AC-033-1 becomes three tabs in the order
 Image, Sector Analysis, Validation, and AC-033-6 covers all three. The automatic
 choice in AC-033-2 and AC-033-3 is unchanged: it never selects Validation

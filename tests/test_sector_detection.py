@@ -1,12 +1,14 @@
 """TEST_CASES §3.2 — Pure logic, sector detection (Unit).
 
-``SectorPanel._try_auto_rnfl`` / ``._try_auto_macula`` are staticmethods taking a
-``pydicom.Dataset`` and returning plain tuples:
+``detect_rnfl`` / ``detect_macula`` take a ``pydicom.Dataset`` and return a
+``SectorData`` or None. The cases below were written against the tuples those
+functions returned before audit P3 item 23, and read them through the two
+adapters ``rnfl`` and ``macula`` so each assertion is unchanged:
 
-    _try_auto_rnfl   -> (vals, total, labels, desc, item_idx, json_keys) | 6*None
-    _try_auto_macula -> (vals, total, desc, item_idx, labels)            | 5*None
+    rnfl   -> (vals, total, labels, desc, item_idx, json_keys) | 6*None
+    macula -> (vals, total, desc, item_idx, labels)            | 5*None
 
-Adversarial set — TC-RNFL-01..11, TC-MAC-01..10.
+Adversarial set — TC-RNFL-01..12, TC-MAC-01..11.
 """
 
 from __future__ import annotations
@@ -20,10 +22,23 @@ from factory import (
     ds_topcon, topcon_seq, rnfl_item, macula_item, filler_item,
     rnfl_payload, macula_payload, RNFL_KEYS, RNFL_LABELS, MACULA_KEYS,
 )
-from dicomviewer.sectors.panel import SectorPanel
+from dicomviewer.sectors.detection import SectorData, detect_macula, detect_rnfl
 
-rnfl = SectorPanel._try_auto_rnfl
-macula = SectorPanel._try_auto_macula
+
+def rnfl(ds):
+    found = detect_rnfl(ds)
+    if found is None:
+        return (None,) * 6
+    return (found.values, found.total, found.labels, found.description,
+            found.item_index, found.json_keys)
+
+
+def macula(ds):
+    found = detect_macula(ds)
+    if found is None:
+        return (None,) * 5
+    return (found.values, found.total, found.description, found.item_index,
+            found.json_keys)
 
 _RNFL_DEFAULT = [float(30 + i * 2) for i in range(12)]
 _MAC_DEFAULT = [float(250 + i * 5) for i in range(6)]
@@ -237,3 +252,46 @@ def test_topcon_fixture_non_macula_object_omits_a_macula_label():
     all-keys-present gate and silently invert the test."""
     decoy_keys = set(rnfl_payload().keys())
     assert not set(MACULA_KEYS).issubset(decoy_keys)
+
+
+# ── NUL padding — SRS-030 / SRS-031 ──────────────────────────────────────────
+
+def _nul_padded(item):
+    """*item* with its UN payload made odd-length and padded with NUL, as a writer pads it."""
+    text = item[0x3F93, 0x1023].value.decode()
+    if len(text) % 2 == 0:
+        text += " "
+    item[0x3F93, 0x1023].value = text.encode() + b"\x00"
+    return item
+
+
+def test_TC_RNFL_12_nul_padded_un_payload_is_detected():
+    """TC-RNFL-12 — a NUL pad byte is not JSON, and must not cost the file its wheel."""
+    vals, *_ = rnfl(topcon_seq(_nul_padded(rnfl_item(as_bytes=True))))
+    assert vals == _RNFL_DEFAULT
+
+
+def test_TC_MAC_11_nul_padded_un_payload_is_detected():
+    """TC-MAC-11 — as TC-RNFL-12, for the macula payload."""
+    vals, *_ = macula(topcon_seq(_nul_padded(macula_item(as_bytes=True))))
+    assert vals == _MAC_DEFAULT
+
+
+
+# ── TC-RNFL-13 / TC-MAC-12 : the result type (audit P3 item 23) ──────────────
+
+def test_TC_RNFL_13_detection_returns_sector_data_or_none():
+    found = detect_rnfl(ds_topcon("rnfl"))
+    assert isinstance(found, SectorData)
+    assert found.json_keys == RNFL_KEYS and found.labels == RNFL_LABELS
+    assert len(found.values) == 12 and found.description.startswith("RNFL")
+    assert detect_rnfl(ds_topcon("no_seq")) is None
+    assert detect_rnfl(ds_topcon("empty_seq")) is None
+
+
+def test_TC_MAC_12_detection_returns_sector_data_or_none():
+    found = detect_macula(ds_topcon("macula"))
+    assert isinstance(found, SectorData)
+    assert found.json_keys == found.labels == MACULA_KEYS
+    assert len(found.values) == 6
+    assert detect_macula(ds_topcon("no_seq")) is None

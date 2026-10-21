@@ -1,12 +1,15 @@
-# SRS-044 — Validate the open file
+# SRS-046 — Validate the open file
 
 | Field | Value |
 |---|---|
-| **ID** | SRS-044 |
+| **ID** | SRS-046 |
 | **Category** | Verification |
 | **Verification method** | Test |
 | **Source** | *Not yet implemented.* Proposed: `dicomviewer/core/validate.py` (rules, Qt-free), `dicomviewer/ui/validation_panel.py`, `dicomviewer/app/window.py`, `dicomviewer/app/file_io.py`, `dicomviewer/diagnostics.py` |
 | **Status** | Specified |
+
+> Written as SRS-044 (2026-09-23) and renumbered SRS-046 when merged:
+> SRS-044 had meanwhile been given to the updater, and SRS-045 to export.
 
 ## Requirement
 
@@ -106,23 +109,23 @@ PIX-04 does not run when PIX-02 or PIX-03 did. One fault, one finding.
 
 | # | Criterion |
 |---|---|
-| AC-044-1 | Validation runs on every successful load, in read-only and editing sessions alike, and describes the dataset being displayed. A failed load leaves the previous file's findings in place alongside the previous file's display. |
-| AC-044-2 | Each rule in the catalogue produces a finding for a dataset constructed to violate it, and only that rule does; each finding carries its rule ID, its severity as the catalogue gives it, a location, and a message. |
-| AC-044-3 | A conforming reference dataset of each kind — greyscale image, colour image, multi-frame image, encapsulated PDF, Topcon RNFL and Macula reports — written as a Part 10 file and reopened, yields no findings at all. |
-| AC-044-4 | Rules apply inside sequence items at every depth, and the location of a finding inside a sequence names the path to it: each enclosing sequence tag with its item index, then the element's tag. A file-level finding (META-01, and META-02 when the group is absent) has the location `File`. |
-| AC-044-5 | Dictionary rules (VR-01, VR-02, VM-01) never apply to private elements. Value and length rules apply to private elements by their stored VR, and not at all to a private element stored as `UN`. |
-| AC-044-6 | VR-02 reports a public element stored as `UN` even when the reader has since converted its VR to the dictionary one for display. |
-| AC-044-7 | Pixel Data is never decoded for validation. PIX-04 reads only its stored length, and a pixel element whose value is not present in memory is checked from its declared length. |
-| AC-044-8 | An element that raises on access yields a DEC-01 finding and every other element is still checked. A rule that raises on an element is recorded as a warning in the log — naming the rule and the tag, never the value — and the remaining rules still run on that element and on the rest of the dataset; the panel states how many checks could not be completed. |
-| AC-044-9 | Validation does not modify the dataset: it does not mark the session modified, and a dataset saved after validation is byte-for-byte what it would have been without it. |
-| AC-044-10 | The right-hand panel gains a third tab, **Validation**, after Image and Sector Analysis. Its label carries the number of findings when there are any and no number when there are none; its tooltip gives the error and warning counts separately. |
-| AC-044-11 | The Validation tab never becomes current on its own: the automatic tab choice of SRS-033 still chooses only between Image and Sector Analysis. |
-| AC-044-12 | The panel lists findings errors first, then warnings, each group in document order, with columns for severity, rule, location and message. A message may quote the offending value, truncated as the tag tree truncates values (SRS-011). |
-| AC-044-13 | When there are no findings the panel says so and names what was checked — the number of rules — and what was not: the required-element rules of the file's SOP class. It never states or implies that the file is conformant. |
-| AC-044-14 | Activating a finding that has an element location makes that element's row current in the tag tree and scrolls it into view, expanding its ancestors. If an active filter hides the row, the filter is cleared first and the user can see that it was. A finding with no element location — a file-level finding, or an element found missing — offers no jump. |
-| AC-044-15 | In an editing session, validation re-runs after every edit, from the tag tree or a sector wheel, so the findings describe the dataset as edited. An edit that introduces a violation — `n/a` into a DS element under SRS-020, say — produces its finding. |
-| AC-044-16 | Each validation writes one entry to the log at info level stating the counts of errors and warnings and the number of findings per rule ID. No element value, and no message that could contain one, is written to the log. |
-| AC-044-17 | The diagnostics report of SRS-042 gains a Validation section for the open file, listing each finding's severity, rule ID and location and never its message or any value, bounded to a fixed number of lines that states how many were omitted. A file with no findings says so rather than omitting the section. |
+| AC-046-1 | Validation runs on every successful load, in read-only and editing sessions alike, and describes the dataset being displayed. A failed load leaves the previous file's findings in place alongside the previous file's display. |
+| AC-046-2 | Each rule in the catalogue produces a finding for a dataset constructed to violate it, and only that rule does; each finding carries its rule ID, its severity as the catalogue gives it, a location, and a message. |
+| AC-046-3 | A conforming reference dataset of each kind — greyscale image, colour image, multi-frame image, encapsulated PDF, Topcon RNFL and Macula reports — written as a Part 10 file and reopened, yields no findings at all. |
+| AC-046-4 | Rules apply inside sequence items at every depth, and the location of a finding inside a sequence names the path to it: each enclosing sequence tag with its item index, then the element's tag. A file-level finding (META-01, and META-02 when the group is absent) has the location `File`. |
+| AC-046-5 | Dictionary rules (VR-01, VR-02, VM-01) never apply to private elements. Value and length rules apply to private elements by their stored VR, and not at all to a private element stored as `UN`. |
+| AC-046-6 | VR-02 reports a public element stored as `UN` even when the reader has since converted its VR to the dictionary one for display. |
+| AC-046-7 | Pixel Data is never decoded for validation. PIX-04 reads only its stored length, and a pixel element whose value is not present in memory is checked from its declared length. |
+| AC-046-8 | An element that raises on access yields a DEC-01 finding and every other element is still checked. A rule that raises on an element is recorded as a warning in the log — naming the rule and the tag, never the value — and the remaining rules still run on that element and on the rest of the dataset; the panel states how many checks could not be completed. |
+| AC-046-9 | Validation does not modify the dataset: it does not mark the session modified, and a dataset saved after validation is byte-for-byte what it would have been without it. |
+| AC-046-10 | The right-hand panel gains a third tab, **Validation**, after Image and Sector Analysis. Its label carries the number of findings when there are any and no number when there are none; its tooltip gives the error and warning counts separately. |
+| AC-046-11 | The Validation tab never becomes current on its own: the automatic tab choice of SRS-033 still chooses only between Image and Sector Analysis. |
+| AC-046-12 | The panel lists findings errors first, then warnings, each group in document order, with columns for severity, rule, location and message. A message may quote the offending value, truncated as the tag tree truncates values (SRS-011). |
+| AC-046-13 | When there are no findings the panel says so and names what was checked — the number of rules — and what was not: the required-element rules of the file's SOP class. It never states or implies that the file is conformant. |
+| AC-046-14 | Activating a finding that has an element location makes that element's row current in the tag tree and scrolls it into view, expanding its ancestors. If an active filter hides the row, the filter is cleared first and the user can see that it was. A finding with no element location — a file-level finding, or an element found missing — offers no jump. |
+| AC-046-15 | In an editing session, validation re-runs after every edit, from the tag tree or a sector wheel, so the findings describe the dataset as edited. An edit that introduces a violation — `n/a` into a DS element under SRS-020, say — produces its finding. |
+| AC-046-16 | Each validation writes one entry to the log at info level stating the counts of errors and warnings and the number of findings per rule ID. No element value, and no message that could contain one, is written to the log. |
+| AC-046-17 | The diagnostics report of SRS-042 gains a Validation section for the open file, listing each finding's severity, rule ID and location and never its message or any value, bounded to a fixed number of lines that states how many were omitted. A file with no findings says so rather than omitting the section. |
 
 ## Traceability
 
@@ -130,7 +133,7 @@ PIX-04 does not run when PIX-02 or PIX-03 did. One fault, one finding.
   the acceptance criterion it covers. As with SRS-039 onwards these IDs will
   not be added to [`../TEST_CASES.md`](../TEST_CASES.md), which is closed at
   Round 3; the cases live with the tests.
-- AC-044-2 and AC-044-3 together are the catalogue's contract: one test per
+- AC-046-2 and AC-046-3 together are the catalogue's contract: one test per
   rule proving it fires, and one per reference dataset proving no rule fires
   where it should not. A rule without both is not done.
 - On implementation, AC-033-1 ("exactly two tabs") is amended to three, and
@@ -143,7 +146,7 @@ PIX-04 does not run when PIX-02 or PIX-03 did. One fault, one finding.
 first converted, and the tag tree converts every element when it populates.
 After that, the evidence VR-02 needs is gone. The rules therefore have to see
 each element's VR as stored — from the raw element, before the tree's first
-access, or from a second, raw read — which is why AC-044-6 is a criterion and
+access, or from a second, raw read — which is why AC-046-6 is a criterion and
 not an implementation detail.
 
 **The encoding actually used.** META-06 compares the declared transfer syntax
@@ -156,7 +159,7 @@ a test with a mis-declared file.
 **Candidate library support.** `pydicom.valuerep.validate_value` covers much of
 VAL-* and VAL-LEN on both supported pydicom lines. If it is used, its messages
 quote values, so they may reach the panel but must not reach the log
-(AC-044-16).
+(AC-046-16).
 
 **Cost.** Rules run synchronously after load, on string values and element
 lengths only — Pixel Data is never decoded, and binary elements are checked for
@@ -170,7 +173,7 @@ rules.
 `ds_min` writes no preamble (META-01), every builder generates Media Storage
 SOP Instance UID and SOP Instance UID independently so they never agree
 (META-04), and the Topcon items carry private elements in (3F93,10xx) with no
-Private Creator at (3F93,0010) (PRIV-01). AC-044-3 therefore needs a
+Private Creator at (3F93,0010) (PRIV-01). AC-046-3 therefore needs a
 conforming builder alongside the existing ones — the existing ones model the
 files the viewer must tolerate and should stay as they are — and running the
 rules over the existing builders should report exactly those three findings

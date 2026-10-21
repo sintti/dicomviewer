@@ -8,7 +8,7 @@ written and where that is as safe to send as the rest of the log.
 The file dialogs are stubbed per test rather than through ``qfd``, because
 several cases need the default the command *offered* as well as the answer.
 
-TC-EXP-01 .. TC-EXP-22.
+TC-EXP-01 .. TC-EXP-23.
 """
 
 from __future__ import annotations
@@ -600,3 +600,20 @@ def test_TC_EXP_22_a_new_export_gets_an_ordinary_file_mode(tmp_path):
         assert target.stat().st_mode & 0o777 == 0o640
     finally:
         os.umask(umask)
+
+
+
+# ── TC-EXP-23 ────────────────────────────────────────────────────────────────
+
+def test_TC_EXP_23_closing_the_file_withdraws_the_exports(qtbot, tmp_path, qmb):
+    """Closing a file (Discard at the Unsaved Changes prompt, since #6) leaves
+    nothing to export, so nothing is offered."""
+    a, _ = _open(qtbot, ds_encap_pdf(pages=2), tmp_path)
+    assert a.export_pdf_action.isEnabled() and a.export_frames_action.isEnabled()
+    a._modified = True
+    qmb(QMessageBox.StandardButton.Discard)
+    a._confirm_discard_if_modified()
+    assert a._dataset is None
+    assert not a.export_pdf_action.isEnabled()
+    assert not a.export_frame_action.isEnabled()
+    assert not a.export_frames_action.isEnabled()

@@ -5,7 +5,7 @@ redaction rule that makes a log safe to send, the recent-problems record, the
 per-file context, the report the dialog copies, and the application call sites
 that feed all of it.
 
-TC-LOG-01 .. TC-LOG-30.
+TC-LOG-01 .. TC-LOG-37.
 """
 
 from __future__ import annotations
@@ -24,7 +24,8 @@ from dicomviewer.diagnostics import (
     MAX_LOG_BYTES, PROBLEM_LEVEL, RECENT_PROBLEMS_LIMIT, clear_problems,
     configure_logging, context_summary, current_state, describe_dataset,
     diagnostics_report, get_logger, install_excepthook, log_directory,
-    path_token, recent_problems, redact, reset_logging, resolve_level,
+    path_for_log, path_token, recent_problems, redact, reset_logging,
+    resolve_level, scrub_values,
 )
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.version import diagnostics_text
@@ -589,3 +590,156 @@ def test_TC_LOG_30_render_and_decode_failures_become_problems(qtbot, iso_setting
     assert any("(0028,1051)" in m for m in messages)
     # ds_min carries no pixel data, so the image panel reports that too.
     assert any("Pixel data could not be decoded" in m for m in messages)
+
+
+# ── TC-LOG-31 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("path", [
+    "/Users/drx/Patients/Doe John 1957/OCT scan.dcm",
+    r"C:\Users\clinic\Exports\Jane Smith\rnfl.dcm",
+    "/data/Smith, John/a.dcm",
+    r"\\server\share\Doe John\a.dcm",
+    "~/Patients/Doe John/a.dcm",
+])
+def test_TC_LOG_31_a_path_with_spaces_or_commas_is_redacted_whole(logging_env, path):
+    """AC-042-7 — a folder named after a patient routinely has spaces and commas in it."""
+    for text in (f"could not read {path}",
+                 f"could not read {path}: InvalidDicomError: bad header",
+                 f"No such file or directory: '{path}'"):
+        redacted = redact(text)
+        assert path_token(path) in redacted
+        for name in ("Doe", "John", "Jane", "Smith", "scan"):
+            assert name not in redacted
+    # The error after the path is the diagnosis, and is kept.
+    assert redact(f"could not read {path}: InvalidDicomError: bad header").endswith(
+        ": InvalidDicomError: bad header")
+    # A path holding a quote is wrapped in the other kind, and still ends at it.
+    quoted = redact('''No such file or directory: "/data/O'Brien Mary/a.dcm"''')
+    assert "Brien" not in quoted and "Mary" not in quoted
+
+
+# ── TC-LOG-32 ────────────────────────────────────────────────────────────────
+
+def test_TC_LOG_32_application_paths_are_logged_as_tokens(logging_env, monkeypatch):
+    """AC-042-7 — the application's own messages do not leave a path to the backstop."""
+    path = "/srv/Doe John/a.dcm"
+    assert path_for_log(path) == path_token(path)
+    monkeypatch.setenv(LOG_PATHS_ENV, "1")
+    assert path_for_log(path) == path
+
+
+# ── TC-LOG-33 ────────────────────────────────────────────────────────────────
+
+def test_TC_LOG_33_exception_text_keeps_its_diagnosis_but_not_its_values(logging_env):
+    """AC-042-21 — a decoder names the value it rejected; the log keeps the rest."""
+    element_line = "(0010,0010) Patient's Name                      PN: 'SENTINEL^NAME'"
+    assert scrub_values(element_line).endswith("PN: <value>")
+    assert scrub_values("Invalid value for VR DS: '1,5'") == "Invalid value for VR DS: <value>"
+    assert scrub_values("value is b'SENTINEL'") == "value is <value>"
+    assert scrub_values("Can't decode 'SENTINEL'") == "Can't decode <value>"
+
+    log = get_logger("dicomviewer.test")
+    error = OSError(f"required argument is not an integer\nfor data_element:\n{element_line}")
+    log.error("Could not save %s: %s: %s", "<path:1234abcd>", type(error).__name__, error)
+    # Built from variables: a traceback quotes the raising source line, which
+    # in the application is code, never a value.
+    value, where = "SENTINEL^TRACEBACK", "/srv/exports/DOE^JANE/IMG0001.dcm"
+    try:
+        raise ValueError(f"Invalid value for VR PN: {value!r} in {where!r}")
+    except ValueError:
+        log.error("open failed", exc_info=True)
+
+    text = _log_text(logging_env)
+    assert "SENTINEL" not in text
+    assert "DOE^JANE" not in text
+    assert "required argument is not an integer" in text      # the diagnosis
+    assert "Invalid value for VR PN: <value>" in text
+    assert path_token("/srv/exports/DOE^JANE/IMG0001.dcm") in text
+    assert "Traceback" in text
+    assert all("SENTINEL" not in p.message for p in recent_problems())
+
+
+# ── TC-LOG-34 ────────────────────────────────────────────────────────────────
+
+def test_TC_LOG_34_failed_save_and_spaced_folder_leave_no_identifiers(
+        qtbot, iso_settings, logging_env, tmp_path, qmb):
+    """AC-042-21 — the save that fails on an element names its tag, not its value."""
+    calls = qmb()
+    folder = tmp_path / "SENTINEL PATIENT, 1957"
+    folder.mkdir()
+    path = _dicom(folder, name="SENTINEL SCAN.dcm")
+    window = _window(qtbot)
+    window.load_file(path)
+    window.load_file(str(folder / "SENTINEL MISSING.dcm"))       # a warning path
+
+    # A value pydicom cannot encode; its error renders the element, value included.
+    element = window._dataset[0x00280010] if 0x00280010 in window._dataset else None
+    if element is None:
+        window._dataset.add(DataElement(0x00280010, "US", 1))
+        element = window._dataset[0x00280010]
+    element._value = "SENTINEL^VALUE"
+    window._modified = True
+    window.save_file()
+
+    text = _log_text(logging_env)
+    assert "SENTINEL" not in text
+    assert "Could not save" in text and "(0028,0010)" in text
+    # The user, who can see the file, is told the whole of it.
+    crit = [c for c in calls if c[0] == "critical"]
+    assert crit and "SENTINEL^VALUE" in crit[-1][1][2]
+
+
+
+# ── TC-LOG-35 .. 37 : hardening (audit P3 item 25) ───────────────────────────
+
+def test_TC_LOG_35_path_tokens_are_keyed_with_the_installation_secret(monkeypatch):
+    """An unkeyed digest let a log plus a list of guessed names confirm which
+    files had been opened; without the key, a guess cannot be checked."""
+    import hashlib
+
+    path = "/Patients/Doe John 1957/scan.dcm"
+    unkeyed = hashlib.sha256(path.encode()).hexdigest()[:8]
+    monkeypatch.setattr(diagnostics, "_token_key", diagnostics._token_key)
+    diagnostics.set_token_key(b"\x01" * 32)
+    first = path_token(path)
+    assert first == path_token(path)                    # stable for one key
+    assert first != f"<path:{unkeyed}>"
+    diagnostics.set_token_key(b"\x02" * 32)
+    assert path_token(path) != first                    # another install's key
+
+
+def test_TC_LOG_36_the_key_is_made_once_and_kept_in_the_settings(tmp_path):
+    from PyQt6.QtCore import QSettings
+    from dicomviewer.app.main import TOKEN_KEY_SETTING, _install_token_key
+
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    key = _install_token_key(settings)
+    assert len(key) == 32
+    assert _install_token_key(settings) == key          # the same next session
+    assert settings.value(TOKEN_KEY_SETTING) == key.hex()
+    settings.setValue(TOKEN_KEY_SETTING, "not hex")      # damaged: made afresh
+    assert len(_install_token_key(settings)) == 32
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_TC_LOG_37_the_log_is_readable_by_its_owner_only(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    for name in (LOG_LEVEL_ENV, LOG_PATHS_ENV, LOG_DIR_ENV):
+        monkeypatch.delenv(name, raising=False)
+    directory = tmp_path / "logs"
+    directory.mkdir(mode=0o755)
+    old = directory / diagnostics.LOG_FILENAME
+    old.write_text("from an earlier version\n")
+    os.chmod(old, 0o644)
+    try:
+        state = configure_logging(directory=directory, force=True)
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert stat.S_IMODE(state.log_path.stat().st_mode) == 0o600
+        handler = next(h for h in state.handlers
+                       if isinstance(h, diagnostics._PrivateRotatingFileHandler))
+        handler.doRollover()                            # a fresh file after rotation
+        assert stat.S_IMODE(state.log_path.stat().st_mode) == 0o600
+    finally:
+        reset_logging()

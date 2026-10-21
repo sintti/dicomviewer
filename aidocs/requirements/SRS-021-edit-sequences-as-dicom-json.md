@@ -24,7 +24,8 @@ remove them in one operation without a bespoke structural editor.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session the
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session the
 sequence editor is never opened.
 
 ## Acceptance criteria

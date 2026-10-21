@@ -4,7 +4,7 @@ Headless QApplication. The dialog is instantiated directly with a synthetic
 DataElement; ``.exec()`` is never called — ``_setup_ui`` / ``_on_accept`` /
 ``get_result_value`` are driven directly.
 
-TC-TED-01 .. TC-TED-11.
+TC-TED-01 .. TC-TED-12.
 """
 
 from __future__ import annotations
@@ -205,3 +205,28 @@ def test_TC_TED_11_title_uses_em_dash_and_description():
     assert d.windowTitle() == f"Edit (0008,103E) {EM_DASH} {elem.keyword or elem.name}"
     assert "--" not in d.windowTitle()
     assert " - " not in d.windowTitle()
+
+
+# ── TC-TED-12 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("vr,value", [
+    ("LT", " Path C:\\data \\ note"),
+    ("UT", "first\\second"),
+    ("DS", "1.10"),
+    ("DS", ["1.10", "2.50"]),
+    ("IS", "007"),
+    ("AT", 0x00100010),
+])
+def test_TC_TED_12_ok_on_an_untouched_value_changes_nothing(vr, value):
+    """TC-TED-12 — pressing OK without editing returns the value as it was (AC-019-13).
+
+    Before audit P1 item 7 the LT was split into three values, the DS became
+    1.1, and the AT could not be read back at all.
+    """
+    elem = DataElement(0x00091010, vr, value)
+    d = TagEditDialog(elem)
+    before = d.findChild(QLineEdit).text()
+    d._on_accept()
+    elem.value = d.get_result_value()
+    reopened = TagEditDialog(elem)
+    assert reopened.findChild(QLineEdit).text() == before

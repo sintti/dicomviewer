@@ -31,6 +31,10 @@ acceptance criteria named in its deviation section until the referenced finding
 is fixed. That is deliberate: it makes the requirement set usable as a
 regression baseline rather than a description of current bugs.
 
+A requirement marked *Specified* has been written and accepted but not yet
+built. Its source field names the modules it is planned to live in, and its
+acceptance criteria are the definition of done.
+
 ## Index
 
 ### File access
@@ -70,7 +74,8 @@ regression baseline rather than a description of current bugs.
 
 These requirements describe an **editing session**. Since
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` says otherwise, and in a read-only session the
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session the
 gestures below do not exist. Their criteria are unchanged; what changed is that
 a session may not be one.
 
@@ -118,7 +123,7 @@ requirements above are: a read-only session builds neither command.
 
 | ID | Title | Status |
 |---|---|---|
-| [SRS-044](SRS-044-validate-the-open-file.md) | Validate the open file | Specified |
+| [SRS-046](SRS-046-validate-the-open-file.md) | Validate the open file | Specified |
 
 ### Export
 
@@ -136,14 +141,13 @@ requirements above are: a read-only session builds neither command.
 | [SRS-039](SRS-039-report-release-identity.md) | Report the release identity | Implemented |
 | [SRS-042](SRS-042-structured-logging-and-diagnostics.md) | Record what happened, and make it sendable | Implemented |
 | [SRS-043](SRS-043-viewing-and-editing-modes.md) | Separate viewing from editing | Implemented |
+| [SRS-044](SRS-044-check-for-and-install-updates.md) | Check for and install updates | Specified |
 
 ## Unreachable code
 
-`SectorConfigDialog` (`dicomviewer/sectors/config_dialog.py`) implements a dialog
-for choosing a numeric element or typing values to populate a sector wheel by
-hand. It is never instantiated anywhere, so it is unreachable and has no
-requirement. It is recorded here so its absence from the specification is not
-mistaken for an oversight; it should either be wired up or removed.
+None. `SectorConfigDialog` (`dicomviewer/sectors/config_dialog.py`), a dialog
+for populating a sector wheel by hand that was never instantiated, was removed
+in the code audit's clean-up (P3 item 22); its history is in git.
 
 ## Scope
 
@@ -168,11 +172,13 @@ which build is running, SRS-042 says what that build did and to what kind of
 file. SRS-043 is filed there too, and is the one requirement in the set that
 governs others rather than adding behaviour of its own: it decides whether the
 nine editing and saving requirements apply to a given session at all, which is
-why each of them now carries a precondition pointing at it.
+why each of them now carries a precondition pointing at it. SRS-044 sits there
+too, beside SRS-039, whose version it compares against, and it was written
+before any of its code. Its plan is [`../UPDATER_PLAN.md`](../UPDATER_PLAN.md).
 
-SRS-044 is the first requirement written from the *Next* tier rather than
+SRS-046 is the first requirement written from the *Next* tier rather than
 *Now*, and the first filed under its own category: every requirement before it
-presents or changes the file, and SRS-044 is the first to judge it. It is
+presents or changes the file, and SRS-046 is the first to judge it. It is
 recorded as *Specified* — accepted and not yet built — so that the catalogue of
 rules, which is the part worth arguing about, can be settled before any code
 depends on it. It amends SRS-033's tab count when it lands; SRS-033 carries a

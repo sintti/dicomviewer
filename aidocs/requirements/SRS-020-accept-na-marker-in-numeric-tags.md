@@ -27,7 +27,8 @@ measurement.
 
 These criteria describe an **editing session**. Under
 [SRS-043](SRS-043-viewing-and-editing-modes.md) the application is read-only
-unless `DICOMVIEWER_EDITING` enables editing, and in a read-only session no
+unless editing is enabled (*File → Enable Editing*, or
+`DICOMVIEWER_EDITING`), and in a read-only session no
 value reaches this parsing, because no edit is accepted.
 
 ## Acceptance criteria
@@ -35,9 +36,9 @@ value reaches this parsing, because no edit is accepted.
 | # | Criterion |
 |---|---|
 | AC-020-1 | The marker is recognised case-insensitively and ignoring surrounding whitespace, so `n/a`, `N/A` and ` N/a ` are all accepted. |
-| AC-020-2 | Entering the marker for a DS, FL or FD element assigns the string `n/a` rather than raising a conversion error. |
+| AC-020-2 | Entering the marker for a DS or IS element assigns the string `n/a` rather than raising a conversion error. For a VR stored as a binary number (FL, FD, US, SS, UL, SL, UV, SV) the marker is refused per SRS-019 AC-019-10, naming the VR, because it cannot be encoded and would make every later save fail. |
 | AC-020-3 | A multi-value entry mixing numbers and the marker is assigned with a string element type, so both survive. |
-| AC-020-4 | Assignment of a value containing the marker to an element with a numeric VR bypasses pydicom's value validation. |
+| AC-020-4 | Assignment of a value containing the marker to a DS or IS element bypasses pydicom's value validation. |
 | AC-020-5 | An assignment that contains no marker uses the normal validated assignment path. |
 | AC-020-6 | A sector value entered as `n/a` is accepted and written into the sector JSON as the marker rather than a number. |
 | AC-020-7 | A sector total read as the marker is displayed as `Total: n/a` rather than formatted as a number. |
@@ -51,6 +52,6 @@ string. See code review finding Q2.
 
 ## Traceability
 
-- Implemented by `_is_na`, `_has_na`, `_parse_sector_value`, `_set_element_value`, and the DS/FL/FD branch of `parse_edit_str`.
-- Constant: `NA_VALUE = "n/a"`.
+- Implemented by `is_na`, `_has_na`, `parse_sector_value`, `set_element_value`, and `_parse_number` under `parse_edit_str`.
+- Constants: `NA_VALUE = "n/a"`, `TEXT_NUMERIC_VRS`.
 - Related: SRS-019 (VR parsing, and its integer-VR gap), SRS-032 (sector editing).

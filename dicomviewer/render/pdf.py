@@ -15,7 +15,7 @@ log = get_logger(__name__)
 _RENDER_SCALE = 2.0
 
 
-def _is_encapsulated_pdf(ds) -> bool:
+def is_encapsulated_pdf(ds) -> bool:
     """Return True if the dataset is an encapsulated PDF DICOM."""
     # Standard Encapsulated PDF Storage SOP Class UID
     sop = str(getattr(ds, "SOPClassUID", ""))
@@ -56,7 +56,7 @@ def encapsulated_pdf_bytes(ds) -> bytes | None:
     (0042,0015) says where the document ends when it is present; when it is
     not, a single NUL after the final ``%%EOF`` is taken to be that pad.
     """
-    if not _is_encapsulated_pdf(ds):
+    if not is_encapsulated_pdf(ds):
         return None
     try:
         data = bytes(ds.EncapsulatedDocument)

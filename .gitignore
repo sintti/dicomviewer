@@ -25,3 +25,7 @@ env/
 
 # Claude Code (local machine settings)
 .claude/settings.local.json
+.venv-build/
+
+# macOS signing credentials (per machine; see README)
+packaging/macos/signing.env

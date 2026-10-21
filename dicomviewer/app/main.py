@@ -3,6 +3,7 @@
 import os
 import sys
 
+from PyQt6.QtCore import QSettings
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QMessageBox
 
@@ -10,9 +11,10 @@ from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.diagnostics import (
     configure_logging, environment_line, get_logger, install_excepthook,
+    set_token_key,
 )
 from dicomviewer.editing import EDITING_ENV, editing_mode
-from dicomviewer.platform import _resource_path
+from dicomviewer.platform import resource_path
 from dicomviewer.version import version_string
 
 _VERSION_FLAGS = ("--version", "-V")
@@ -45,21 +47,11 @@ def main():
     log.info("Starting %s", version_string())
     log.info("Environment: %s", environment_line())
 
-    # Resolved here, before the window exists, so that the session's mode is
-    # fixed by the time anything is built from it -- and so the line saying
-    # which mode it is sits at the head of the log, beside the build that ran
-    # in it. "Could this user have changed the file?" is a support question.
-    mode = editing_mode()
-    if mode.unrecognised is not None:
-        log.warning("Unrecognised %s value %r; this session is %s",
-                    EDITING_ENV, mode.unrecognised, mode.label)
-    log.info("Mode: %s (from %s)", mode.label, mode.source)
-
     app = DicomApplication(sys.argv)
     app.setApplicationName("DicomViewer")
     app.setOrganizationName("DicomViewer")
     app.setApplicationDisplayName("DICOM Viewer")
-    app.setWindowIcon(QIcon(_resource_path("icon.svg")))
+    app.setWindowIcon(QIcon(resource_path("icon.svg")))
 
     # macOS: closing the window (red dot / Cmd+W) should not quit the app —
     # it stays running in the Dock, and reactivating reopens the window.
@@ -67,8 +59,22 @@ def main():
     if sys.platform == "darwin":
         app.setQuitOnLastWindowClosed(False)
 
+    # Before anything logs a path: the tokens in this session's log are keyed
+    # with this installation's own secret.
+    set_token_key(_install_token_key())
+
     window = DicomViewerApp()
     app.set_window(window)
+
+    # Logged once the window has resolved it -- the remembered menu choice is
+    # read with the window's settings -- and before any file is opened, so the
+    # line saying which mode the session started in sits at the head of the
+    # log. "Could this user have changed the file?" is a support question.
+    mode = editing_mode()
+    if mode.unrecognised is not None:
+        log.warning("Unrecognised %s value %r; this session is %s",
+                    EDITING_ENV, mode.unrecognised, mode.label)
+    log.info("Mode: %s (from %s)", mode.label, mode.source)
     window.show()
 
     # Headless self-test seam: when DICOMVIEWER_SELFTEST is set, replace the
@@ -76,6 +82,11 @@ def main():
     # title / tree state once the event loop is running, then quit. Lets a
     # subprocess exercise the command-line argument path without a hung loop.
     if os.environ.get("DICOMVIEWER_SELFTEST"):
+        # Said in the log, because in this mode every message box is answered
+        # without being shown: a session that ran it by accident must say so.
+        # Info, not a warning: the packaged smoke test (TC-E2E-09) runs in this
+        # mode and fails on any warning.
+        log.info("Self-test mode: message boxes are answered automatically")
         _install_selftest_hooks(app, window)
 
     # Platforms pass option tokens of their own here (macOS' -psn_0_... among
@@ -86,6 +97,26 @@ def main():
         window.load_file(sys.argv[1])
 
     sys.exit(app.exec())
+
+
+#: Where the path-token key is kept, in the application's settings.
+TOKEN_KEY_SETTING = "diagnostics/token_key"
+
+
+def _install_token_key(settings=None) -> bytes:
+    """This installation's path-token key, made on first use and kept."""
+    import secrets
+
+    settings = settings or QSettings("DicomViewer", "DicomViewer")
+    stored = settings.value(TOKEN_KEY_SETTING, "", type=str)
+    try:
+        key = bytes.fromhex(stored)
+    except ValueError:
+        key = b""
+    if len(key) != 32:
+        key = secrets.token_bytes(32)
+        settings.setValue(TOKEN_KEY_SETTING, key.hex())
+    return key
 
 
 def _selftest_emit(line):
@@ -115,9 +146,14 @@ def _install_selftest_hooks(app, window):
         setattr(QMessageBox, _name, staticmethod(_shim))
 
     def _report():
+        # Timers fire while a file is read off the UI thread; report on the
+        # window as it stands once the command-line file has been opened.
+        if window._loading:
+            QTimer.singleShot(20, _report)
+            return
         root = window.tag_tree.invisibleRootItem()
         row0 = root.child(0).text(0) if root.childCount() else ""
-        icon = "present" if os.path.exists(_resource_path("icon.svg")) else "missing"
+        icon = "present" if os.path.exists(resource_path("icon.svg")) else "missing"
         _selftest_emit(f"TITLE={window.windowTitle()}")
         _selftest_emit(f"TREE_ROW0={row0}")
         _selftest_emit(f"ICON={icon}")

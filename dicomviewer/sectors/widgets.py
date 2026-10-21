@@ -6,10 +6,8 @@ from PyQt6.QtCore import Qt, QRectF, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
-from dicomviewer.core.values import NA_VALUE
 
-
-class _SectorBase(QWidget):
+class SectorWheel(QWidget):
     """Base class for sector wheel widgets."""
 
     TITLE = ""
@@ -22,6 +20,7 @@ class _SectorBase(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._values: list = [None] * self.N
+        self._total: float | None = None
         self._editable = True
         self.setMinimumSize(160, 180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -37,14 +36,27 @@ class _SectorBase(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor if editable
                        else Qt.CursorShape.ArrowCursor)
 
+    def value(self, index: int):
+        """The value shown in sector *index*: a float, the n/a marker, or None."""
+        return self._values[index] if 0 <= index < len(self._values) else None
+
+    def values(self) -> list:
+        """A copy of every sector's value, in wheel order."""
+        return list(self._values)
+
     def set_values(self, values: list):
         self._values = list(values[: self.N])
         while len(self._values) < self.N:
             self._values.append(None)
         self.update()
 
+    def set_total(self, value: float | None):
+        self._total = value
+        self.update()
+
     def clear(self):
         self._values = [None] * self.N
+        self._total = None
         self.update()
 
     def _color(self, i: int) -> QColor:
@@ -86,7 +98,7 @@ class _SectorBase(QWidget):
         )
 
 
-class RNFL12Widget(_SectorBase):
+class RNFL12Widget(SectorWheel):
     """12-sector RNFL thickness wheel (clock-face, CW from 12 o'clock).
 
     Sector order (sector 0 = 12→1 o'clock, clockwise):
@@ -101,12 +113,13 @@ class RNFL12Widget(_SectorBase):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._total: float | None = None
         self._sector_labels: list[str] = list(self.SECTOR_LABELS)
 
-    def set_total(self, value: float | None):
-        self._total = value
-        self.update()
+    def sector_label(self, index: int) -> str:
+        """The label drawn in sector *index*, or its number when it has none."""
+        if 0 <= index < len(self._sector_labels):
+            return self._sector_labels[index]
+        return str(index)
 
     def set_sector_labels(self, labels: list[str]):
         self._sector_labels = list(labels[: self.N])
@@ -116,7 +129,6 @@ class RNFL12Widget(_SectorBase):
 
     def clear(self):
         super().clear()
-        self._total = None
         self._sector_labels = list(self.SECTOR_LABELS)
 
     def mousePressEvent(self, event):
@@ -195,7 +207,7 @@ class RNFL12Widget(_SectorBase):
         p.end()
 
 
-class Macula6Widget(_SectorBase):
+class Macula6Widget(SectorWheel):
     """6-sector Macula GCL wheel with S/NS/NI/I/TI/TS labels and fovea circle."""
 
     TITLE = "Macula-6"
@@ -212,18 +224,6 @@ class Macula6Widget(_SectorBase):
     ]
     # Centre angle for each sector label (Qt CCW degrees)
     LABEL_ANG = [90, 30, 330, 270, 210, 150]
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._total: float | None = None
-
-    def set_total(self, value: float | None):
-        self._total = value
-        self.update()
-
-    def clear(self):
-        super().clear()
-        self._total = None
 
     def mousePressEvent(self, event):
         if not self._editable or event.button() != Qt.MouseButton.LeftButton:

@@ -82,7 +82,15 @@ a sector wheel does nothing. There is nothing greyed-out, so the status bar says
 which mode is in force — **Read-only** or **Editing enabled** — at its right-hand
 end, and the mode is in the start-up log and in *Copy Diagnostics* too.
 
-To edit, set the variable before launching:
+To edit, choose **File → Enable Editing**. It takes effect at once: *Save* and
+*Save As* appear, a double-click on a tag row opens the edit dialog, and a click
+on a sector wheel edits that sector. Choose it again to go back to read-only; if
+there are unsaved edits it asks first whether to save them, discard them (the
+file is read again, so the window shows what is on disk) or stay in editing. The
+choice is remembered, and the next launch starts in the same mode.
+
+For scripted or command-line use, a variable sets the mode for one launch,
+whatever was remembered:
 
 ```bash
 # macOS / Linux
@@ -95,12 +103,12 @@ python main.py C:\path\to\file.dcm
 
 | Variable | Effect |
 |---|---|
-| `DICOMVIEWER_EDITING` | `1` / `true` / `yes` / `on` enables editing and saving for the session. Unset, empty, `0` / `false` / `no` / `off` keep it read-only; anything else logs a warning and stays read-only. |
+| `DICOMVIEWER_EDITING` | `1` / `true` / `yes` / `on` starts the session with editing enabled; `0` / `false` / `no` / `off` starts it read-only. Unset or empty, the remembered *Enable Editing* choice decides (read-only if there is none); anything else logs a warning and starts read-only. |
 
-It is read once, at start-up: changing it while the application is running has no
-effect, because the window it would change was already built for the other mode.
+The variable is read once, at start-up; after that only the menu changes the
+mode, and the menu, gestures and status bar always change together with it.
 
-Why a variable rather than a separate build: editing began as a verification aid
+Why a setting rather than a separate build: editing began as a verification aid
 for one work project, and the risk it has to answer for is an accidental
 double-click on a clinical file, not a determined one. Anyone who wants to edit a
 DICOM file can do it in three lines of pydicom — this is a guard rail, not a lock.
@@ -183,12 +191,51 @@ rsync -a --delete "dist/DICOM Viewer.app" /Applications/
 ```bash
 chmod +x build_mac.sh
 
-./build_mac.sh            # full standalone build
-./build_mac.sh --dev      # alias build (development)
-./build_mac.sh --install  # full build + copy to /Applications
+./build_mac.sh              # full standalone build
+./build_mac.sh --dev        # alias build (development)
+./build_mac.sh --install    # full build + copy to /Applications
+./build_mac.sh --installer  # full build, signed, in a notarized disk image
 ```
 
-**Output:** `dist/DICOM Viewer.app`
+**Output:** `dist/DICOM Viewer.app`, and with `--installer`
+`dist/installer/DICOMViewer-<version>-macos-<arch>.dmg`
+
+The script builds in a virtualenv of its own, `.venv-build/`, holding only the
+requirements. Don't build a release from your everyday Python: py2app bundles
+everything its interpreter can import, so stray packages end up in the app, and
+any native libraries they carry fail notarization.
+
+### Signing and notarizing on your Mac
+
+`--installer` needs a paid Apple Developer account and three things set up
+once per Mac:
+
+1. **A *Developer ID Application* certificate in your login keychain.** Create
+   it in Xcode → Settings → Accounts → Manage Certificates → **+**, then check:
+   ```bash
+   security find-identity -v -p codesigning | grep "Developer ID Application"
+   ```
+2. **Notarization credentials in the keychain.** Make an app-specific password
+   at [account.apple.com](https://account.apple.com) → Sign-In and Security →
+   App-Specific Passwords, then store it under a profile name. The command
+   prompts for the password and checks it with Apple:
+   ```bash
+   xcrun notarytool store-credentials dicomviewer-notary \
+     --apple-id you@example.com --team-id ABCDE12345
+   ```
+3. **`packaging/macos/signing.env`**, which is gitignored, naming both:
+   ```bash
+   MACOS_SIGNING_IDENTITY="Developer ID Application: Your Name (ABCDE12345)"
+   APPLE_NOTARY_PROFILE=dicomviewer-notary
+   ```
+   If `find-identity` lists more than one certificate with that name, give the
+   identity's SHA-1 hash from the same listing instead.
+
+The file holds no secrets: the private key and the password stay in the
+keychain. The first signing may show a *codesign wants to use the key* prompt;
+choose **Always Allow**, or it asks again for every one of the ~500 binaries.
+Notarization usually takes a few minutes. If Apple rejects the image, the
+script prints Apple's log, which lists each offending file.
 
 ### Alias vs full build
 
@@ -281,16 +328,37 @@ Windows Registry Editor Version 5.00
 
 ---
 
+## Running the tests
+
+The suite is run locally before every merge; GitHub Actions no longer runs it
+on pushes or pull requests.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+On a Linux machine without a display, run it headless with
+`QT_QPA_PLATFORM=offscreen python -m pytest`. Changes that touch platform
+behaviour (file dialogs, menus, packaging) should also be run on Windows and
+macOS, or through the **Tests** workflow below.
+
+---
+
 ## CI/CD — installers for Windows and macOS
 
-Two GitHub Actions workflows build the installers:
+Two GitHub Actions workflows build the installers. Both are **manual only**:
+nothing runs on a push, a pull request or a tag. Start them from the
+repository's Actions tab.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `.github/workflows/build-installers.yml` | every pull request, pushes to `main`, `v*` tags, manual | tests → installers → (tags only) draft release |
-| `.github/workflows/tests.yml` | called by the above; manual | the test suite on Ubuntu, Windows and macOS |
+| `.github/workflows/build-installers.yml` | manual | tests → installers → (on a `v*` tag only) draft release |
+| `.github/workflows/tests.yml` | manual, or called by the above | the test suite on Ubuntu, Windows and macOS |
 
-Every run produces, as downloadable workflow artifacts:
+Every run builds and smoke-tests these four packages. A run on a branch keeps
+them as downloadable workflow artifacts for one day; a run on a tag puts them
+in the draft release:
 
 | File | What it is |
 |---|---|
@@ -300,6 +368,10 @@ Every run produces, as downloadable workflow artifacts:
 | `DICOMViewer-<version>-macos-x86_64.dmg` | the same for Intel Macs |
 
 Outside a release, `<version>` carries the commit too (`1.0.0-3f0a91c`).
+
+Artifact storage for a private repository comes out of a small monthly
+allowance, and once it is used up every upload fails until it resets. That is
+why retention is this short.
 
 **Each build is launched before it is shipped.** The packaged-build smoke test
 `TC-E2E-09` (`tests/test_e2e.py`) runs the frozen executable headless through the
@@ -324,10 +396,22 @@ DICOMVIEWER_PACKAGED_APP="dist/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" \
    git tag v1.2.0
    git push origin v1.2.0
    ```
-3. The workflow checks the tag against `__version__` (a mismatch fails the run
+3. Run **Build installers** from the Actions tab on that tag.
+4. The workflow checks the tag against `__version__` (a mismatch fails the run
    before anything is built), builds and tests all four packages, and creates a
    **draft** GitHub Release holding them and `SHA256SUMS.txt`.
-4. Download and check the installers, then publish the draft.
+5. Download and check the installers, then run
+   `packaging/release/publish_update.py v1.2.0 --channel-repo OWNER/REPO`. It
+   checks the draft's installers against `SHA256SUMS.txt`, signs `update.json`
+   with your signing key, verifies the signature against the keys built into
+   the application, and creates the release on the update channel as a
+   pre-release. Add `--publish` to mark it latest. Use `--dry-run` to build and
+   check `update.json` without publishing anything.
+
+   The signing key is made once with `publish_update.py --generate-key`. It
+   stays on your Mac (`~/.config/dicomviewer/update-signing-key.pem`, or
+   `$UPDATE_SIGNING_KEY`), with a backup in a password manager, and is never a
+   CI secret. The printed public line goes into `dicomviewer/update/keys.py`.
 
 ### Code signing (optional)
 
@@ -347,6 +431,14 @@ notarized and stapled, automatically:
 
 The signing steps live in `packaging/windows/sign.ps1` and
 `packaging/macos/sign_and_notarize.sh`; each is a no-op when its secrets are absent.
+Only a tag build is given the secrets, so a branch build runs without them, and
+the Apple ID credentials reach the notarization step alone.
+The workflows pin every action to a commit rather than a tag.
+
+The macOS entitlements (`packaging/macos/entitlements.plist`) still relax
+library validation. That is probably unnecessary, since the signing script
+re-signs every bundled library, and enabling it blocks library injection; the
+file says how to check it on a signed build before removing it.
 
 ---
 
@@ -361,10 +453,11 @@ dicomviewer/
 │   ├── version.py           # the release version, and the build diagnostics
 │   ├── diagnostics.py       # logging, redaction, recent problems, the report
 │   ├── editing.py           # the read-only / editing session mode
+│   ├── update/              # Qt-free: update channel keys and the signed manifest
 │   ├── core/                # Qt-free: value formatting/parsing, path and export rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
 │   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
-│   ├── sectors/             # sector wheels, detection, panel, config dialog
+│   ├── sectors/             # sector wheels, detection, payload, tags, panel
 │   └── app/                 # main window, file IO, export, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
 ├── dicomviewer.spec         # PyInstaller spec (Windows / macOS)
@@ -375,8 +468,9 @@ dicomviewer/
 ├── icon.icns / icon.ico     # generated app icons (macOS / Windows)
 ├── packaging/
 │   ├── windows/             # Inno Setup installer script, Authenticode signing
-│   └── macos/               # disk image, signing + notarization, entitlements
-├── .github/workflows/       # CI: tests, installers, draft releases
+│   ├── macos/               # disk image, signing + notarization, entitlements
+│   └── release/             # publish_update.py: sign a release for the update channel
+├── .github/workflows/       # manual CI: tests, installers, draft releases
 ├── requirements.txt         # runtime dependencies
 ├── requirements-dev.txt     # + pytest, pytest-qt
 ├── requirements-mac.txt     # + py2app

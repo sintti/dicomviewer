@@ -1,15 +1,17 @@
 """SRS-043 — the editing gate (Unit / Widget / Integration / E2E).
 
 Covers the resolver itself, the window built from it in each mode, the three
-mutation paths that refuse independently of the commands that reach them, and
-the two places the mode is reported: the status bar and the diagnostics report.
+mutation paths that refuse independently of the commands that reach them, the
+two places the mode is reported -- the status bar and the diagnostics report --
+and the File menu's Enable Editing, which switches the mode in a running window
+and remembers the choice.
 
 The suite runs in an editing session by default (see the ``_editing_session``
 fixture in ``conftest.py``), which is what makes every *other* test file a
 test of the editing half. This file sets the variable itself, through
 ``editing_env``, and is the only one that does.
 
-TC-GATE-01 .. TC-GATE-18.
+TC-GATE-01 .. TC-GATE-25.
 """
 
 from __future__ import annotations
@@ -26,10 +28,11 @@ import pydicom
 import pytest
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QAction, QKeySequence, QMouseEvent
-from PyQt6.QtWidgets import QInputDialog
+from PyQt6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from dicomviewer.app import file_io as fileiomod
-from dicomviewer.app.window import DicomViewerApp
+from dicomviewer.app import window as appmod
+from dicomviewer.app.window import EDITING_SETTING, DicomViewerApp
 from dicomviewer.diagnostics import (
     configure_logging, diagnostics_report, recent_problems, reset_logging,
 )
@@ -344,7 +347,7 @@ def test_TC_GATE_14_sector_panel_still_shows_its_values(qtbot, editing_env):
     qtbot.addWidget(panel)
 
     assert panel.load_dataset(_rnfl_ds()) is True
-    assert any(v is not None for v in panel._rnfl_widget._values)
+    assert any(v is not None for v in panel._rnfl_widget.values())
 
 
 # ── TC-GATE-15 ───────────────────────────────────────────────────────────────
@@ -357,6 +360,7 @@ def test_TC_GATE_15_status_bar_states_the_mode(qtbot, editing_env, value, label)
 
     assert app.mode_label.text() == label
     if value is None:
+        assert "Enable Editing" in app.mode_label.toolTip()
         assert EDITING_ENV in app.mode_label.toolTip()
 
 
@@ -372,9 +376,13 @@ def test_TC_GATE_16_diagnostics_report_names_the_mode(editing_env, value, label)
 # ── TC-GATE-17 ───────────────────────────────────────────────────────────────
 
 def test_TC_GATE_17_startup_logs_the_mode(tmp_path):
-    """AC-043-12 — the running application says which mode it started in."""
-    stderr = _selftest(tmp_path, editing=None)
-    assert "Mode: Read-only (from default)" in stderr
+    """AC-043-12 — the running application says which mode it started in.
+
+    Off explicitly: unset, the real application would fall back to this
+    machine's remembered menu choice, which is the developer's, not the test's.
+    """
+    stderr = _selftest(tmp_path, editing="0")
+    assert "Mode: Read-only (from environment)" in stderr
 
 
 # ── TC-GATE-18 ───────────────────────────────────────────────────────────────
@@ -402,3 +410,185 @@ def _selftest(tmp_path, editing) -> str:
                             capture_output=True, timeout=60)
     assert result.returncode == 0
     return result.stderr.decode("utf-8", "replace")
+
+
+# ── TC-GATE-19 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("raw,stored,enabled,source", [
+    (None, True, True, "settings"),
+    ("", False, False, "settings"),
+    ("1", False, True, "environment"),
+    ("0", True, False, "environment"),
+    (None, None, False, "default"),
+])
+def test_TC_GATE_19_variable_outranks_the_remembered_choice(
+        raw, stored, enabled, source):
+    """AC-043-1 — the variable decides when it answers; the menu choice next."""
+    mode = resolve_editing(raw, stored)
+    assert (mode.enabled, mode.source) == (enabled, source)
+
+    # A mistyped variable is still a failed attempt, not "not saying".
+    assert resolve_editing("maybe", stored=True).enabled is False
+
+
+# ── TC-GATE-20 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("value,enabled,source", [
+    (None, True, "settings"),
+    ("0", False, "environment"),
+])
+def test_TC_GATE_20_window_starts_from_the_remembered_choice(
+        qtbot, editing_env, value, enabled, source):
+    """AC-043-3 — the last session's menu choice decides, unless the variable does."""
+    appmod.QSettings("DicomViewer", "DicomViewer").setValue(EDITING_SETTING, True)
+    editing_env(value)
+    app = _app(qtbot)
+
+    assert app.editing_enabled is enabled
+    assert app.editing_action.isChecked() is enabled
+    assert editing_mode().source == source      # what the mutation paths ask
+
+
+# ── TC-GATE-21 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_21_menu_enables_editing_at_once(
+        qtbot, editing_env, tmp_path, monkeypatch):
+    """AC-043-13 — the commands and gestures arrive with the mode, file open."""
+    editing_env(None)
+    app = _app(qtbot)
+    app.load_file(_save(ds_min(), tmp_path / "study.dcm"))
+
+    app.editing_action.trigger()
+
+    assert app.editing_enabled and editing_enabled()
+    assert editing_mode().source == "menu"
+    assert app.save_action.isEnabled() and app.save_as_action.isEnabled()
+
+    # The double-click reaches the edit dialog -- which is declined here, so
+    # the test does not sit in a modal waiting for a value.
+    opened = []
+
+    class _Declined:
+        def __init__(self, element, parent=None):
+            opened.append(element.tag)
+
+        def exec(self):
+            return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(fileiomod, "TagEditDialog", _Declined)
+    app.tag_tree._on_double_click(_row(app, "(0010,0010)"), 3)
+    assert opened == [0x00100010]
+    wheel = app._sector_panel._rnfl_widget
+    assert wheel.cursor().shape() == Qt.CursorShape.PointingHandCursor
+    assert app.mode_label.text() == "Editing enabled"
+
+    # Remembered: the next window starts where this one left off.
+    assert _app(qtbot).editing_enabled is True
+
+
+# ── TC-GATE-22 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_22_menu_disables_editing_at_once(
+        qtbot, editing_env, tmp_path, problem_log):
+    """AC-043-13 — switched off, the commands are absent again, not greyed out."""
+    editing_env("1")
+    path = _save(ds_min(), tmp_path / "study.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+
+    app.editing_action.trigger()
+
+    assert not app.editing_enabled and not editing_enabled()
+    assert app.save_action is None and app.save_as_action is None
+    assert not {"&Save", "Save &As…"} & _actions(app)
+    save_key = QKeySequence(QKeySequence.StandardKey.Save)
+    assert not [a for a in app.findChildren(QAction) if a.shortcut() == save_key]
+    asked = []
+    app.tag_tree.edit_requested.connect(lambda *a: asked.append(a))
+    app.tag_tree._on_double_click(_row(app, "(0010,0010)"), 3)
+    assert asked == []
+    wheel = app._sector_panel._rnfl_widget
+    assert wheel.cursor().shape() == Qt.CursorShape.ArrowCursor
+    assert app.mode_label.text() == "Read-only"
+
+    # The independent layer follows the switch too.
+    before = open(path, "rb").read()
+    app._modified = True
+    app._write_dataset(path)
+    assert open(path, "rb").read() == before
+    assert any("Save refused" in m for m in _messages())
+
+    # Remembered -- seen with the variable gone, since it would outrank it.
+    editing_env(None)
+    assert _app(qtbot).editing_enabled is False
+
+
+# ── TC-GATE-23 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("button,editing,on_disk,on_screen", [
+    (QMessageBox.StandardButton.Cancel, True, "Synthetic^Test", "Edited^Name"),
+    (QMessageBox.StandardButton.Discard, False, "Synthetic^Test", "Synthetic^Test"),
+    (QMessageBox.StandardButton.Save, False, "Edited^Name", "Edited^Name"),
+])
+def test_TC_GATE_23_switching_off_asks_about_unsaved_edits(
+        qtbot, editing_env, tmp_path, qmb, button, editing, on_disk, on_screen):
+    """AC-043-14 — unsaved edits are saved, dropped or kept, never stranded.
+
+    Discarded edits are dropped from the window as well as the session: a
+    read-only window showing values the file does not hold would be showing a
+    file that does not exist.
+    """
+    editing_env("1")
+    path = _save(ds_min(), tmp_path / "study.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+    app._dataset.PatientName = "Edited^Name"
+    app._mark_modified()
+    calls = qmb(button)
+
+    app.editing_action.trigger()
+
+    assert len(calls) == 1
+    assert app.editing_enabled is editing
+    assert app.editing_action.isChecked() is editing
+    assert str(pydicom.dcmread(path, force=True).PatientName) == on_disk
+    assert str(app._dataset.PatientName) == on_screen
+    assert app._modified is (button == QMessageBox.StandardButton.Cancel)
+
+
+# ── TC-GATE-24 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_24_discard_when_the_file_has_gone_shows_nothing(
+        qtbot, editing_env, tmp_path, qmb):
+    """AC-043-14 — discarded edits are dropped even when the file cannot be
+    read again: before audit P1 item 6 they stayed on screen, no longer marked
+    unsaved, in a read-only window."""
+    editing_env("1")
+    path = _save(ds_min(), tmp_path / "study.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+    app._dataset.PatientName = "Edited^Name"
+    app._mark_modified()
+    os.remove(path)
+    qmb(QMessageBox.StandardButton.Discard)
+
+    app.editing_action.trigger()
+
+    assert app.editing_enabled is False
+    assert app._modified is False
+    assert app._dataset is None and app.current_file is None
+
+
+
+# ── TC-GATE-25 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_25_the_environment_is_read_once_per_session(
+        qtbot, editing_env, monkeypatch):
+    """editing.py says the variable is read once; each window read it again
+    (audit P3 item 25), so one built after a change could disagree."""
+    editing_env("1")
+    assert _app(qtbot).editing_enabled is True
+    monkeypatch.delenv(EDITING_ENV, raising=False)       # changed mid-session
+    assert _app(qtbot).editing_enabled is True
+    editing_env(None)                                    # a new session reads it
+    assert _app(qtbot).editing_enabled is False

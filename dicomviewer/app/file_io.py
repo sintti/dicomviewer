@@ -11,20 +11,48 @@ from pathlib import Path
 
 import pydicom
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import (
     QDialog, QFileDialog, QMessageBox, QTreeWidgetItem,
 )
 
-from dicomviewer.core.values import (
-    parse_edit_str, tag_str, _set_element_value,
-)
+from dicomviewer.app.background import run_in_background
+from dicomviewer.core.values import tag_str, set_element_value
 from dicomviewer.diagnostics import (
-    context_summary, describe_dataset, get_logger,
+    context_summary, describe_dataset, get_logger, path_for_log,
 )
 from dicomviewer.editing import editing_enabled
+from dicomviewer.ui.image_panel import PreparedImage, prepare_image
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
 log = get_logger(__name__)
+
+
+def _read_and_prepare(path: str):
+    """Read *path* and decode its image: the slow half of opening a file.
+
+    Runs on a worker thread, so it touches no widget. A failure to read
+    raises; a failure to decode is returned in place of the image, for the
+    image panel's own guard to report, because the tags may still be shown.
+    """
+    ds = pydicom.dcmread(path, force=True)
+    try:
+        prepared = prepare_image(ds)
+    except Exception as e:
+        prepared = e
+    return ds, prepared
+
+
+#: What load_file did, for a caller that needs to know: folder navigation steps
+#: past a file that could not be opened rather than stopping on it.
+OPENED, FAILED, CANCELLED, DEFERRED = "opened", "failed", "cancelled", "deferred"
+
+
+def _new_file_mode() -> int:
+    """The mode open() would give a new file: 0666 less the process umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
 
 
 class FileIoMixin:
@@ -38,44 +66,72 @@ class FileIoMixin:
         if path:
             self.load_file(path)
 
-    def load_file(self, path: str):
+    def load_file(self, path: str) -> str:
+        """Open *path*; return OPENED, FAILED, CANCELLED or DEFERRED."""
         path = str(Path(path).resolve())
         if not os.path.isfile(path):
-            log.warning("File not found: %s", path)
+            log.warning("File not found: %s", path_for_log(path))
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
-            return
+            # A recent-files entry is checked here, when it is used, rather than
+            # all of them on every open: one on a disconnected share would
+            # otherwise stall each open until the network gave up.
+            self._forget_recent(path)
+            return FAILED
+
+        # One file at a time. A request that arrives while one is being read
+        # (an operating-system open event, which is not held back as user
+        # input is) is opened once the first is done.
+        if self._loading:
+            self._pending_open = path
+            return DEFERRED
+        self._loading = True
+        try:
+            ds, prepared = run_in_background(
+                self, f"Opening {os.path.basename(path)}…",
+                lambda: _read_and_prepare(path))
+        except Exception as e:
+            log.error("Could not read %s: %s: %s",
+                      path_for_log(path), type(e).__name__, e)
+            QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
+            return FAILED
+        finally:
+            self._loading = False
+            if self._pending_open is not None:
+                pending, self._pending_open = self._pending_open, None
+                QTimer.singleShot(0, lambda: self.load_file(pending))
 
         # Every way of switching files funnels through here, so this is the single
         # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
+        # It runs once the new file has been read, so a file that cannot be
+        # opened never costs the user the edits they were asked to give up.
         if not self._confirm_discard_if_modified():
-            return
+            return CANCELLED
 
-        try:
-            ds = pydicom.dcmread(path, force=True)
-        except Exception as e:
-            log.error("Could not read %s: %s: %s", path, type(e).__name__, e)
-            QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
-            return
-
-        self.current_file = path
-        self._dataset = ds
-        self._modified = False
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
         # can be read against it and the Recent Problems dialog can carry it.
-        self._dataset_context = describe_dataset(ds, path)
+        self.document.open(ds, path, describe_dataset(ds, path))
         log.info("Opened %s", context_summary(self._dataset_context))
-        filename = os.path.basename(path)
-        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
+        self._show_title()
 
         self.filter_box.blockSignals(True)
         self.filter_box.clear()
         self.filter_box.blockSignals(False)
 
-        self.tag_tree.populate(ds)
-        self.header_strip.load_dataset(ds)
-        self.image_panel.load_dataset(ds)
-        has_sector_data = self._sector_panel.load_dataset(ds)
+        # Each panel is filled on its own guard: one that cannot show this file
+        # says so in place, and the rest of the switch -- status bar, Save,
+        # recent files, folder navigation -- still happens, so the window never
+        # describes two files at once.
+        self._fill_panel("tag tree", lambda: self.tag_tree.populate(ds),
+                         lambda e: self._show_tree_error(e))
+        self._fill_panel("header strip", lambda: self.header_strip.load_dataset(ds),
+                         lambda e: self.header_strip.load_dataset(None))
+        self._fill_panel("image panel", lambda: self._show_image(prepared),
+                         lambda e: self.image_panel._show_render_error(
+                             f"Cannot render image:\n{e}"))
+        has_sector_data = self._fill_panel(
+            "sector panel", lambda: self._sector_panel.load_dataset(ds),
+            lambda e: self._sector_panel.clear())
         # Show whichever tab is more useful for this file
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
@@ -84,16 +140,38 @@ class FileIoMixin:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)
 
-        file_size = os.path.getsize(path)
-        tag_count = len(ds)
-        self.status_label.setText(
-            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
-        )
+        self._show_status()
         self._add_to_recent(path)
         self._scan_folder(path)
+        return OPENED
 
-    def _confirm_discard_if_modified(self) -> bool:
-        """Prompt to save/discard unsaved edits. Returns False to cancel the switch."""
+    def _show_image(self, prepared: PreparedImage | Exception):
+        if isinstance(prepared, Exception):
+            raise prepared          # decoding failed on the worker thread
+        self.image_panel.show_prepared(prepared)
+
+    def _fill_panel(self, name: str, fill, fallback):
+        """Run *fill*; if it raises, log it, run *fallback* and return None."""
+        try:
+            return fill()
+        except Exception as e:
+            log.error("The %s could not show this file: %s: %s",
+                      name, type(e).__name__, e)
+            fallback(e)
+            return None
+
+    def _show_tree_error(self, error: Exception):
+        self.tag_tree.clear()
+        item = QTreeWidgetItem([f"Tags could not be shown: {error}", "", "", ""])
+        item.setForeground(0, self.tag_tree.palette().mid())
+        self.tag_tree.invisibleRootItem().addChild(item)
+
+    def _confirm_discard_if_modified(self, reload: bool = False) -> bool:
+        """Prompt to save/discard unsaved edits. Returns False to cancel the switch.
+
+        Discard drops the edits there and then, by closing the file -- or, with
+        *reload*, by reading it again for a window that goes on showing it.
+        """
         if not self._modified:
             return True
         resp = QMessageBox.question(
@@ -110,7 +188,34 @@ class FileIoMixin:
             self.save_file()
             # Abort the switch if the save was cancelled or failed.
             return not self._modified
-        return True  # Discard
+        # Discard. The edits must not outlive the answer: left in memory, they
+        # could still be saved -- from the second prompt Quit raises when Qt
+        # closes the window, or with Cmd+S once a window closed on macOS is
+        # opened again from the Dock.
+        path = self.current_file
+        self._close_file()
+        log.info("Unsaved edits discarded")
+        if reload and path:
+            self.load_file(path)
+        return True
+
+    def _close_file(self):
+        """Return the window to the no-file state it starts in."""
+        self.document.close()
+        self._show_title()
+        self._show_placeholder()
+        self.header_strip.load_dataset(None)
+        self.image_panel.clear()
+        self._sector_panel.clear()
+        self._update_export_actions()       # nothing left to export
+        for action in (self.save_action, self.save_as_action):
+            if action is not None:
+                action.setEnabled(False)
+        self._show_status()
+        self._folder_files = []
+        self._folder_index = -1
+        self._folder_scan = None
+        self._update_nav_state()
 
     def _on_edit_requested(self, element, tree_item: QTreeWidgetItem):
         # Belt and braces. In a read-only session the tree does not ask for an
@@ -127,7 +232,7 @@ class FileIoMixin:
             return
 
         new_value = dlg.get_result_value()
-        _set_element_value(element, new_value)
+        set_element_value(element, new_value)
         # The tag and its VR, never the value: this is the line that says a
         # file was altered, and it has to be safe to send with the rest.
         log.info("Edited element %s VR %s", tag_str(element.tag), element.VR)
@@ -138,32 +243,53 @@ class FileIoMixin:
 
         # For SQ, rebuild children so the tree reflects structural changes
         if element.VR == "SQ":
-            # Remove old child nodes
-            while tree_item.childCount():
-                tree_item.removeChild(tree_item.child(0))
-            # Re-populate children
-            if element.value:
-                for i, seq_item in enumerate(element.value):
-                    seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
-                    seq_node.setForeground(0, self.tag_tree.palette().mid())
-                    tree_item.addChild(seq_node)
-                    self.tag_tree.populate(seq_item, seq_node)
-            tree_item.setExpanded(True)
+            self.tag_tree.rebuild_sequence(tree_item, element)
 
         # The edited value may no longer match the active filter (or may now
         # match it), so re-apply the filter against the refreshed row.
         self.tag_tree.reapply_filter()
 
-        self._mark_modified()
+        self._mark_modified(self.tag_tree, element)
 
-    def _mark_modified(self):
-        self._modified = True
+    def _mark_modified(self, source=None, element=None):
+        """Record an edit made by *source* to *element*; every view follows it."""
+        self.document.mark_edited(source, element)
+
+    def _on_document_edited(self, source, element):
+        """Bring every view but the one that made the edit up to date."""
         # An edit may have changed one of the summarised elements, and a stale
         # patient name on screen is exactly the error the strip exists to catch.
         self.header_strip.load_dataset(self._dataset)
-        if self.current_file:
-            filename = os.path.basename(self.current_file)
-            self.setWindowTitle(f"• {filename} — {self.APP_NAME}")
+        self._show_title()
+        if source is not self.tag_tree and element is not None:
+            self.tag_tree.refresh_element(element)
+        # An edit can add or remove what an export would write (the encapsulated
+        # document, say), so what is offered is decided again.
+        self._update_export_actions()
+        if source is not self._sector_panel:
+            # Detected afresh: the edit may have changed the values, or moved
+            # the sector item, so the item a wheel click writes to is found
+            # again rather than remembered.
+            self._sector_panel.reload()
+
+    def _show_title(self):
+        """Title the window with the open file, marked • while it has unsaved edits."""
+        if not self.current_file:
+            self.setWindowTitle(self.APP_NAME)
+            return
+        mark = "• " if self._modified else ""
+        self.setWindowTitle(
+            f"{mark}{os.path.basename(self.current_file)} — {self.APP_NAME}")
+
+    def _show_status(self):
+        """Describe the open file in the status bar: path, size, top-level tags."""
+        if not self.current_file or self._dataset is None:
+            self.status_label.setText("")
+            return
+        file_size = os.path.getsize(self.current_file)
+        self.status_label.setText(
+            f"{self.current_file}   |   {file_size:,} bytes   |   "
+            f"{len(self._dataset)} top-level tags")
 
     def save_file(self):
         if self._dataset is None:
@@ -195,51 +321,65 @@ class FileIoMixin:
             log.error("Save refused: this session is read-only")
             return
 
-        previous_file = self.current_file
+        # The form load_file records, so a file saved and later reopened is
+        # one recent-files entry, not two spellings of the same path (a
+        # dialog's C:/a/b.dcm and the resolved C:\a\b.dcm on Windows).
+        path = str(Path(path).resolve())
+        # A link is written through to the file it names: replacing the link
+        # itself would leave a plain copy here and the real file unchanged.
+        target = os.path.realpath(path)
+        exists = os.path.exists(target)
+        # os.replace succeeds on a read-only file whenever its folder is
+        # writable, which would override protection someone put there on purpose.
+        if exists and not os.access(target, os.W_OK):
+            log.error("Save refused: %s is read-only", path_for_log(path))
+            QMessageBox.critical(
+                self, "Save Failed",
+                f"{path} is read-only, so it was not changed.\n"
+                "Use Save As to write a copy.")
+            return
+
         # Write to a temp file alongside the target, then atomically replace it, so a
         # failure part-way through encoding can never truncate the original file.
-        directory = os.path.dirname(os.path.abspath(path))
+        directory = os.path.dirname(target)
         try:
             fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".dcmsave-", suffix=".tmp")
             os.close(fd)
         except Exception as e:
             log.error("Could not create a temp file beside %s: %s: %s",
-                      path, type(e).__name__, e)
+                      path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Save Failed", f"Could not create temp file:\n{e}")
             return
 
         try:
             self._dataset.save_as(tmp_path)
-            # mkstemp creates the temp 0600; carry the target's own mode across so a
-            # save does not silently tighten permissions on an existing file.
-            if os.path.exists(path):
-                try:
-                    os.chmod(tmp_path, os.stat(path).st_mode & 0o7777)
-                except OSError:
-                    pass
-            os.replace(tmp_path, path)
+            # mkstemp creates the temp 0600. An existing file keeps its own mode,
+            # and a new one gets the mode any other new file in that folder would.
+            mode = os.stat(target).st_mode & 0o7777 if exists else _new_file_mode()
+            try:
+                os.chmod(tmp_path, mode)
+            except OSError:
+                pass        # e.g. a network share that does not support chmod
+            os.replace(tmp_path, target)
         except Exception as e:
             try:
                 os.unlink(tmp_path)
             except OSError:
                 pass
-            log.error("Could not save %s: %s: %s", path, type(e).__name__, e)
+            log.error("Could not save %s: %s: %s",
+                      path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Save Failed", f"Could not save file:\n{e}")
             return
 
-        folder_changed = os.path.dirname(path) != os.path.dirname(previous_file or "")
         self.current_file = path
         self._modified = False
-        log.info("Saved %s (%d top-level elements)", path, len(self._dataset))
-        filename = os.path.basename(path)
-        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
-        file_size = os.path.getsize(path)
-        tag_count = len(self._dataset)
-        self.status_label.setText(
-            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
-        )
+        # The report describes the file as it now is, where it now is.
+        self._dataset_context = describe_dataset(self._dataset, path)
+        log.info("Saved %s (%d top-level elements)",
+                 path_for_log(path), len(self._dataset))
+        self._show_title()
+        self._show_status()
         self._add_to_recent(path)
-        if folder_changed:
-            # Save As into another directory: the sibling list and the prev/next
-            # targets still describe the directory we came from.
-            self._scan_folder(path)
+        # Into another folder or as a new file beside the old one, the sibling
+        # list has changed; _scan_folder reads it again only if it has.
+        self._scan_folder(path)
