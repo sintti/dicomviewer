@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-56.
+TC-IMG-01 .. TC-IMG-58.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 
 import numpy as np
+import pydicom
 import pytest
 from pydicom.dataelem import DataElement
 
@@ -791,3 +792,36 @@ def test_TC_IMG_53_rescale_slope_intercept_applied(qtbot):
     p.load_dataset(ds)
     # The frame the window is applied to must be in HU space (contains negatives).
     assert p._raw_frames[0].min() < 0
+
+
+# ── TC-IMG-57 .. 58 : non-finite windows (audit P1 item 12) ─────────────────
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_TC_IMG_57_non_finite_stored_window_falls_back_to_auto(qtbot, monkeypatch, value):
+    """A stored WindowCenter of NaN or inf cannot place the sliders; before the
+    fix int(round(...)) raised out of load_dataset and left the window half
+    switched. The image's own range is used instead.
+
+    Read under pydicom's default (warning) validation, as the application
+    reads files; the suite's strict mode would refuse the value outright.
+    """
+    monkeypatch.setattr(pydicom.config.settings, "reading_validation_mode",
+                        pydicom.config.WARN)
+    p = _panel(qtbot)
+    p.load_dataset(ds_wl(value, "100", as_str=True))
+    expected = _panel(qtbot)
+    expected.load_dataset(ds_monochrome2())             # same ramp, no stored window
+    assert (p._wc, p._ww) == (expected._wc, expected._ww)
+    assert p._wl_widget.isVisibleTo(p)
+    assert len(p._pixmaps) == 1
+
+
+def test_TC_IMG_58_auto_window_ignores_non_finite_pixels(qtbot):
+    """Float pixel data may hold NaN or inf; the window covers the finite values."""
+    p = _panel(qtbot)
+    p._raw_frames = [np.array([[np.nan, 1.0], [3.0, np.inf]])]
+    p._auto_window()
+    assert (p._wc, p._ww) == (2.0, 2.0)
+    p._raw_frames = [np.full((2, 2), np.nan)]
+    p._auto_window()
+    assert (p._wc, p._ww) == (0.5, 1.0)

@@ -1,5 +1,7 @@
 """Frame windowing and numpy-to-QPixmap conversion."""
 
+import math
+
 import numpy as np
 from pydicom.multival import MultiValue
 
@@ -20,9 +22,12 @@ def _window_value(v) -> float | None:
     if v is None or isinstance(v, (str, bytes)):
         return None
     try:
-        return float(v)
+        number = float(v)
     except (TypeError, ValueError):
         return None
+    # A NaN or infinite window cannot place the sliders; the caller falls back
+    # to the image's own range instead.
+    return number if math.isfinite(number) else None
 
 
 def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
