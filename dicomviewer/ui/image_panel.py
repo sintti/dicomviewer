@@ -19,7 +19,7 @@ from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.limits import (
     MAX_DECODED_BYTES, declared_pixel_bytes, pixel_size_refusal,
 )
-from dicomviewer.render.pdf import is_encapsulated_pdf, render_pdf_frames
+from dicomviewer.render.pdf import PdfPages, is_encapsulated_pdf
 from dicomviewer.render.pixmap import (
     FramePixmaps, apply_rescale, array_to_qimage, colour_to_uint8, palette_to_rgb8,
     window_value,
@@ -36,6 +36,8 @@ class DicomImagePanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._raw_frames: list[np.ndarray] = []
+        # Appended to "Frame i / n" when a PDF has more pages than are offered.
+        self._frames_note = ""
         self._pixmaps: list[QPixmap] = []
         self._current_frame = 0
         self._is_color = False
@@ -138,6 +140,7 @@ class DicomImagePanel(QWidget):
 
     def clear(self):
         self._raw_frames = []
+        self._frames_note = ""
         self._pixmaps = []
         self._current_frame = 0
         self._is_color = False
@@ -158,13 +161,17 @@ class DicomImagePanel(QWidget):
         if prepared.message is not None:
             self._image_label.setText(prepared.message)
             return
-        self._raw_frames = list(prepared.frames)
-
         if prepared.is_pdf:
-            self._rebuild_pixmaps()
+            # Kept as the document's own sequence: list() would draw every page.
+            self._raw_frames = prepared.frames
+            total = getattr(prepared.frames, "page_count", len(prepared.frames))
+            self._frames_note = (f" (of {total:,} pages)"
+                                 if total > len(prepared.frames) else "")
+            self._pixmaps = FramePixmaps(self._raw_frames, self._wc, self._ww, True)
             self._nav_widget.setVisible(len(self._pixmaps) > 1)
             self._show_frame(0)
             return
+        self._raw_frames = list(prepared.frames)
 
         if not self._is_color:
             self._wc, self._ww = prepared.wc, prepared.ww
@@ -245,7 +252,8 @@ class DicomImagePanel(QWidget):
             return
         self._current_frame = max(0, min(index, len(self._pixmaps) - 1))
         n = len(self._pixmaps)
-        self._frame_label.setText(f"Frame {self._current_frame + 1} / {n}")
+        self._frame_label.setText(
+            f"Frame {self._current_frame + 1} / {n}{self._frames_note}")
         self._prev_btn.setEnabled(self._current_frame > 0)
         self._next_btn.setEnabled(self._current_frame < n - 1)
         self._update_display()
@@ -253,7 +261,20 @@ class DicomImagePanel(QWidget):
     def _update_display(self):
         if not self._pixmaps:
             return
-        pixmap = self._pixmaps[self._current_frame]
+        try:
+            pixmap = self._pixmaps[self._current_frame]
+        except Exception as e:
+            # A PDF page is drawn when it is reached, so one that cannot be
+            # drawn is found here. Said in place, with the other pages still a
+            # step away, rather than refusing the whole document.
+            log.warning("Frame %d could not be rendered: %s: %s",
+                        self._current_frame + 1, type(e).__name__, e)
+            self._image_label.setPixmap(QPixmap())
+            self._image_label.setText(
+                f"Frame {self._current_frame + 1} could not be rendered:\n{e}")
+            self._image_label.setStyleSheet("color: gray; font-size: 13px;")
+            self._image_label.adjustSize()
+            return
         avail = self._scroll.viewport().size()
         scaled = pixmap.scaled(
             avail,
@@ -443,22 +464,18 @@ def _prepare_pdf(ds) -> PreparedImage:
         return PreparedImage(message=f"Cannot extract PDF data:\n{e}")
 
     try:
-        frames, failed = render_pdf_frames(pdf_bytes)
+        pages = PdfPages(pdf_bytes)
     except Exception as e:
         log.warning("Encapsulated PDF could not be opened: %s: %s",
                     type(e).__name__, e)
         return PreparedImage(message=f"Cannot open PDF:\n{e}")
 
-    if failed:
-        # Frame numbers would no longer line up with page numbers, so show what
-        # went wrong rather than a silently incomplete document.
-        pages = ", ".join(str(n) for n in failed)
-        log.warning("PDF page(s) %s could not be rendered; "
-                    "showing none, because the frame numbers would no "
-                    "longer be the page numbers", pages)
-        return PreparedImage(message=f"Could not render PDF page(s): {pages}.")
-
-    if not frames:
+    if not len(pages):
         return PreparedImage(is_color=True,
                              message="PDF contains no renderable pages.")
-    return PreparedImage(frames=tuple(frames), is_color=True, is_pdf=True)
+    if pages.page_count > len(pages):
+        log.warning("Encapsulated PDF has %d pages; offering the first %d",
+                    pages.page_count, len(pages))
+    # Pages are drawn when shown, so a long report opens as fast as a short
+    # one; a page that cannot be drawn says so when it is reached.
+    return PreparedImage(frames=pages, is_color=True, is_pdf=True)

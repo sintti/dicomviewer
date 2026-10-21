@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Hardened-runtime exceptions an embedded Python interpreter needs.
      Library validation is relaxed because the bundle loads extension modules
-     and Qt / PyMuPDF libraries that carry third-party signatures.
+     and Qt / PDFium libraries that carry third-party signatures.
 
      Open question (code audit P3 item 25): sign_and_notarize.sh re-signs
      every bundled library with this team's identity, so library validation

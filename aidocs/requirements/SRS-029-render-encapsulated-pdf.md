@@ -28,27 +28,23 @@ the report is invisible unless the PDF itself is rendered.
 | AC-029-2 | A dataset whose MIME Type of Encapsulated Document contains `pdf`, in any letter case, is detected as an encapsulated PDF. |
 | AC-029-3 | A dataset whose Encapsulated Document begins with the bytes `%PDF` is detected as an encapsulated PDF, even when neither of the above applies. |
 | AC-029-4 | Detection precedes pixel-data decoding, so a detected PDF is rendered instead of any pixel data present. |
-| AC-029-5 | Each page of the document is rendered as one frame, at twice nominal scale, in document order. |
+| AC-029-5 | Each page of the document is one frame, in document order, drawn when it is first shown rather than at load: at twice nominal scale, or smaller where that would exceed `MAX_PAGE_PIXELS` (40 million pixels), so a page declaring an enormous size is drawn within that budget. |
 | AC-029-6 | The pages are navigable using the frame controls of SRS-025, and the frame indicator reports the page count. |
 | AC-029-7 | Encapsulated document data that cannot be extracted displays `Cannot extract PDF data:` followed by the error. |
 | AC-029-8 | Data that is not openable as a PDF displays `Cannot open PDF:` followed by the error. |
 | AC-029-9 | A document that opens but yields no renderable pages displays "PDF contains no renderable pages." |
 | AC-029-10 | Rendered pages are treated as colour, so the window and level controls remain hidden. |
+| AC-029-11 | At most `MAX_PDF_PAGES` (1,000) pages are offered; a document with more offers its first 1,000, and the frame indicator says how many it has, e.g. `Frame 1 / 1000 (of 5,000 pages)`. |
+| AC-029-12 | A page that cannot be drawn displays `Frame N could not be rendered:` followed by the error when it is reached; the other pages, and the frame controls, remain usable. |
 
 ## Known deviation
 
-The page render loop sits outside any exception handler, so any failure during
-rendering escapes the load path instead of being reported per AC-029-7 or
-AC-029-8, aborting the remainder of the file load. The document is closed by a
-bare call after the loop rather than in a `finally` block, so the same failure
-also leaks the open PyMuPDF document.
-
-The reshape hardcodes three channels, which is safe as written only because the
-render call omits a colour space argument and PyMuPDF therefore defaults to RGB.
-It is an undocumented coupling: adding a colour space argument, or any future
-change to that default, breaks the reshape. See code review finding S1.
+None. The deviations first recorded here (an unguarded render loop that leaked
+the document, and a three-channel reshape coupled to an undocumented default,
+code review finding S1) went with the PyMuPDF renderer. The colour order is now
+asked for explicitly and tested (TC-PDF-01).
 
 ## Traceability
 
-- Implemented by `DicomImagePanel.is_encapsulated_pdf` and `DicomImagePanel._load_pdf`, using PyMuPDF.
-- Limitation: every page is rendered and retained at load time with no page-count limit. See code review finding P2.
+- Implemented by `is_encapsulated_pdf` and `PdfPages` (`render/pdf.py`), `prepare_image` and `DicomImagePanel.show_prepared`, using pypdfium2 (PDFium; BSD-3-Clause / Apache-2.0), which replaced PyMuPDF (AGPL-3.0) so the application can be released under a permissive licence.
+- AC-029-5, 11 and 12 (audit P1 item 8, PDF half; code review finding P2) are verified by TC-PDF-01 .. 05 and TC-IMG-45.

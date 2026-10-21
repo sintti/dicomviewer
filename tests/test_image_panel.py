@@ -603,13 +603,13 @@ def test_TC_IMG_43_non_pdf_data_not_openable_message(qtbot):
 
 def test_TC_IMG_44_pdf_opens_but_no_pages(qtbot, monkeypatch):
     class _EmptyDoc:
-        def __iter__(self):
-            return iter(())
+        def __len__(self):
+            return 0
 
         def close(self):
             pass
 
-    monkeypatch.setattr(pdfmod.fitz, "open", lambda *a, **k: _EmptyDoc())
+    monkeypatch.setattr(pdfmod.pdfium, "PdfDocument", lambda *a, **k: _EmptyDoc())
     p = _panel(qtbot)
     p.load_dataset(ds_encap_pdf(pages=1))
     assert p._image_label.text() == "PDF contains no renderable pages."
@@ -618,21 +618,29 @@ def test_TC_IMG_44_pdf_opens_but_no_pages(qtbot, monkeypatch):
 # ── TC-IMG-45 ────────────────────────────────────────────
 
 def test_TC_IMG_45_pdf_page_render_failure_guarded(qtbot, monkeypatch):
-    import pymupdf
+    """A page that cannot be drawn says so when reached; the others still show.
 
-    real_get_pixmap = pymupdf.Page.get_pixmap
-    seen = {"n": 0}
+    Pages are drawn when shown (pypdfium2, audit P1 item 8), so the failure is
+    found on navigation, and the whole document is no longer refused for it.
+    """
+    real_render = pdfmod.PdfPages.render
 
-    def flaky(self, *a, **k):
-        seen["n"] += 1
-        if seen["n"] == 2:
+    def flaky(self, index):
+        if index == 1:
             raise RuntimeError("page 2 boom")
-        return real_get_pixmap(self, *a, **k)
+        return real_render(self, index)
 
-    monkeypatch.setattr(pymupdf.Page, "get_pixmap", flaky)
+    monkeypatch.setattr(pdfmod.PdfPages, "render", flaky)
     p = _panel(qtbot)
     p.load_dataset(ds_encap_pdf(pages=3))    # target: does not raise
-    assert "PDF" in p._image_label.text() or p._image_label.text().startswith("Cannot")
+    assert p._frame_label.text() == "Frame 1 / 3"
+    p._next_frame()                          # page 2: refused in place
+    assert p._image_label.text().startswith("Frame 2 could not be rendered:")
+    assert "page 2 boom" in p._image_label.text()
+    assert p._next_btn.isEnabled()
+    p._next_frame()                          # page 3 still reachable
+    assert p._frame_label.text() == "Frame 3 / 3"
+    assert p._image_label.pixmap() is not None and not p._image_label.pixmap().isNull()
 
 
 # ── TC-IMG-46 ────────────────────────────────────────────────────────────────

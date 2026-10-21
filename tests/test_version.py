@@ -63,7 +63,7 @@ def test_TC_VER_05_build_environment_reports_every_field():
     """AC-039-3 — the diagnostics record names the build and its dependencies."""
     environment = build_environment()
     for key in ("Application", "Packaging", "Python", "OS", "Qt", "PyQt6",
-                "pydicom", "numpy", "PyMuPDF"):
+                "pydicom", "numpy", "pypdfium2", "PDFium"):
         assert environment[key]
     assert environment["Application"] == version_string()
     # The suite runs from a checkout, never a frozen build.
