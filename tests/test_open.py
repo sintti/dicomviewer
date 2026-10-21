@@ -3,7 +3,7 @@
 Headless QApplication; full main window; QFileDialog / QMessageBox / QInputDialog
 static methods monkeypatched; isolated QSettings scope (``iso_settings``).
 
-TC-OPEN-01 .. TC-OPEN-31. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
+TC-OPEN-01 .. TC-OPEN-36. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
 require a ``main()`` self-test seam that does not exist in the source; they are
 deferred to §3.14 and marked skip here.
 """
@@ -11,12 +11,17 @@ deferred to §3.14 and marked skip here.
 from __future__ import annotations
 
 import os
+import threading
+import time
 
 import pydicom
 import pytest
 from PyQt6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
+from PyQt6.QtWidgets import QProgressDialog
 
+from dicomviewer.app import background as bgmod
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
@@ -538,7 +543,7 @@ def test_TC_OPEN_29_non_finite_window_opens_cleanly(qtbot, qmb, tmp_path, monkey
 @pytest.mark.parametrize("panel,method", [
     ("tag_tree", "populate"),
     ("header_strip", "load_dataset"),
-    ("image_panel", "load_dataset"),
+    ("image_panel", "show_prepared"),
     ("_sector_panel", "load_dataset"),
 ])
 def test_TC_OPEN_30_a_panel_that_raises_does_not_half_switch(
@@ -581,3 +586,91 @@ def test_TC_OPEN_31_oversized_image_still_opens_its_tags(qtbot, qmb, tmp_path):
     assert _describes(app, b)
     assert app.tag_tree.invisibleRootItem().childCount() == len(app._dataset)
     assert app.image_panel._image_label.text().startswith("This image declares")
+
+
+# ── TC-OPEN-32 .. 36 : reading and decoding run off the UI thread (audit P2 item 16)
+
+def _slow_dcmread(monkeypatch, seconds):
+    real = pydicom.dcmread
+    threads = []
+
+    def slow(*a, **k):
+        threads.append(threading.current_thread())
+        time.sleep(seconds)
+        return real(*a, **k)
+
+    monkeypatch.setattr("dicomviewer.app.file_io.pydicom.dcmread", slow)
+    return threads
+
+
+def test_TC_OPEN_32_read_and_decode_run_off_the_ui_thread(qtbot, qmb, tmp_path, monkeypatch):
+    qmb()
+    read_on = _slow_dcmread(monkeypatch, 0)
+    decoded_on = []
+    real_prepare = fileiomod.prepare_image
+    monkeypatch.setattr(fileiomod, "prepare_image",
+                        lambda ds: (decoded_on.append(threading.current_thread()),
+                                    real_prepare(ds))[1])
+    app = _app(qtbot)
+    path = _write(ds_monochrome2(), tmp_path / "a.dcm")
+    app.load_file(path)
+    assert read_on and decoded_on
+    assert threading.main_thread() not in read_on + decoded_on
+    assert _describes(app, path)
+    assert len(app.image_panel._pixmaps) == 1
+
+
+def test_TC_OPEN_33_window_keeps_processing_events_during_a_slow_read(
+        qtbot, qmb, tmp_path, monkeypatch):
+    """Paint and timer events run while the file is read: no "Not responding"."""
+    qmb()
+    _slow_dcmread(monkeypatch, 0.4)
+    app = _app(qtbot)
+    seen = []
+    QTimer.singleShot(50, lambda: seen.append(app._loading))
+    app.load_file(_dicom(tmp_path))
+    assert seen == [True]
+
+
+def test_TC_OPEN_34_an_open_requested_during_a_load_follows_it(
+        qtbot, qmb, tmp_path, monkeypatch):
+    """One file at a time: a second request (an OS open event, say) waits its turn."""
+    qmb()
+    _slow_dcmread(monkeypatch, 0.3)
+    app = _app(qtbot)
+    first, second = _dicom(tmp_path, "a.dcm"), _dicom(tmp_path, "b.dcm")
+    QTimer.singleShot(50, lambda: app.load_file(second))
+    app.load_file(first)
+    assert app.current_file == first
+    qtbot.waitUntil(lambda: app.current_file == second, timeout=5000)
+    assert _describes(app, second)
+
+
+def test_TC_OPEN_35_busy_dialog_shown_only_while_a_slow_read_runs(
+        qtbot, qmb, tmp_path, monkeypatch):
+    qmb()
+    monkeypatch.setattr(bgmod, "BUSY_DIALOG_DELAY_MS", 50)
+    _slow_dcmread(monkeypatch, 0.6)
+    app = _app(qtbot)
+    app.show()
+    visible = []
+    QTimer.singleShot(400, lambda: visible.extend(
+        d.labelText() for d in app.findChildren(QProgressDialog) if d.isVisible()))
+    app.load_file(_dicom(tmp_path, "slow.dcm"))
+    assert visible == ["Opening slow.dcm…"]
+    assert not [d for d in app.findChildren(QProgressDialog) if d.isVisible()]
+
+
+def test_TC_OPEN_36_a_decode_that_raises_still_opens_the_tags(qtbot, qmb, tmp_path, monkeypatch):
+    """A decode failure on the worker reaches the image panel's own guard."""
+    qmb()
+
+    def broken(_ds):
+        raise RuntimeError("decoder crashed")
+
+    monkeypatch.setattr(fileiomod, "prepare_image", broken)
+    app = _app(qtbot)
+    path = _dicom(tmp_path)
+    app.load_file(path)
+    assert _describes(app, path)
+    assert "decoder crashed" in app.image_panel._image_label.text()

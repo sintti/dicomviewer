@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-61.
+TC-IMG-01 .. TC-IMG-62.
 """
 
 from __future__ import annotations
@@ -880,3 +880,32 @@ def test_TC_IMG_61_limit_is_inclusive_and_needs_pixel_data(monkeypatch):
     assert limits.pixel_size_refusal(ds) is not None
     del ds.PixelData                                    # nothing to decode
     assert limits.pixel_size_refusal(ds) is None
+
+
+# ── TC-IMG-62 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("make", [
+    lambda: ds_monochrome2(),
+    lambda: ds_multiframe_gray(3),
+    lambda: ds_monochrome1(),
+    lambda: ds_rgb(),
+    lambda: ds_encap_pdf(pages=2),
+])
+def test_TC_IMG_62_decoding_on_another_thread_shows_the_same_image(qtbot, make):
+    """prepare_image touches no widget, so the window runs it on a worker
+    thread (audit P2 item 16); what it shows is what load_dataset shows."""
+    import threading
+    from dicomviewer.ui.image_panel import prepare_image
+
+    result = {}
+    worker = threading.Thread(target=lambda: result.update(prepared=prepare_image(make())))
+    worker.start()
+    worker.join()
+
+    threaded, direct = _panel(qtbot), _panel(qtbot)
+    threaded.show_prepared(result["prepared"])
+    direct.load_dataset(make())
+    assert len(threaded._pixmaps) == len(direct._pixmaps) > 0
+    assert (threaded._wc, threaded._ww, threaded._is_color) == \
+        (direct._wc, direct._ww, direct._is_color)
+    assert threaded._pixmaps[0].toImage() == direct._pixmaps[0].toImage()

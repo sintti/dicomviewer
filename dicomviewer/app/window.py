@@ -67,6 +67,9 @@ class DicomViewerApp(
         # Sibling DICOM files in the current file's folder, for ◀ ▶ browsing
         self._folder_files: list[str] = []
         self._folder_index: int = -1
+        # A file is being read off the UI thread, and the one asked for meanwhile.
+        self._loading = False
+        self._pending_open: str | None = None
         self._setup_ui()
         self._setup_menus()
         self._setup_toolbar()
