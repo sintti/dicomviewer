@@ -68,6 +68,10 @@ class FileIoMixin:
         if not os.path.isfile(path):
             log.warning("File not found: %s", path_for_log(path))
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
+            # A recent-files entry is checked here, when it is used, rather than
+            # all of them on every open: one on a disconnected share would
+            # otherwise stall each open until the network gave up.
+            self._forget_recent(path)
             return
 
         # One file at a time. A request that arrives while one is being read
@@ -214,6 +218,7 @@ class FileIoMixin:
         self.status_label.setText("")
         self._folder_files = []
         self._folder_index = -1
+        self._folder_scan = None
         self._update_nav_state()
 
     def _on_edit_requested(self, element, tree_item: QTreeWidgetItem):
