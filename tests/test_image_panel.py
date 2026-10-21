@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-64.
+TC-IMG-01 .. TC-IMG-66.
 """
 
 from __future__ import annotations
@@ -962,3 +962,48 @@ def test_TC_IMG_64_decoded_series_keeps_one_copy(slope, intercept, limit):
         tracemalloc.stop()
     assert len(prepared.frames) == 20
     assert kept <= limit * arr.nbytes
+
+
+# ── TC-IMG-65 .. 66 : the frame cache is bounded (audit P2 item 15) ─────────
+
+def _count_renders(monkeypatch):
+    calls = []
+    real = pixmapmod.array_to_qpixmap
+    monkeypatch.setattr(pixmapmod, "array_to_qpixmap",
+                        lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    return calls
+
+
+def test_TC_IMG_65_scrolling_a_long_series_keeps_the_cache_within_budget(qtbot, monkeypatch):
+    """Before, every frame viewed stayed rendered until window/level changed."""
+    p = _panel(qtbot)
+    p.load_dataset(ds_multiframe_gray(40))
+    one_frame = pixmapmod._pixmap_bytes(p._pixmaps[0])
+    monkeypatch.setattr(pixmapmod, "FRAME_CACHE_BUDGET_BYTES", 5 * one_frame)
+    for _ in range(39):
+        p._next_frame()
+    cache = p._pixmaps._cache
+    assert len(cache) == 5
+    assert list(cache) == [35, 36, 37, 38, 39]          # the most recently viewed
+    assert p._pixmaps._bytes == 5 * one_frame
+
+
+def test_TC_IMG_66_cache_is_least_recently_used_and_keeps_the_current_frame(
+        qtbot, monkeypatch):
+    p = _panel(qtbot)
+    p.load_dataset(ds_multiframe_gray(6))
+    one_frame = pixmapmod._pixmap_bytes(p._pixmaps[0])
+    monkeypatch.setattr(pixmapmod, "FRAME_CACHE_BUDGET_BYTES", 2 * one_frame)
+    calls = _count_renders(monkeypatch)
+    p._show_frame(1)
+    p._show_frame(0)        # revisited: refreshed, not re-rendered
+    p._show_frame(2)        # drops 1, the least recently viewed
+    assert calls == [1, 1]
+    assert list(p._pixmaps._cache) == [0, 2]
+    p._show_frame(1)        # dropped, so rendered again
+    assert len(calls) == 3
+
+    # A budget smaller than one frame still keeps the frame on screen.
+    monkeypatch.setattr(pixmapmod, "FRAME_CACHE_BUDGET_BYTES", 1)
+    p._show_frame(3)
+    assert list(p._pixmaps._cache) == [3]
