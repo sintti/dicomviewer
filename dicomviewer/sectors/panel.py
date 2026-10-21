@@ -73,9 +73,9 @@ class SectorPanel(QWidget):
         self._rnfl_widget.set_editable(editable)
         self._macula_widget.set_editable(editable)
 
-    def load_dataset(self, ds) -> bool:
-        """Populate both wheels from ds.  Returns True if any data was found."""
-        self._dataset = ds
+    def clear(self):
+        """Empty both wheels and forget the dataset."""
+        self._dataset = None
         self._rnfl_widget.clear()
         self._macula_widget.clear()
         self._rnfl_info.setText("")
@@ -84,6 +84,11 @@ class SectorPanel(QWidget):
         self._macula_json_keys = []
         self._rnfl_item_idx = None
         self._rnfl_json_keys = []
+
+    def load_dataset(self, ds) -> bool:
+        """Populate both wheels from ds.  Returns True if any data was found."""
+        self.clear()
+        self._dataset = ds
         found = False
 
         vals, total, desc, midx, mkeys = self._try_auto_macula(ds)

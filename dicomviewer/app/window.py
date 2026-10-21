@@ -98,12 +98,9 @@ class DicomViewerApp(
         if enabled == self.editing_enabled:
             return True
         if not enabled and self._modified:
-            if not self._confirm_discard_if_modified():
+            if not self._confirm_discard_if_modified(reload=True):
                 self.editing_action.setChecked(True)
                 return False
-            if self._modified:      # discarded rather than saved
-                self._modified = False
-                self.load_file(self.current_file)
 
         self._editing_mode = set_editing_mode(
             EditingMode(enabled=enabled, source="menu"))

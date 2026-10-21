@@ -81,7 +81,7 @@ mode is a property of the session, not of a file.
 | AC-043-11 | The mode governs mutation only: with editing off a file still opens, and the tag tree, header summary strip, search, image panel and sector wheels still present it. |
 | AC-043-12 | The mode and what decided it — the variable, the remembered choice, the menu, or the default — appear in the start-up log, in the log when the menu switches it, and in the diagnostics report of SRS-042. |
 | AC-043-13 | *File → Enable Editing* is a checkable command showing the mode in force, and switches it at once. Switched on, the commands and gestures of AC-043-10 appear, enabled if a file is open; switched off, the window is as AC-043-5 … AC-043-7 describe, and the mutation paths refuse as AC-043-8 does. The choice is remembered and decides the next session as AC-043-1 says. |
-| AC-043-14 | Switching editing off with unsaved edits asks first. *Save* writes them and then switches; *Discard* reads the file again, so the read-only window shows what the file holds, and then switches; *Cancel* leaves editing on and the edits in place. |
+| AC-043-14 | Switching editing off with unsaved edits asks first. *Save* writes them and then switches; *Discard* reads the file again, so the read-only window shows what the file holds, or leaves no file open if it can no longer be read, and then switches; *Cancel* leaves editing on and the edits in place. |
 
 ## Traceability
 
