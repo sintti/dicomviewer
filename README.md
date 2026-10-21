@@ -40,6 +40,31 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 | pydicom | ≥ 2.4 |
 | numpy | ≥ 1.24 |
 | pypdfium2 | ≥ 4.30 |
+| cryptography | ≥ 42.0 |
+
+Every dependency is permissively licensed or, for Qt, under the GNU LGPL v3,
+so the application itself can be released under a permissive licence. The
+installers carry `THIRD_PARTY_NOTICES.txt` with each library's licence, written
+at build time by `packaging/third_party_notices.py`.
+
+### Locked versions for release builds
+
+`requirements.txt` states the ranges the code works with; release builds
+install the exact versions in `requirements-lock.txt`, with their hashes, so
+two builds of one commit bundle the same libraries. It is resolved for Python
+3.12, which the installers are built with; use 3.12 for local release builds
+too. The installer workflow and
+`build_mac.sh` / `build_windows.bat` install the lock first. To upgrade
+deliberately, regenerate it and commit the result:
+
+```bash
+pip install uv
+uv pip compile requirements.txt --universal --generate-hashes \
+    --python-version 3.12 --no-header -o requirements-lock.txt
+```
+
+PyInstaller and py2app are pinned exactly in `requirements-windows.txt` and
+`requirements-mac.txt`, since what they build ships too.
 
 ---
 

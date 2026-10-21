@@ -20,7 +20,15 @@ pydicom_datas,    pydicom_bins,  pydicom_hidden  = collect_all("pydicom")
 pdfium_datas,     pdfium_bins,   pdfium_hidden   = collect_all("pypdfium2")
 pdfraw_datas,     pdfraw_bins,   pdfraw_hidden   = collect_all("pypdfium2_raw")
 
-all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + [("icon.svg", ".")]
+# The licences of everything bundled, written from the versions installed for
+# this build (packaging/third_party_notices.py).
+import runpy
+_notices = runpy.run_path("packaging/third_party_notices.py")["write_notices"](
+    "build/THIRD_PARTY_NOTICES.txt")
+
+all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + [
+    ("icon.svg", "."), (str(_notices), "."),
+]
 all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins
 # Hand-maintained additions to what collect_all() finds. Every name here must be
 # importable: tests/test_packaging_spec.py asserts it, so an entry that a

@@ -30,6 +30,8 @@ python --version
 :: ── Dependencies ─────────────────────────────────────────────────────────────
 echo.
 echo [1/4] Installing dependencies...
+pip install --require-hashes --no-deps -r requirements-lock.txt --quiet
+if errorlevel 1 ( echo ERROR: pip install of the locked dependencies failed. & pause & exit /b 1 )
 pip install -r requirements-windows.txt --quiet
 if errorlevel 1 ( echo ERROR: pip install failed. & pause & exit /b 1 )
 
