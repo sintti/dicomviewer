@@ -2,7 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Hardened-runtime exceptions an embedded Python interpreter needs.
      Library validation is relaxed because the bundle loads extension modules
-     and Qt / PyMuPDF libraries that carry third-party signatures. -->
+     and Qt / PyMuPDF libraries that carry third-party signatures.
+
+     Open question (code audit P3 item 25): sign_and_notarize.sh re-signs
+     every bundled library with this team's identity, so library validation
+     may well pass without the exception, and enabling it blocks a library
+     injected into the process. To check, on a Mac with the signing identity:
+     delete the disable-library-validation key, build and sign, then launch
+     the app and open a greyscale image, a PDF and a Topcon file (TC-E2E-09
+     with DICOMVIEWER_PACKAGED_APP set does exactly this). If it starts and
+     reads all three, keep the key deleted. -->
 <plist version="1.0">
 <dict>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>

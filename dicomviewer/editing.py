@@ -93,6 +93,24 @@ def resolve_editing(raw, stored: bool | None = None) -> EditingMode:
 _mode: EditingMode | None = None
 
 
+_env_read = False
+_env_value: str | None = None
+
+
+def session_environment() -> str | None:
+    """The editing variable as this session read it: once, at its first use.
+
+    A window built later in the session -- a second one, or one rebuilt --
+    resolves from the same reading, so a variable changed mid-session cannot
+    give it a different mode from the first.
+    """
+    global _env_read, _env_value
+    if not _env_read:
+        _env_value = os.environ.get(EDITING_ENV)
+        _env_read = True
+    return _env_value
+
+
 def editing_mode() -> EditingMode:
     """The session's mode: as the window last set it, or else the environment's.
 
@@ -105,7 +123,7 @@ def editing_mode() -> EditingMode:
         # Feature idea 6's resolver order -- licence, then environment, then
         # the remembered choice, then off -- would begin here, ahead of the
         # variable.
-        _mode = resolve_editing(os.environ.get(EDITING_ENV))
+        _mode = resolve_editing(session_environment())
     return _mode
 
 
@@ -133,5 +151,6 @@ def reset_editing_mode() -> None:
     A test seam. Nothing in the application calls it: within a session the
     whole point is that the mode does not change.
     """
-    global _mode
+    global _mode, _env_read
     _mode = None
+    _env_read = False

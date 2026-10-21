@@ -35,10 +35,12 @@ an unrecognised value: fall back, and say which value was rejected.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import logging.handlers
 import os
 import re
+import secrets
 import sys
 import time
 from collections import deque
@@ -130,16 +132,33 @@ def paths_are_logged() -> bool:
     return is_truthy(os.environ.get(LOG_PATHS_ENV))
 
 
+#: Keys the path tokens. Random per process until the application installs
+#: the per-install key it keeps in its settings (set_token_key).
+_token_key = secrets.token_bytes(32)
+
+
+def set_token_key(key: bytes) -> None:
+    """Key path tokens with *key*, the secret this installation keeps.
+
+    Kept in the application's settings, not beside the log: a log folder sent
+    with a bug report must not carry what would reverse its tokens.
+    """
+    global _token_key
+    _token_key = bytes(key)
+
+
 def path_token(path) -> str:
     """The stable handle a redacted path is logged as, e.g. ``<path:3f0a91c7>``.
 
     A digest rather than a placeholder because two lines about the same file
     have to be recognisable as such -- "opened, then failed to save" is the
-    shape of most reports. It is a correlation handle, not a secret: it is
-    unsalted so that it is stable across runs and across the two ends of a bug
-    report.
+    shape of most reports. Keyed with a secret of this installation's: an
+    unkeyed digest let anyone holding a log and a list of likely patient
+    names confirm which files had been opened. The tokens stay stable across
+    runs on one machine, which is all a report needs.
     """
-    digest = hashlib.sha256(str(path).encode("utf-8", "replace")).hexdigest()
+    digest = hmac.new(_token_key, str(path).encode("utf-8", "replace"),
+                      hashlib.sha256).hexdigest()
     return f"<path:{digest[:8]}>"
 
 
@@ -347,7 +366,7 @@ def configure_logging(level=None, directory=None, force: bool = False) -> Loggin
 
     log_path, file_error = _open_log_file(directory)
     if log_path is not None:
-        file_handler = logging.handlers.RotatingFileHandler(
+        file_handler = _PrivateRotatingFileHandler(
             log_path, maxBytes=MAX_LOG_BYTES, backupCount=LOG_BACKUP_COUNT,
             encoding="utf-8",
         )
@@ -371,17 +390,42 @@ def configure_logging(level=None, directory=None, force: bool = False) -> Loggin
     return _state
 
 
+#: The log names files and records failures; on a shared machine it is for its
+#: owner alone. (On Windows the per-user directory already is.)
+_PRIVATE_DIR_MODE = 0o700
+_PRIVATE_FILE_MODE = 0o600
+
+
+def _make_private(path: Path, mode: int) -> None:
+    try:
+        if path.stat().st_mode & 0o777 != mode:
+            os.chmod(path, mode)
+    except OSError:
+        pass        # e.g. a filesystem without POSIX modes
+
+
+class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """A rotating log whose every file, rotated ones included, is owner-only."""
+
+    def _open(self):
+        stream = super()._open()
+        _make_private(Path(self.baseFilename), _PRIVATE_FILE_MODE)
+        return stream
+
+
 def _open_log_file(directory=None) -> tuple[Path | None, str | None]:
     """Make sure the log directory exists; returns ``(path, error)``."""
     target = Path(directory) if directory is not None else log_directory()
     try:
-        target.mkdir(parents=True, exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True, mode=_PRIVATE_DIR_MODE)
+        _make_private(target, _PRIVATE_DIR_MODE)
         path = target / LOG_FILENAME
         # Opened here rather than left to the handler so that an unwritable
         # location is a reported condition instead of a traceback out of the
         # first log call.
-        with open(path, "a", encoding="utf-8"):
-            pass
+        os.close(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT,
+                         _PRIVATE_FILE_MODE))
+        _make_private(path, _PRIVATE_FILE_MODE)
         return path, None
     except OSError as error:
         return None, f"{type(error).__name__}: {error}"

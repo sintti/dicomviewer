@@ -5,8 +5,6 @@ package -- file IO, folder navigation, the recent-files list and session
 state -- so that what is left here is construction and wiring.
 """
 
-import os
-
 from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QKeySequence
 from PyQt6.QtWidgets import (
@@ -21,7 +19,8 @@ from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
-    EDITING_ENV, EditingMode, resolve_editing, set_editing_mode,
+    EDITING_ENV, EditingMode, resolve_editing, session_environment,
+    set_editing_mode,
 )
 from dicomviewer.platform import key_hint
 from dicomviewer.sectors.panel import SectorPanel
@@ -73,7 +72,7 @@ class DicomViewerApp(
         stored = (self.settings.value(EDITING_SETTING, type=bool)
                   if self.settings.contains(EDITING_SETTING) else None)
         self._editing_mode = set_editing_mode(
-            resolve_editing(os.environ.get(EDITING_ENV), stored))
+            resolve_editing(session_environment(), stored))
         # The open file; every edit is announced through it, so each view is
         # refreshed whichever view made the edit.
         self.document = Document(self)

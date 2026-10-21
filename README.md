@@ -399,6 +399,11 @@ Only a tag build is given the secrets, so a branch build runs without them, and
 the Apple ID credentials reach the notarization step alone.
 The workflows pin every action to a commit rather than a tag.
 
+The macOS entitlements (`packaging/macos/entitlements.plist`) still relax
+library validation. That is probably unnecessary, since the signing script
+re-signs every bundled library, and enabling it blocks library injection; the
+file says how to check it on a signed build before removing it.
+
 ---
 
 ## Project structure

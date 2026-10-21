@@ -11,7 +11,7 @@ fixture in ``conftest.py``), which is what makes every *other* test file a
 test of the editing half. This file sets the variable itself, through
 ``editing_env``, and is the only one that does.
 
-TC-GATE-01 .. TC-GATE-24.
+TC-GATE-01 .. TC-GATE-25.
 """
 
 from __future__ import annotations
@@ -577,3 +577,18 @@ def test_TC_GATE_24_discard_when_the_file_has_gone_shows_nothing(
     assert app.editing_enabled is False
     assert app._modified is False
     assert app._dataset is None and app.current_file is None
+
+
+
+# ── TC-GATE-25 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_25_the_environment_is_read_once_per_session(
+        qtbot, editing_env, monkeypatch):
+    """editing.py says the variable is read once; each window read it again
+    (audit P3 item 25), so one built after a change could disagree."""
+    editing_env("1")
+    assert _app(qtbot).editing_enabled is True
+    monkeypatch.delenv(EDITING_ENV, raising=False)       # changed mid-session
+    assert _app(qtbot).editing_enabled is True
+    editing_env(None)                                    # a new session reads it
+    assert _app(qtbot).editing_enabled is False
