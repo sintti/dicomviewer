@@ -375,7 +375,18 @@ DICOMVIEWER_PACKAGED_APP="dist/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" \
 4. The workflow checks the tag against `__version__` (a mismatch fails the run
    before anything is built), builds and tests all four packages, and creates a
    **draft** GitHub Release holding them and `SHA256SUMS.txt`.
-5. Download and check the installers, then publish the draft.
+5. Download and check the installers, then run
+   `packaging/release/publish_update.py v1.2.0 --channel-repo OWNER/REPO`. It
+   checks the draft's installers against `SHA256SUMS.txt`, signs `update.json`
+   with your signing key, verifies the signature against the keys built into
+   the application, and creates the release on the update channel as a
+   pre-release. Add `--publish` to mark it latest. Use `--dry-run` to build and
+   check `update.json` without publishing anything.
+
+   The signing key is made once with `publish_update.py --generate-key`. It
+   stays on your Mac (`~/.config/dicomviewer/update-signing-key.pem`, or
+   `$UPDATE_SIGNING_KEY`), with a backup in a password manager, and is never a
+   CI secret. The printed public line goes into `dicomviewer/update/keys.py`.
 
 ### Code signing (optional)
 
@@ -417,6 +428,7 @@ dicomviewer/
 │   ├── version.py           # the release version, and the build diagnostics
 │   ├── diagnostics.py       # logging, redaction, recent problems, the report
 │   ├── editing.py           # the read-only / editing session mode
+│   ├── update/              # Qt-free: update channel keys and the signed manifest
 │   ├── core/                # Qt-free: value formatting/parsing, path rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
 │   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
@@ -431,7 +443,8 @@ dicomviewer/
 ├── icon.icns / icon.ico     # generated app icons (macOS / Windows)
 ├── packaging/
 │   ├── windows/             # Inno Setup installer script, Authenticode signing
-│   └── macos/               # disk image, signing + notarization, entitlements
+│   ├── macos/               # disk image, signing + notarization, entitlements
+│   └── release/             # publish_update.py: sign a release for the update channel
 ├── .github/workflows/       # manual CI: tests, installers, draft releases
 ├── requirements.txt         # runtime dependencies
 ├── requirements-dev.txt     # + pytest, pytest-qt

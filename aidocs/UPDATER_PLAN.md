@@ -99,6 +99,23 @@ No user-visible change. The goal is that a release can carry a signed
 **Tests:** TC-UPD-01 and TC-UPD-08 round-trip a manifest built and signed with a
 key generated inside the test.
 
+**Status.** Steps 1b, 1c and 1d are done, with the script's own tests
+(TC-UPD-33 … TC-UPD-44) and the manifest cases that do not need Phase 2
+(TC-UPD-01 … 05, 08). Step 1a is half done: `--generate-key` exists, but
+`keys.py` still holds an empty `PUBLIC_KEYS` and `CHANNEL_URL`, because the key
+has to be made on the developer's Mac (D2) and the URL waits on D1. The state
+is safe: with no built-in key nothing verifies, so the application would refuse
+every response, and `publish_update.py` refuses to sign until the key it holds
+is listed. Choices the plan left open:
+
+- `publish_update.py` takes `--channel-repo` rather than assuming a host, so the
+  decision D1 only changes what is typed and `CHANNEL_URL`.
+- Unknown asset keys are dropped before they are looked at, so a later format
+  can add a platform in any shape. Known keys are validated in full.
+- `build_manifest()` refuses an asset key the application would drop, and
+  validates with the parser's own rules, so a manifest the script emits is one
+  the application accepts.
+
 ## Phase 2 — Check and notify, released as 1.1.0 (M)
 
 Covers AC-044-1 … AC-044-10 and AC-044-17. *Install and Restart* does not exist
@@ -223,6 +240,18 @@ maintainer's *Cutting a release* section is updated too. SRS-044 becomes
 | TC-UPD-30 | The window keeps processing events during a download | 〃 |
 | TC-UPD-31 | Diagnostics report and start-up log lines | 〃 |
 | TC-UPD-32 | An invalid response is recorded as a problem | 〃 |
+| TC-UPD-33 | `build_manifest` refuses what the app would refuse, and any asset key it would drop | `test_update_manifest.py` |
+| TC-UPD-34 | `public_key_text` is the raw key in base64 | 〃 |
+| TC-UPD-35 | The shipped `keys.py` is well formed; `PRODUCT_ID` equals the bundle identifier; the manifest module loads without Qt | 〃 |
+| TC-UPD-36 | Key generation: round trip, mode 600, never overwrites, unusable keys reported | `test_update_publish.py` |
+| TC-UPD-37 | Checksum file parsing | 〃 |
+| TC-UPD-38 | Assets hashed from the files; a mismatch, a missing file or checksum, or another version stops the release | 〃 |
+| TC-UPD-39 | Only version tags | 〃 |
+| TC-UPD-40 | `update.json` is signed, verified against `keys.PUBLIC_KEYS`, and parsed by the app; a key the app does not carry stops the release | 〃 |
+| TC-UPD-41 | `--dry-run` runs no external command | 〃 |
+| TC-UPD-42 | Release created on the channel: pre-release or latest, all files; nothing uploaded on a failed check or an existing release; the draft's notes reused | 〃 |
+| TC-UPD-43 | Command-line errors are messages, not tracebacks; `--generate-key` output | 〃 |
+| TC-UPD-44 | The script runs from any directory | 〃 |
 | TC-E2E-09 | Frozen build emits `UPDATER=ok` | `test_e2e.py` |
 | TC-E2E-10 | The setup program upgrades an existing install in place | CI, Windows job |
 
