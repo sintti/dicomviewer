@@ -1,6 +1,7 @@
 """The image / document display panel."""
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -144,108 +145,26 @@ class DicomImagePanel(QWidget):
         self._wl_widget.setVisible(False)
 
     def load_dataset(self, ds):
+        """Decode *ds* and show it: :func:`prepare_image`, then :meth:`show_prepared`."""
+        self.show_prepared(prepare_image(ds))
+
+    def show_prepared(self, prepared: "PreparedImage"):
+        """Show an image :func:`prepare_image` decoded. UI thread only."""
         self.clear()
+        self._is_color = prepared.is_color
+        if prepared.message is not None:
+            self._image_label.setText(prepared.message)
+            return
+        self._raw_frames = list(prepared.frames)
 
-        # ── Encapsulated PDF takes priority ──
-        if _is_encapsulated_pdf(ds):
-            self._load_pdf(ds)
+        if prepared.is_pdf:
+            self._rebuild_pixmaps()
+            self._nav_widget.setVisible(len(self._pixmaps) > 1)
+            self._show_frame(0)
             return
 
-        # ── Decode pixel data ──
-        # Checked from the header first: pydicom allocates whatever size the
-        # header declares, so a crafted file could otherwise exhaust memory.
-        refusal = pixel_size_refusal(ds)
-        if refusal:
-            log.warning("Pixel data not decoded: declared size %d bytes is over "
-                        "the %d-byte limit", declared_pixel_bytes(ds),
-                        MAX_DECODED_BYTES)
-            self._image_label.setText(refusal)
-            return
-        try:
-            arr = ds.pixel_array
-        except Exception as e:
-            log.warning("Pixel data could not be decoded: %s: %s",
-                        type(e).__name__, e)
-            self._image_label.setText(f"Cannot render image:\n{e}")
-            return
-
-        photometric = getattr(ds, "PhotometricInterpretation", "MONOCHROME2")
-        if isinstance(photometric, bytes):
-            photometric = photometric.decode()
-        photometric = photometric.strip()
-
-        self._is_color = photometric not in ("MONOCHROME1", "MONOCHROME2")
-
-        # Modality LUT (Rescale Slope/Intercept) first, per the DICOM pipeline, so
-        # every later step -- inversion, windowing, the sliders -- works in the
-        # rescaled output units (Hounsfield for CT) the stored window refers to.
         if not self._is_color:
-            try:
-                arr = apply_rescale(arr, ds)
-            except Exception as e:
-                # Not a failure the user sees: the image renders in stored
-                # values instead. Logged because a wrong window on a CT is
-                # traced back to exactly this line.
-                log.debug("No modality LUT applied: %s: %s",
-                          type(e).__name__, e)
-
-        # PALETTE COLOR stores palette indices, not intensities. Expand them
-        # through the LUT here or the renderer would paint the raw indices as grey.
-        if photometric == "PALETTE COLOR":
-            try:
-                arr = _palette_to_rgb8(arr, ds)
-            except Exception as e:
-                log.warning("PALETTE COLOR LUT could not be applied: %s: %s",
-                            type(e).__name__, e)
-                self._image_label.setText(f"Cannot render image:\n{e}")
-                return
-
-        # Convert YBR colour space → RGB
-        if photometric in ("YBR_FULL", "YBR_FULL_422") and not _DECODER_CONVERTS_YBR:
-            try:
-                arr = convert_color_space(arr, photometric, "RGB")
-            except Exception as e:
-                # Never fall through silently: un-converted YBR renders as
-                # confident false colour, which is worse than no image at all.
-                log.warning("%s could not be converted to RGB: %s: %s",
-                            photometric, type(e).__name__, e)
-                self._image_label.setText(f"Cannot render image:\n{e}")
-                return
-
-        # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
-        # dataset's window is expressed against the stored (un-inverted) values,
-        # so it has to be reflected through the same pivot to stay meaningful.
-        mono1_pivot = None
-        if photometric == "MONOCHROME1":
-            mono1_pivot = float(arr.max())
-            arr = arr.max() - arr
-
-        # ── Split into frames ──
-        n_frames = getattr(ds, "NumberOfFrames", 1)
-        try:
-            n_frames = int(n_frames)
-        except (TypeError, ValueError):
-            n_frames = 1
-
-        if n_frames > 1:
-            if arr.ndim == 4:                       # (F, H, W, 3) colour
-                self._raw_frames = [arr[i] for i in range(arr.shape[0])]
-            elif arr.ndim == 3 and not self._is_color:  # (F, H, W) grayscale
-                self._raw_frames = [arr[i] for i in range(arr.shape[0])]
-            else:
-                self._raw_frames = [arr]
-        else:
-            self._raw_frames = [arr]
-
-        # ── Window / Level defaults ──
-        if not self._is_color:
-            wc = _window_value(getattr(ds, "WindowCenter", None))
-            ww = _window_value(getattr(ds, "WindowWidth", None))
-            if wc is not None and ww is not None:
-                self._wc = mono1_pivot - wc if mono1_pivot is not None else wc
-                self._ww = ww
-            else:
-                self._auto_window()
+            self._wc, self._ww = prepared.wc, prepared.ww
             self._init_wl_controls()
             self._wl_widget.setVisible(True)
 
@@ -263,65 +182,11 @@ class DicomImagePanel(QWidget):
         self._nav_widget.setVisible(len(self._pixmaps) > 1)
         self._show_frame(0)
 
-    # ── Internal helpers ──────────────────────────────────────────────────────
-
-    # ── PDF support ───────────────────────────────────────────────────────────
-
-    def _load_pdf(self, ds):
-        """Render every page of an encapsulated PDF as a frame."""
-        try:
-            pdf_bytes = bytes(ds.EncapsulatedDocument)
-        except Exception as e:
-            log.warning("Encapsulated document could not be read: %s: %s",
-                        type(e).__name__, e)
-            self._image_label.setText(f"Cannot extract PDF data:\n{e}")
-            return
-
-        try:
-            frames, failed = render_pdf_frames(pdf_bytes)
-        except Exception as e:
-            log.warning("Encapsulated PDF could not be opened: %s: %s",
-                        type(e).__name__, e)
-            self._image_label.setText(f"Cannot open PDF:\n{e}")
-            return
-
-        self._is_color = True
-        self._raw_frames.extend(frames)
-
-        if failed:
-            # Frame numbers would no longer line up with page numbers, so show what
-            # went wrong rather than a silently incomplete document.
-            pages = ", ".join(str(n) for n in failed)
-            log.warning("PDF page(s) %s could not be rendered; "
-                        "showing none, because the frame numbers would no "
-                        "longer be the page numbers", pages)
-            self.clear()
-            self._image_label.setText(
-                f"Could not render PDF page(s): {pages}.")
-            return
-
-        if not self._raw_frames:
-            self._image_label.setText("PDF contains no renderable pages.")
-            return
-
-        self._rebuild_pixmaps()
-        self._nav_widget.setVisible(len(self._pixmaps) > 1)
-        self._show_frame(0)
-
     # ── Window / Level ────────────────────────────────────────────────────────
 
     def _auto_window(self):
         if self._raw_frames:
-            f = self._raw_frames[0]
-            lo, hi = float(f.min()), float(f.max())   # no cast: only min/max is read
-            if not (math.isfinite(lo) and math.isfinite(hi)):
-                # Float pixel data can hold NaN or inf, which cannot place the
-                # sliders; window over the finite values, or a unit range.
-                finite = f[np.isfinite(f)]
-                lo, hi = ((float(finite.min()), float(finite.max()))
-                          if finite.size else (0.0, 1.0))
-            self._wc = (lo + hi) / 2.0
-            self._ww = max(hi - lo, 1.0)
+            self._wc, self._ww = _auto_window_values(self._raw_frames[0])
 
     def _init_wl_controls(self):
         wc_int = int(round(self._wc))
@@ -394,3 +259,165 @@ class DicomImagePanel(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._update_display()
+
+
+# ── Decoding, kept free of widgets ───────────────────────────────────────────
+#
+# Everything slow about showing a file -- decoding the pixel data, the Modality
+# LUT, colour conversion, rasterising PDF pages -- happens here, with no widget
+# touched, so the window can run it on a worker thread and stay responsive.
+
+
+@dataclass(frozen=True)
+class PreparedImage:
+    """What :func:`prepare_image` decoded, ready for :meth:`show_prepared`."""
+
+    frames: tuple = ()
+    is_color: bool = False
+    wc: float = 128.0
+    ww: float = 256.0
+    #: Shown in place of an image when it cannot be shown; frames is then empty.
+    message: str | None = None
+    is_pdf: bool = False
+
+
+def _auto_window_values(frame) -> tuple[float, float]:
+    lo, hi = float(frame.min()), float(frame.max())   # no cast: only min/max is read
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        # Float pixel data can hold NaN or inf, which cannot place the
+        # sliders; window over the finite values, or a unit range.
+        finite = frame[np.isfinite(frame)]
+        lo, hi = ((float(finite.min()), float(finite.max()))
+                  if finite.size else (0.0, 1.0))
+    return (lo + hi) / 2.0, max(hi - lo, 1.0)
+
+
+def prepare_image(ds) -> PreparedImage:
+    """Decode *ds* into display frames. Touches no widget: safe off the UI thread."""
+    # ── Encapsulated PDF takes priority ──
+    if _is_encapsulated_pdf(ds):
+        return _prepare_pdf(ds)
+
+    # ── Decode pixel data ──
+    # Checked from the header first: pydicom allocates whatever size the
+    # header declares, so a crafted file could otherwise exhaust memory.
+    refusal = pixel_size_refusal(ds)
+    if refusal:
+        log.warning("Pixel data not decoded: declared size %d bytes is over "
+                    "the %d-byte limit", declared_pixel_bytes(ds),
+                    MAX_DECODED_BYTES)
+        return PreparedImage(message=refusal)
+    try:
+        arr = ds.pixel_array
+    except Exception as e:
+        log.warning("Pixel data could not be decoded: %s: %s",
+                    type(e).__name__, e)
+        return PreparedImage(message=f"Cannot render image:\n{e}")
+
+    photometric = getattr(ds, "PhotometricInterpretation", "MONOCHROME2")
+    if isinstance(photometric, bytes):
+        photometric = photometric.decode()
+    photometric = photometric.strip()
+
+    is_color = photometric not in ("MONOCHROME1", "MONOCHROME2")
+
+    # Modality LUT (Rescale Slope/Intercept) first, per the DICOM pipeline, so
+    # every later step -- inversion, windowing, the sliders -- works in the
+    # rescaled output units (Hounsfield for CT) the stored window refers to.
+    if not is_color:
+        try:
+            arr = apply_rescale(arr, ds)
+        except Exception as e:
+            # Not a failure the user sees: the image renders in stored
+            # values instead. Logged because a wrong window on a CT is
+            # traced back to exactly this line.
+            log.debug("No modality LUT applied: %s: %s",
+                      type(e).__name__, e)
+
+    # PALETTE COLOR stores palette indices, not intensities. Expand them
+    # through the LUT here or the renderer would paint the raw indices as grey.
+    if photometric == "PALETTE COLOR":
+        try:
+            arr = _palette_to_rgb8(arr, ds)
+        except Exception as e:
+            log.warning("PALETTE COLOR LUT could not be applied: %s: %s",
+                        type(e).__name__, e)
+            return PreparedImage(is_color=is_color,
+                                 message=f"Cannot render image:\n{e}")
+
+    # Convert YBR colour space → RGB
+    if photometric in ("YBR_FULL", "YBR_FULL_422") and not _DECODER_CONVERTS_YBR:
+        try:
+            arr = convert_color_space(arr, photometric, "RGB")
+        except Exception as e:
+            # Never fall through silently: un-converted YBR renders as
+            # confident false colour, which is worse than no image at all.
+            log.warning("%s could not be converted to RGB: %s: %s",
+                        photometric, type(e).__name__, e)
+            return PreparedImage(is_color=is_color,
+                                 message=f"Cannot render image:\n{e}")
+
+    # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
+    # dataset's window is expressed against the stored (un-inverted) values,
+    # so it has to be reflected through the same pivot to stay meaningful.
+    mono1_pivot = None
+    if photometric == "MONOCHROME1":
+        mono1_pivot = float(arr.max())
+        arr = arr.max() - arr
+
+    # ── Split into frames ──
+    n_frames = getattr(ds, "NumberOfFrames", 1)
+    try:
+        n_frames = int(n_frames)
+    except (TypeError, ValueError):
+        n_frames = 1
+
+    if n_frames > 1 and (arr.ndim == 4                          # (F, H, W, 3) colour
+                         or (arr.ndim == 3 and not is_color)):  # (F, H, W) grayscale
+        frames = tuple(arr[i] for i in range(arr.shape[0]))
+    else:
+        frames = (arr,)
+
+    if is_color:
+        return PreparedImage(frames=frames, is_color=True)
+
+    # ── Window / Level defaults ──
+    wc = _window_value(getattr(ds, "WindowCenter", None))
+    ww = _window_value(getattr(ds, "WindowWidth", None))
+    if wc is not None and ww is not None:
+        if mono1_pivot is not None:
+            wc = mono1_pivot - wc
+    else:
+        wc, ww = _auto_window_values(frames[0])
+    return PreparedImage(frames=frames, wc=wc, ww=ww)
+
+
+def _prepare_pdf(ds) -> PreparedImage:
+    """Rasterise every page of an encapsulated PDF as a frame."""
+    try:
+        pdf_bytes = bytes(ds.EncapsulatedDocument)
+    except Exception as e:
+        log.warning("Encapsulated document could not be read: %s: %s",
+                    type(e).__name__, e)
+        return PreparedImage(message=f"Cannot extract PDF data:\n{e}")
+
+    try:
+        frames, failed = render_pdf_frames(pdf_bytes)
+    except Exception as e:
+        log.warning("Encapsulated PDF could not be opened: %s: %s",
+                    type(e).__name__, e)
+        return PreparedImage(message=f"Cannot open PDF:\n{e}")
+
+    if failed:
+        # Frame numbers would no longer line up with page numbers, so show what
+        # went wrong rather than a silently incomplete document.
+        pages = ", ".join(str(n) for n in failed)
+        log.warning("PDF page(s) %s could not be rendered; "
+                    "showing none, because the frame numbers would no "
+                    "longer be the page numbers", pages)
+        return PreparedImage(message=f"Could not render PDF page(s): {pages}.")
+
+    if not frames:
+        return PreparedImage(is_color=True,
+                             message="PDF contains no renderable pages.")
+    return PreparedImage(frames=tuple(frames), is_color=True, is_pdf=True)

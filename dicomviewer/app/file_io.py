@@ -11,10 +11,12 @@ from pathlib import Path
 
 import pydicom
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import (
     QDialog, QFileDialog, QMessageBox, QTreeWidgetItem,
 )
 
+from dicomviewer.app.background import run_in_background
 from dicomviewer.core.values import (
     parse_edit_str, tag_str, _set_element_value,
 )
@@ -22,9 +24,25 @@ from dicomviewer.diagnostics import (
     context_summary, describe_dataset, get_logger, path_for_log,
 )
 from dicomviewer.editing import editing_enabled
+from dicomviewer.ui.image_panel import PreparedImage, prepare_image
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
 log = get_logger(__name__)
+
+
+def _read_and_prepare(path: str):
+    """Read *path* and decode its image: the slow half of opening a file.
+
+    Runs on a worker thread, so it touches no widget. A failure to read
+    raises; a failure to decode is returned in place of the image, for the
+    image panel's own guard to report, because the tags may still be shown.
+    """
+    ds = pydicom.dcmread(path, force=True)
+    try:
+        prepared = prepare_image(ds)
+    except Exception as e:
+        prepared = e
+    return ds, prepared
 
 
 def _new_file_mode() -> int:
@@ -52,13 +70,27 @@ class FileIoMixin:
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
             return
 
+        # One file at a time. A request that arrives while one is being read
+        # (an operating-system open event, which is not held back as user
+        # input is) is opened once the first is done.
+        if self._loading:
+            self._pending_open = path
+            return
+        self._loading = True
         try:
-            ds = pydicom.dcmread(path, force=True)
+            ds, prepared = run_in_background(
+                self, f"Opening {os.path.basename(path)}…",
+                lambda: _read_and_prepare(path))
         except Exception as e:
             log.error("Could not read %s: %s: %s",
                       path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
             return
+        finally:
+            self._loading = False
+            if self._pending_open is not None:
+                pending, self._pending_open = self._pending_open, None
+                QTimer.singleShot(0, lambda: self.load_file(pending))
 
         # Every way of switching files funnels through here, so this is the single
         # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
@@ -90,7 +122,7 @@ class FileIoMixin:
                          lambda e: self._show_tree_error(e))
         self._fill_panel("header strip", lambda: self.header_strip.load_dataset(ds),
                          lambda e: self.header_strip.load_dataset(None))
-        self._fill_panel("image panel", lambda: self.image_panel.load_dataset(ds),
+        self._fill_panel("image panel", lambda: self._show_image(prepared),
                          lambda e: self.image_panel._show_render_error(
                              f"Cannot render image:\n{e}"))
         has_sector_data = self._fill_panel(
@@ -110,6 +142,11 @@ class FileIoMixin:
         )
         self._add_to_recent(path)
         self._scan_folder(path)
+
+    def _show_image(self, prepared: PreparedImage | Exception):
+        if isinstance(prepared, Exception):
+            raise prepared          # decoding failed on the worker thread
+        self.image_panel.show_prepared(prepared)
 
     def _fill_panel(self, name: str, fill, fallback):
         """Run *fill*; if it raises, log it, run *fallback* and return None."""

@@ -115,6 +115,11 @@ def _install_selftest_hooks(app, window):
         setattr(QMessageBox, _name, staticmethod(_shim))
 
     def _report():
+        # Timers fire while a file is read off the UI thread; report on the
+        # window as it stands once the command-line file has been opened.
+        if window._loading:
+            QTimer.singleShot(20, _report)
+            return
         root = window.tag_tree.invisibleRootItem()
         row0 = root.child(0).text(0) if root.childCount() else ""
         icon = "present" if os.path.exists(_resource_path("icon.svg")) else "missing"
