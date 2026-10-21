@@ -4,6 +4,8 @@ import os
 
 from PyQt6.QtGui import QAction
 
+from dicomviewer.ui.plain_text import plain_tooltip
+
 
 class RecentFilesMixin:
     """Reads, updates and renders the recent-files menu."""
@@ -18,9 +20,19 @@ class RecentFilesMixin:
         if path in recent:
             recent.remove(path)
         recent.insert(0, path)
-        recent = [p for p in recent if os.path.isfile(p)][:self.MAX_RECENT]
-        self.settings.setValue("recent_files", recent)
+        # Not checked against the disk here: a missing entry is dropped when it
+        # is chosen (_forget_recent), so a path on a disconnected share cannot
+        # stall every open.
+        self.settings.setValue("recent_files", recent[:self.MAX_RECENT])
         self._update_recent_menu()
+
+    def _forget_recent(self, path: str):
+        """Drop *path* from the list, once it has turned out to be missing."""
+        recent = self._get_recent()
+        if path in recent:
+            recent.remove(path)
+            self.settings.setValue("recent_files", recent)
+            self._update_recent_menu()
 
     def _clear_recent(self):
         self.settings.setValue("recent_files", [])
@@ -36,7 +48,7 @@ class RecentFilesMixin:
             return
         for path in recent:
             action = QAction(os.path.basename(path), self)
-            action.setToolTip(path)
+            action.setToolTip(plain_tooltip(path))
             action.setData(path)
             action.triggered.connect(lambda checked, p=path: self.load_file(p))
             self.recent_menu.addAction(action)

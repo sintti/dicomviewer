@@ -11,7 +11,7 @@ fixture in ``conftest.py``), which is what makes every *other* test file a
 test of the editing half. This file sets the variable itself, through
 ``editing_env``, and is the only one that does.
 
-TC-GATE-01 .. TC-GATE-23.
+TC-GATE-01 .. TC-GATE-25.
 """
 
 from __future__ import annotations
@@ -347,7 +347,7 @@ def test_TC_GATE_14_sector_panel_still_shows_its_values(qtbot, editing_env):
     qtbot.addWidget(panel)
 
     assert panel.load_dataset(_rnfl_ds()) is True
-    assert any(v is not None for v in panel._rnfl_widget._values)
+    assert any(v is not None for v in panel._rnfl_widget.values())
 
 
 # ── TC-GATE-15 ───────────────────────────────────────────────────────────────
@@ -554,3 +554,41 @@ def test_TC_GATE_23_switching_off_asks_about_unsaved_edits(
     assert str(pydicom.dcmread(path, force=True).PatientName) == on_disk
     assert str(app._dataset.PatientName) == on_screen
     assert app._modified is (button == QMessageBox.StandardButton.Cancel)
+
+
+# ── TC-GATE-24 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_24_discard_when_the_file_has_gone_shows_nothing(
+        qtbot, editing_env, tmp_path, qmb):
+    """AC-043-14 — discarded edits are dropped even when the file cannot be
+    read again: before audit P1 item 6 they stayed on screen, no longer marked
+    unsaved, in a read-only window."""
+    editing_env("1")
+    path = _save(ds_min(), tmp_path / "study.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+    app._dataset.PatientName = "Edited^Name"
+    app._mark_modified()
+    os.remove(path)
+    qmb(QMessageBox.StandardButton.Discard)
+
+    app.editing_action.trigger()
+
+    assert app.editing_enabled is False
+    assert app._modified is False
+    assert app._dataset is None and app.current_file is None
+
+
+
+# ── TC-GATE-25 ───────────────────────────────────────────────────────────────
+
+def test_TC_GATE_25_the_environment_is_read_once_per_session(
+        qtbot, editing_env, monkeypatch):
+    """editing.py says the variable is read once; each window read it again
+    (audit P3 item 25), so one built after a change could disagree."""
+    editing_env("1")
+    assert _app(qtbot).editing_enabled is True
+    monkeypatch.delenv(EDITING_ENV, raising=False)       # changed mid-session
+    assert _app(qtbot).editing_enabled is True
+    editing_env(None)                                    # a new session reads it
+    assert _app(qtbot).editing_enabled is False

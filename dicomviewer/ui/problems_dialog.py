@@ -18,7 +18,8 @@ from PyQt6.QtWidgets import (
 from dicomviewer.diagnostics import (
     clear_problems, current_state, diagnostics_report, recent_problems,
 )
-from dicomviewer.platform import _monospace_font
+from dicomviewer.platform import monospace_font
+from dicomviewer.ui.plain_text import plain_label, plain_tooltip
 
 
 class ProblemsDialog(QDialog):
@@ -43,7 +44,7 @@ class ProblemsDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setFont(_monospace_font(11))
+        self.table.setFont(monospace_font(11))
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -52,7 +53,7 @@ class ProblemsDialog(QDialog):
 
         # Where the full history is, for the user who is about to be asked for
         # it. Selectable because the next thing they do with it is paste it.
-        self.log_label = QLabel(self._log_location())
+        self.log_label = plain_label(self._log_location())
         self.log_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
@@ -78,13 +79,13 @@ class ProblemsDialog(QDialog):
         problems = recent_problems()
         self.table.setRowCount(len(problems))
         for row, problem in enumerate(problems):
-            for column, text in enumerate(
-                    (problem.when, problem.level, problem.message)):
+            first_line = problem.message.split("\n", 1)[0]
+            for column, text in enumerate((problem.when, problem.level, first_line)):
                 cell = QTableWidgetItem(text)
                 # The message may carry an exception's traceback; the table
                 # shows its first line and the tooltip the whole of it, beside
                 # the logger the record came from.
-                cell.setToolTip(f"{problem.source}\n{problem.message}")
+                cell.setToolTip(plain_tooltip(f"{problem.source}\n{problem.message}"))
                 self.table.setItem(row, column, cell)
         self.table.resizeRowsToContents()
 

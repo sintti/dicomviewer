@@ -32,13 +32,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from dicomviewer.core.flags import FALSY, TRUTHY
+
 #: Grants editing for the session. Truthy values only; see :func:`resolve_editing`.
 EDITING_ENV = "DICOMVIEWER_EDITING"
 
-#: The same spellings :mod:`dicomviewer.diagnostics` accepts for its own
-#: switches, so a user who has set one has not learnt a second convention.
-_TRUTHY = {"1", "true", "yes", "on"}
-_FALSY = {"0", "false", "no", "off"}
 
 
 @dataclass(frozen=True)
@@ -85,14 +83,32 @@ def resolve_editing(raw, stored: bool | None = None) -> EditingMode:
         if stored is not None:
             return EditingMode(enabled=bool(stored), source="settings")
         return EditingMode(enabled=False, source="default")
-    if text.lower() in _TRUTHY:
+    if text.lower() in TRUTHY:
         return EditingMode(enabled=True, source="environment")
-    if text.lower() in _FALSY:
+    if text.lower() in FALSY:
         return EditingMode(enabled=False, source="environment")
     return EditingMode(enabled=False, source="default", unrecognised=text)
 
 
 _mode: EditingMode | None = None
+
+
+_env_read = False
+_env_value: str | None = None
+
+
+def session_environment() -> str | None:
+    """The editing variable as this session read it: once, at its first use.
+
+    A window built later in the session -- a second one, or one rebuilt --
+    resolves from the same reading, so a variable changed mid-session cannot
+    give it a different mode from the first.
+    """
+    global _env_read, _env_value
+    if not _env_read:
+        _env_value = os.environ.get(EDITING_ENV)
+        _env_read = True
+    return _env_value
 
 
 def editing_mode() -> EditingMode:
@@ -107,7 +123,7 @@ def editing_mode() -> EditingMode:
         # Feature idea 6's resolver order -- licence, then environment, then
         # the remembered choice, then off -- would begin here, ahead of the
         # variable.
-        _mode = resolve_editing(os.environ.get(EDITING_ENV))
+        _mode = resolve_editing(session_environment())
     return _mode
 
 
@@ -135,5 +151,6 @@ def reset_editing_mode() -> None:
     A test seam. Nothing in the application calls it: within a session the
     whole point is that the mode does not change.
     """
-    global _mode
+    global _mode, _env_read
     _mode = None
+    _env_read = False

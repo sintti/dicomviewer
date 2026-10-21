@@ -12,7 +12,8 @@ from PyQt6.QtWidgets import (
 from dicomviewer.core.values import (
     BINARY_VRS, NUMERIC_VRS, parse_edit_str, tag_str, value_to_edit_str,
 )
-from dicomviewer.platform import _monospace_font
+from dicomviewer.platform import monospace_font
+from dicomviewer.ui.plain_text import plain_label
 
 
 class TagEditDialog(QDialog):
@@ -37,7 +38,7 @@ class TagEditDialog(QDialog):
         form = QFormLayout()
         form.addRow("Tag:", QLabel(tag_str(self._element.tag)))
         form.addRow("VR:", QLabel(vr))
-        form.addRow("Description:", QLabel(desc))
+        form.addRow("Description:", plain_label(desc))
         layout.addLayout(form)
 
         is_pixel_data = self._element.tag == (0x7FE0, 0x0010)
@@ -54,7 +55,7 @@ class TagEditDialog(QDialog):
         elif vr == "SQ":
             layout.addWidget(QLabel("Sequence items as DICOM JSON (array of objects, one per item):"))
             self._edit_widget = QPlainTextEdit()
-            self._edit_widget.setFont(_monospace_font(11))
+            self._edit_widget.setFont(monospace_font(11))
             self._edit_widget.setMinimumHeight(320)
             try:
                 seq_list = [json.loads(item.to_json()) for item in (self._element.value or [])]
@@ -70,7 +71,7 @@ class TagEditDialog(QDialog):
                 layout.addWidget(QLabel(hint))
             layout.addWidget(QLabel("Value:"))
             self._edit_widget = QLineEdit()
-            self._edit_widget.setFont(_monospace_font(12))
+            self._edit_widget.setFont(monospace_font(12))
             self._edit_widget.setText(value_to_edit_str(self._element.value))
             layout.addWidget(self._edit_widget)
 
@@ -103,7 +104,9 @@ class TagEditDialog(QDialog):
                 QMessageBox.warning(self, "Invalid JSON", f"Could not parse sequence:\n{e}")
                 return
         else:
-            text = self._edit_widget.text().strip()
+            # Unstripped: leading spaces are part of an LT, ST or UT value, and
+            # parse_edit_str strips wherever the VR does not keep them.
+            text = self._edit_widget.text()
             try:
                 self._result_value = parse_edit_str(text, vr)
             except Exception as e:

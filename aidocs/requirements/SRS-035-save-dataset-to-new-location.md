@@ -42,6 +42,8 @@ it.
 | AC-035-8 | Cancelling the dialog writes nothing and leaves the current file and modification state unchanged. |
 | AC-035-9 | A failed write displays a critical message titled "Save Failed" and the current file is not changed to the target path. |
 | AC-035-10 | Invoking Save As when no dataset is loaded does nothing. |
+| AC-035-11 | A new file is created with the permissions any other new file in that folder would get, not those of the temporary file it is written through. |
+| AC-035-12 | The saved path is recorded in the resolved form an open records, so saving and reopening a file gives one recent-files entry. After any save the folder's sibling list is brought up to date, including a new file saved beside the original, and the diagnostics report describes the file at its new path. (Audit P3 item 24; TC-ROB-03.) |
 
 ## Traceability
 

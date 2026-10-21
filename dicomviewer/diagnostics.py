@@ -11,7 +11,10 @@ never element values. Filesystem paths are identifiers too -- a clinical export
 is routinely named after the patient -- so every path is replaced by a stable
 digest before it reaches a handler, whether it came from this application's own
 message or from the text of a third-party exception. ``DICOMVIEWER_LOG_PATHS``
-turns that substitution off for someone debugging their own machine.
+turns that substitution off for someone debugging their own machine. A
+decoder's exception text keeps its message but loses the values it quotes,
+because pydicom names the value it rejected and renders the element a save
+failed on, value and all.
 
 **Logging must never be the thing that breaks the viewer.** A log directory that
 cannot be created costs the session its log file and nothing else; the in-memory
@@ -32,16 +35,19 @@ an unrecognised value: fall back, and say which value was rejected.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import logging.handlers
 import os
 import re
+import secrets
 import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dicomviewer.core.flags import is_truthy
 from dicomviewer.editing import editing_mode
 from dicomviewer.version import APP_NAME, build_environment, diagnostics_text
 
@@ -81,27 +87,64 @@ _LEVELS = {
     "critical": logging.CRITICAL,
 }
 
-_TRUTHY = {"1", "true", "yes", "on"}
+# Where a path starts: a drive, a UNC share, the root or the home directory.
+_PATH_START = r"""(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|~?/)"""
 
-# A path, as it appears in a message or in an exception's text. The lookbehind
-# keeps "MONOCHROME1/2" and "and/or" out of it: a path starts a token, it does
-# not continue one. Quotes and angle brackets end the match because that is how
-# exception text most often wraps a path.
+# A path, as it appears in a message or in an exception's text. It is the
+# backstop: the application's own messages log paths through path_for_log, so
+# what this has to catch is text nobody here composed. Folders named after a
+# patient routinely contain spaces and commas, so neither ends a path:
+#
+# * quoted, as exception text wraps one, a path runs to its closing quote;
+# * unquoted, it runs to the end of its clause -- a line end, a quote, an angle
+#   bracket, a pipe or ": " -- which can take the words after it too. Erring
+#   that way costs a log some prose; erring the other way costs a name.
+#
+# The lookbehind keeps "MONOCHROME1/2" and "and/or" out of it: a path starts a
+# token, it does not continue one.
 _PATH_PATTERN = re.compile(
-    r"""(?<![\w.~])(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|~?/)[^\s'"<>|,;)\]]+"""
+    rf"""(?<=(?P<q>['"])){_PATH_START}(?:(?!(?P=q))[^\n])*(?=(?P=q))"""
+    rf"""|(?<![\w.~]){_PATH_START}[^\s'"<>|]"""
+    r"""(?:(?!:\s)[^\n\t'"<>|])*?"""
+    r"""(?=[\s.,;:)\]]*(?:$|[\n\t'"<>|]|:\s))""",
+    re.MULTILINE,
 )
+_STARTS_WITH_PATH = re.compile(_PATH_START)
+
+#: What a value scrubbed out of exception text is replaced by.
+VALUE_PLACEHOLDER = "<value>"
+
+# pydicom's rendering of a whole element in its exception text, e.g.
+# "(0010,0010) Patient's Name   PN: 'DOE^JANE'": everything after the VR goes.
+_ELEMENT_LINE = re.compile(
+    r"^(\s*\([0-9A-Fa-f]{4},[0-9A-Fa-f]{4}\) .*?\b[A-Z]{2}: ).+$", re.MULTILINE)
+
+# A quoted literal, e.g. the '1,5' of "Invalid value for VR DS: '1,5'", with
+# the b'' of a bytes value. A quote inside a word ("can't") does not open one.
+_QUOTED = re.compile(
+    r"""(?<!\w)[bBrRuU]{0,2}(?P<q>['"])(?P<body>(?:(?!(?P=q))[^\n])*)(?P=q)(?!\w)""")
 
 
 # ── Redaction ────────────────────────────────────────────────────────────────
 
-def _is_truthy(raw) -> bool:
-    """Whether an environment value reads as on. Anything unrecognised is off."""
-    return str(raw).strip().lower() in _TRUTHY if raw is not None else False
-
-
 def paths_are_logged() -> bool:
     """Whether this session writes filesystem paths to the log unredacted."""
-    return _is_truthy(os.environ.get(LOG_PATHS_ENV))
+    return is_truthy(os.environ.get(LOG_PATHS_ENV))
+
+
+#: Keys the path tokens. Random per process until the application installs
+#: the per-install key it keeps in its settings (set_token_key).
+_token_key = secrets.token_bytes(32)
+
+
+def set_token_key(key: bytes) -> None:
+    """Key path tokens with *key*, the secret this installation keeps.
+
+    Kept in the application's settings, not beside the log: a log folder sent
+    with a bug report must not carry what would reverse its tokens.
+    """
+    global _token_key
+    _token_key = bytes(key)
 
 
 def path_token(path) -> str:
@@ -109,12 +152,23 @@ def path_token(path) -> str:
 
     A digest rather than a placeholder because two lines about the same file
     have to be recognisable as such -- "opened, then failed to save" is the
-    shape of most reports. It is a correlation handle, not a secret: it is
-    unsalted so that it is stable across runs and across the two ends of a bug
-    report.
+    shape of most reports. Keyed with a secret of this installation's: an
+    unkeyed digest let anyone holding a log and a list of likely patient
+    names confirm which files had been opened. The tokens stay stable across
+    runs on one machine, which is all a report needs.
     """
-    digest = hashlib.sha256(str(path).encode("utf-8", "replace")).hexdigest()
+    digest = hmac.new(_token_key, str(path).encode("utf-8", "replace"),
+                      hashlib.sha256).hexdigest()
     return f"<path:{digest[:8]}>"
+
+
+def path_for_log(path) -> str:
+    """*path* as a log line may carry it: its token, or itself when paths are logged.
+
+    What the application's own messages pass instead of a path, so that how
+    far a path runs is never left to :func:`redact` to guess.
+    """
+    return str(path) if paths_are_logged() else path_token(path)
 
 
 def redact(text: str) -> str:
@@ -129,11 +183,46 @@ def redact(text: str) -> str:
     return _PATH_PATTERN.sub(lambda m: path_token(m.group(0)), text)
 
 
+def scrub_values(text: str) -> str:
+    """Replace the element values a decoder's message quotes with a placeholder.
+
+    pydicom names the value it rejected, and a save that fails renders the
+    whole element, value included -- a patient's name, if that is the element.
+    The message around the value is the diagnosis and is kept. A quoted path is
+    left for :func:`redact`, which turns it into a token rather than losing it.
+    """
+    text = _ELEMENT_LINE.sub(lambda m: m.group(1) + VALUE_PLACEHOLDER, text)
+    return _QUOTED.sub(
+        lambda m: (m.group(0) if _STARTS_WITH_PATH.match(m.group("body"))
+                   else VALUE_PLACEHOLDER),
+        text)
+
+
 class RedactingFormatter(logging.Formatter):
-    """Formatter that applies :func:`redact` to everything it produces."""
+    """Formatter that keeps paths and element values out of what it produces.
+
+    Paths are redacted from the whole record. Values are scrubbed from
+    exception text only -- an exception passed as an argument, and the message
+    lines of a traceback -- because the application's own messages carry none,
+    and some of them quote a setting back to the user who supplied it.
+    """
 
     def format(self, record: logging.LogRecord) -> str:
+        if isinstance(record.args, tuple) and any(
+                isinstance(arg, BaseException) for arg in record.args):
+            # A copy, so that other handlers and the caller see the record as made.
+            record = logging.makeLogRecord(record.__dict__)
+            record.args = tuple(
+                scrub_values(str(arg)) if isinstance(arg, BaseException) else arg
+                for arg in record.args)
         return redact(super().format(record))
+
+    def formatException(self, ei) -> str:
+        # A traceback's frames and source lines are indented; its exception
+        # messages start at the margin, and those are what can quote a value.
+        return "\n".join(
+            scrub_values(line) if line[:1] and not line[0].isspace() else line
+            for line in super().formatException(ei).splitlines())
 
 
 # ── The recent-problems record ───────────────────────────────────────────────
@@ -218,7 +307,7 @@ def resolve_level(raw) -> tuple[int, str | None]:
         return DEFAULT_LEVEL, None
     if text.lower() in _LEVELS:
         return _LEVELS[text.lower()], None
-    if text.isdigit():
+    if text.isascii() and text.isdigit():      # not "²", which int() refuses
         return int(text), None
     return DEFAULT_LEVEL, text
 
@@ -277,7 +366,7 @@ def configure_logging(level=None, directory=None, force: bool = False) -> Loggin
 
     log_path, file_error = _open_log_file(directory)
     if log_path is not None:
-        file_handler = logging.handlers.RotatingFileHandler(
+        file_handler = _PrivateRotatingFileHandler(
             log_path, maxBytes=MAX_LOG_BYTES, backupCount=LOG_BACKUP_COUNT,
             encoding="utf-8",
         )
@@ -301,17 +390,42 @@ def configure_logging(level=None, directory=None, force: bool = False) -> Loggin
     return _state
 
 
+#: The log names files and records failures; on a shared machine it is for its
+#: owner alone. (On Windows the per-user directory already is.)
+_PRIVATE_DIR_MODE = 0o700
+_PRIVATE_FILE_MODE = 0o600
+
+
+def _make_private(path: Path, mode: int) -> None:
+    try:
+        if path.stat().st_mode & 0o777 != mode:
+            os.chmod(path, mode)
+    except OSError:
+        pass        # e.g. a filesystem without POSIX modes
+
+
+class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """A rotating log whose every file, rotated ones included, is owner-only."""
+
+    def _open(self):
+        stream = super()._open()
+        _make_private(Path(self.baseFilename), _PRIVATE_FILE_MODE)
+        return stream
+
+
 def _open_log_file(directory=None) -> tuple[Path | None, str | None]:
     """Make sure the log directory exists; returns ``(path, error)``."""
     target = Path(directory) if directory is not None else log_directory()
     try:
-        target.mkdir(parents=True, exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True, mode=_PRIVATE_DIR_MODE)
+        _make_private(target, _PRIVATE_DIR_MODE)
         path = target / LOG_FILENAME
         # Opened here rather than left to the handler so that an unwritable
         # location is a reported condition instead of a traceback out of the
         # first log call.
-        with open(path, "a", encoding="utf-8"):
-            pass
+        os.close(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT,
+                         _PRIVATE_FILE_MODE))
+        _make_private(path, _PRIVATE_FILE_MODE)
         return path, None
     except OSError as error:
         return None, f"{type(error).__name__}: {error}"
@@ -426,7 +540,7 @@ def describe_dataset(ds, path=None) -> dict[str, str]:
     """
     context: dict[str, str] = {}
     if path is not None:
-        context["File"] = redact(str(path))
+        context["File"] = path_for_log(path)
         try:
             context["Bytes"] = f"{os.path.getsize(path):,}"
         except OSError:

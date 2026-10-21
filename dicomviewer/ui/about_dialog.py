@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout,
 )
 
-from dicomviewer.platform import _monospace_font, _resource_path
+from dicomviewer.platform import monospace_font, resource_path
 from dicomviewer.version import APP_NAME, __version__, diagnostics_text
 
 
@@ -29,7 +29,7 @@ class AboutDialog(QDialog):
         icon = QLabel()
         # A missing or unreadable icon leaves the label empty rather than
         # costing the dialog the text beside it.
-        pixmap = QIcon(_resource_path("icon.svg")).pixmap(64, 64)
+        pixmap = QIcon(resource_path("icon.svg")).pixmap(64, 64)
         if not pixmap.isNull():
             icon.setPixmap(pixmap)
         icon.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -51,7 +51,7 @@ class AboutDialog(QDialog):
 
         self.diagnostics = QPlainTextEdit(diagnostics_text())
         self.diagnostics.setReadOnly(True)
-        self.diagnostics.setFont(_monospace_font(11))
+        self.diagnostics.setFont(monospace_font(11))
         layout.addWidget(self.diagnostics)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)

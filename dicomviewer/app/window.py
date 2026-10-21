@@ -5,28 +5,29 @@ package -- file IO, folder navigation, the recent-files list and session
 state -- so that what is left here is construction and wiring.
 """
 
-import os
-
-from PyQt6.QtCore import Qt, QSettings, QSize
-from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QIcon, QKeySequence
+from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
+from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QKeySequence
 from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
     QTabWidget, QToolBar, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from dicomviewer.app.document import Document
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
-    EDITING_ENV, EditingMode, resolve_editing, set_editing_mode,
+    EDITING_ENV, EditingMode, resolve_editing, session_environment,
+    set_editing_mode,
 )
-from dicomviewer.platform import _key_hint, _resource_path
+from dicomviewer.platform import key_hint
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.image_panel import DicomImagePanel
+from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.version import APP_NAME as _APP_NAME
@@ -36,6 +37,11 @@ log = get_logger(__name__)
 #: Where the File menu's Enable Editing choice is remembered between sessions.
 EDITING_SETTING = "editing_enabled"
 
+#: A tag tree this many rows or larger waits FILTER_DEBOUNCE_MS after the last
+#: keystroke before filtering; a smaller one filters as each key is typed.
+FILTER_DEBOUNCE_ROWS = 5000
+FILTER_DEBOUNCE_MS = 150
+
 
 class DicomViewerApp(
     FileIoMixin, FolderNavMixin, RecentFilesMixin, SessionMixin, QMainWindow,
@@ -43,6 +49,17 @@ class DicomViewerApp(
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
     APP_NAME = _APP_NAME
+
+    # The open file's state lives on self.document. These names are what the
+    # mixins and their tests have always used, so they stay, as views onto it.
+    current_file = property(lambda self: self.document.path,
+                            lambda self, value: setattr(self.document, "path", value))
+    _dataset = property(lambda self: self.document.dataset,
+                        lambda self, value: setattr(self.document, "dataset", value))
+    _modified = property(lambda self: self.document.modified,
+                         lambda self, value: setattr(self.document, "modified", value))
+    _dataset_context = property(lambda self: self.document.context,
+                                lambda self, value: setattr(self.document, "context", value))
 
     def __init__(self):
         super().__init__()
@@ -55,17 +72,19 @@ class DicomViewerApp(
         stored = (self.settings.value(EDITING_SETTING, type=bool)
                   if self.settings.contains(EDITING_SETTING) else None)
         self._editing_mode = set_editing_mode(
-            resolve_editing(os.environ.get(EDITING_ENV), stored))
-        self.current_file: str | None = None
-        self._dataset = None
-        self._modified = False
-        # The open file's technical identity, for the diagnostics report. Empty
-        # until a file is loaded, which is the state the report has to describe
-        # too -- a problem can happen before any file is open.
-        self._dataset_context: dict[str, str] = {}
+            resolve_editing(session_environment(), stored))
+        # The open file; every edit is announced through it, so each view is
+        # refreshed whichever view made the edit.
+        self.document = Document(self)
+        self.document.edited.connect(self._on_document_edited)
         # Sibling DICOM files in the current file's folder, for ◀ ▶ browsing
         self._folder_files: list[str] = []
         self._folder_index: int = -1
+        # (folder, modified time, when listed) of the listing above, for reuse.
+        self._folder_scan: tuple[str, int, float] | None = None
+        # A file is being read off the UI thread, and the one asked for meanwhile.
+        self._loading = False
+        self._pending_open: str | None = None
         self._setup_ui()
         self._setup_menus()
         self._setup_toolbar()
@@ -97,12 +116,9 @@ class DicomViewerApp(
         if enabled == self.editing_enabled:
             return True
         if not enabled and self._modified:
-            if not self._confirm_discard_if_modified():
+            if not self._confirm_discard_if_modified(reload=True):
                 self.editing_action.setChecked(True)
                 return False
-            if self._modified:      # discarded rather than saved
-                self._modified = False
-                self.load_file(self.current_file)
 
         self._editing_mode = set_editing_mode(
             EditingMode(enabled=enabled, source="menu"))
@@ -153,7 +169,8 @@ class DicomViewerApp(
         self._right_tabs.addTab(self.image_panel, "Image")
 
         self._sector_panel = SectorPanel(editable=self.editing_enabled)
-        self._sector_panel.data_modified.connect(self._mark_modified)
+        self._sector_panel.data_modified.connect(
+            lambda element: self._mark_modified(self._sector_panel, element))
         self._right_tabs.addTab(self._sector_panel, "Sector Analysis")
 
         self._splitter.addWidget(self._right_tabs)
@@ -166,7 +183,7 @@ class DicomViewerApp(
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_label = QLabel()
+        self.status_label = plain_label()
         self.status_bar.addWidget(self.status_label)
 
         # Both modes say which one they are, at the quiet end of the status bar:
@@ -321,7 +338,7 @@ class DicomViewerApp(
 
         open_btn = QAction("Open…", self)
         open_btn.setToolTip(
-            "Open DICOM file" + _key_hint(QKeySequence.StandardKey.Open))
+            "Open DICOM file" + key_hint(QKeySequence.StandardKey.Open))
         open_btn.triggered.connect(self.open_file_dialog)
         toolbar.addAction(open_btn)
 
@@ -330,7 +347,7 @@ class DicomViewerApp(
         # Browse between DICOM files in the same folder
         self.prev_action = QAction("◀", self)
         self.prev_action.setToolTip(
-            "Previous file in folder" + _key_hint("Alt+Left"))
+            "Previous file in folder" + key_hint("Alt+Left"))
         self.prev_action.setShortcut("Alt+Left")
         self.prev_action.setEnabled(False)
         self.prev_action.triggered.connect(lambda: self._navigate(-1))
@@ -344,7 +361,7 @@ class DicomViewerApp(
 
         self.next_action = QAction("▶", self)
         self.next_action.setToolTip(
-            "Next file in folder" + _key_hint("Alt+Right"))
+            "Next file in folder" + key_hint("Alt+Right"))
         self.next_action.setShortcut("Alt+Right")
         self.next_action.setEnabled(False)
         self.next_action.triggered.connect(lambda: self._navigate(1))
@@ -359,8 +376,13 @@ class DicomViewerApp(
         self.filter_box.setClearButtonEnabled(True)
         self.filter_box.setMinimumWidth(250)
         self.filter_box.textChanged.connect(self._on_filter_changed)
+        # Waits for a pause in typing before filtering a large tree.
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(FILTER_DEBOUNCE_MS)
+        self._filter_timer.timeout.connect(self._apply_filter)
         # Enter steps to the next match, the habit every search field teaches.
-        self.filter_box.returnPressed.connect(self.tag_tree.next_match)
+        self.filter_box.returnPressed.connect(self._next_match)
         toolbar.addWidget(self.filter_box)
 
         # Step through the matches. Laid out ▲ count ▼ to mirror the folder
@@ -368,10 +390,10 @@ class DicomViewerApp(
         self.prev_match_action = QAction("▲", self)
         self.prev_match_action.setToolTip(
             "Previous match"
-            + _key_hint(QKeySequence.StandardKey.FindPrevious))
+            + key_hint(QKeySequence.StandardKey.FindPrevious))
         self.prev_match_action.setShortcut(QKeySequence.StandardKey.FindPrevious)
         self.prev_match_action.setEnabled(False)
-        self.prev_match_action.triggered.connect(self.tag_tree.previous_match)
+        self.prev_match_action.triggered.connect(self._previous_match)
         toolbar.addAction(self.prev_match_action)
 
         self.match_label = QLabel("")
@@ -382,10 +404,10 @@ class DicomViewerApp(
 
         self.next_match_action = QAction("▼", self)
         self.next_match_action.setToolTip(
-            "Next match" + _key_hint(QKeySequence.StandardKey.FindNext))
+            "Next match" + key_hint(QKeySequence.StandardKey.FindNext))
         self.next_match_action.setShortcut(QKeySequence.StandardKey.FindNext)
         self.next_match_action.setEnabled(False)
-        self.next_match_action.triggered.connect(self.tag_tree.next_match)
+        self.next_match_action.triggered.connect(self._next_match)
         toolbar.addAction(self.next_match_action)
 
         self.tag_tree.matches_changed.connect(self._on_matches_changed)
@@ -397,7 +419,29 @@ class DicomViewerApp(
     # ── Filter ────────────────────────────────────────────────────────────────
 
     def _on_filter_changed(self, text: str):
-        self.tag_tree.filter(text)
+        # A small tree filters as each key is typed. A large one waits for a
+        # pause, so typing a word costs one pass over the tree, not one per
+        # letter; clearing the field always applies at once.
+        if text.strip() and self.tag_tree.row_count >= FILTER_DEBOUNCE_ROWS:
+            self._filter_timer.start()
+        else:
+            self._filter_timer.stop()
+            self.tag_tree.filter(text)
+
+    def _apply_filter(self):
+        """Run a filter that is still waiting for a pause in typing."""
+        self._filter_timer.stop()
+        self.tag_tree.filter(self.filter_box.text())
+
+    def _next_match(self):
+        if self._filter_timer.isActive():
+            self._apply_filter()        # Enter before the pause: filter first
+        self.tag_tree.next_match()
+
+    def _previous_match(self):
+        if self._filter_timer.isActive():
+            self._apply_filter()
+        self.tag_tree.previous_match()
 
     def _on_matches_changed(self, position: int, count: int):
         """Report the match set beside the filter field."""

@@ -6,7 +6,7 @@ a value past the display cap, and the contents of a binary block. ``DicomTagTree
 then matches against it and steps through the matches, and the window reports
 the count.
 
-TC-SEARCH-01 .. TC-SEARCH-25.
+TC-SEARCH-01 .. TC-SEARCH-27.
 """
 
 from __future__ import annotations
@@ -457,3 +457,34 @@ def test_TC_SEARCH_25_editing_to_a_short_value_clears_the_search_text():
 
     assert row.data(0, SEARCH_ROLE) is None
     assert row.text(3) == "short"
+
+
+
+# ── TC-SEARCH-26 .. 27 : binary content is read as strings(1) does (audit P2
+#    item 19)
+
+def _random_bytes(n, seed=26):
+    import numpy as np
+    return np.random.default_rng(seed).integers(0, 256, n, dtype=np.uint8).tobytes()
+
+
+def test_TC_SEARCH_26_binary_that_is_not_text_yields_ascii_runs_only():
+    """Read as latin-1, every byte from 0xA0 up became a printable letter and
+    random binary turned into long runs of mojibake; only ASCII runs remain."""
+    noise = _random_bytes(16 * 1024)
+    blob = noise[:8000] + b"\x00PATIENT ID 12345 Doe^John\x00" + noise[8000:]
+    element = DataElement(0x00091010, "UN", blob)
+    text = search_text(element)
+    assert "PATIENT ID 12345 Doe^John" in text.split("\n")
+    assert text.isascii()
+    assert all(len(run) >= MIN_PRINTABLE_RUN for run in text.split("\n"))
+    # Random bytes contain printable ASCII runs only by chance, about 2% of
+    # positions for a run of four; the latin-1 reading kept well over half.
+    assert len(search_text(DataElement(0x00091010, "UN", noise))) < len(noise) // 10
+
+
+def test_TC_SEARCH_27_text_content_keeps_non_ascii_letters_and_splits_on_controls():
+    """Content that is UTF-8 text is read as text: names with accents are found."""
+    element = DataElement(0x00091010, "UN", "Müller^Jürgen\x00\x01Ångström\tOK".encode())
+    assert search_text(element).split("\n") == ["Müller^Jürgen", "Ångström\tOK"]
+    assert printable_runs("ab\x7fcdef\u0085ghij\nklmn") == "cdef\nghij\nklmn"

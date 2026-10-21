@@ -6,7 +6,7 @@ synthesised ``QMouseEvent``s at polar coordinates computed from the widget's own
 ``QPainter.drawText`` during a ``widget.grab()``.
 
 The total/layer *caption* strings (TC-WHEEL-11 / TC-WHEEL-14) are composed by
-``SectorPanel._try_auto_rnfl`` / ``_try_auto_macula``, not by the wheel widgets;
+``detect_rnfl`` / ``detect_macula``, not by the wheel widgets;
 those two cases drive the static helpers directly — the assertion is the
 AC-030-8 / AC-031-8 caption format either way.
 
@@ -21,7 +21,7 @@ import pytest
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QMouseEvent, QPainter
 
-from dicomviewer.sectors.panel import SectorPanel
+from dicomviewer.sectors.detection import detect_macula, detect_rnfl
 from dicomviewer.sectors.widgets import Macula6Widget, RNFL12Widget
 from factory import (
     ds_topcon,
@@ -90,11 +90,11 @@ def _drawn_texts(w, monkeypatch):
 def test_TC_WHEEL_01_set_values_and_clear(cls, n):
     w = cls()
     w.set_values([1, 2, 3])
-    assert len(w._values) == n
-    assert w._values[:3] == [1, 2, 3] and all(v is None for v in w._values[3:])
+    assert len(w.values()) == n
+    assert w.values()[:3] == [1, 2, 3] and all(v is None for v in w.values()[3:])
 
     w.set_values(list(range(20)))
-    assert len(w._values) == n and w._values == list(range(n))
+    assert len(w.values()) == n and w.values() == list(range(n))
 
     w.set_values([10, None, 30] + [None] * (n - 3))
     assert w._color(0) == cls.SECTOR_COLOR
@@ -102,7 +102,7 @@ def test_TC_WHEEL_01_set_values_and_clear(cls, n):
     assert w._color(2) == cls.SECTOR_COLOR
 
     w.clear()
-    assert w._values == [None] * n
+    assert w.values() == [None] * n
     assert all(w._color(i) == cls.SECTOR_EMPTY_COLOR for i in range(n))
 
 
@@ -223,15 +223,15 @@ def test_TC_WHEEL_10_rnfl_value_display_thresholds(monkeypatch):
 # ── TC-WHEEL-11 ──────────────────────────────────────────────────────────────
 
 def test_TC_WHEEL_11_rnfl_total_caption_format():
-    # caption = 4th return of SectorPanel._try_auto_rnfl
-    _, _, _, cap95, _, _ = SectorPanel._try_auto_rnfl(ds_topcon("rnfl"))
+    # caption = the description detect_rnfl returns
+    cap95 = detect_rnfl(ds_topcon("rnfl")).description
     assert cap95 == "RNFL  ·  Total: 95 µm"
 
-    _, _, _, cap_na, _, _ = SectorPanel._try_auto_rnfl(ds_topcon("na_values"))
+    cap_na = detect_rnfl(ds_topcon("na_values")).description
     assert cap_na == "RNFL  ·  Total: n/a"
 
     ds = topcon_seq(rnfl_item(rnfl_payload(total=None)))
-    _, _, _, cap_none, _, _ = SectorPanel._try_auto_rnfl(ds)
+    cap_none = detect_rnfl(ds).description
     assert cap_none == "RNFL"              # no Total fragment
 
 
@@ -276,11 +276,11 @@ def test_TC_WHEEL_13_macula_fovea_geometry_and_total(monkeypatch):
 
 def test_TC_WHEEL_14_macula_caption_layer_and_total():
     ds = topcon_seq(macula_item(macula_payload(total=280), layer="GCL+"))
-    _, _, cap, _, _ = SectorPanel._try_auto_macula(ds)
+    cap = detect_macula(ds).description
     assert cap == "GCL+  ·  Total: 280 µm"
 
     ds2 = topcon_seq(macula_item(macula_payload(na=True), include_layer=False))
-    _, _, cap2, _, _ = SectorPanel._try_auto_macula(ds2)
+    cap2 = detect_macula(ds2).description
     assert cap2 == "Macula6  ·  Total: n/a"
 
 

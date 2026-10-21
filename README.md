@@ -303,16 +303,37 @@ Windows Registry Editor Version 5.00
 
 ---
 
+## Running the tests
+
+The suite is run locally before every merge; GitHub Actions no longer runs it
+on pushes or pull requests.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+On a Linux machine without a display, run it headless with
+`QT_QPA_PLATFORM=offscreen python -m pytest`. Changes that touch platform
+behaviour (file dialogs, menus, packaging) should also be run on Windows and
+macOS, or through the **Tests** workflow below.
+
+---
+
 ## CI/CD — installers for Windows and macOS
 
-Two GitHub Actions workflows build the installers:
+Two GitHub Actions workflows build the installers. Both are **manual only**:
+nothing runs on a push, a pull request or a tag. Start them from the
+repository's Actions tab.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `.github/workflows/build-installers.yml` | every pull request, pushes to `main`, `v*` tags, manual | tests → installers → (tags only) draft release |
-| `.github/workflows/tests.yml` | called by the above; manual | the test suite on Ubuntu, Windows and macOS |
+| `.github/workflows/build-installers.yml` | manual | tests → installers → (on a `v*` tag only) draft release |
+| `.github/workflows/tests.yml` | manual, or called by the above | the test suite on Ubuntu, Windows and macOS |
 
-Every run produces, as downloadable workflow artifacts:
+Every run builds and smoke-tests these four packages. A run on a branch keeps
+them as downloadable workflow artifacts for one day; a run on a tag puts them
+in the draft release:
 
 | File | What it is |
 |---|---|
@@ -322,6 +343,10 @@ Every run produces, as downloadable workflow artifacts:
 | `DICOMViewer-<version>-macos-x86_64.dmg` | the same for Intel Macs |
 
 Outside a release, `<version>` carries the commit too (`1.0.0-3f0a91c`).
+
+Artifact storage for a private repository comes out of a small monthly
+allowance, and once it is used up every upload fails until it resets. That is
+why retention is this short.
 
 **Each build is launched before it is shipped.** The packaged-build smoke test
 `TC-E2E-09` (`tests/test_e2e.py`) runs the frozen executable headless through the
@@ -346,10 +371,11 @@ DICOMVIEWER_PACKAGED_APP="dist/DICOM Viewer.app/Contents/MacOS/DICOM Viewer" \
    git tag v1.2.0
    git push origin v1.2.0
    ```
-3. The workflow checks the tag against `__version__` (a mismatch fails the run
+3. Run **Build installers** from the Actions tab on that tag.
+4. The workflow checks the tag against `__version__` (a mismatch fails the run
    before anything is built), builds and tests all four packages, and creates a
    **draft** GitHub Release holding them and `SHA256SUMS.txt`.
-4. Download and check the installers, then run
+5. Download and check the installers, then run
    `packaging/release/publish_update.py v1.2.0 --channel-repo OWNER/REPO`. It
    checks the draft's installers against `SHA256SUMS.txt`, signs `update.json`
    with your signing key, verifies the signature against the keys built into
@@ -380,6 +406,14 @@ notarized and stapled, automatically:
 
 The signing steps live in `packaging/windows/sign.ps1` and
 `packaging/macos/sign_and_notarize.sh`; each is a no-op when its secrets are absent.
+Only a tag build is given the secrets, so a branch build runs without them, and
+the Apple ID credentials reach the notarization step alone.
+The workflows pin every action to a commit rather than a tag.
+
+The macOS entitlements (`packaging/macos/entitlements.plist`) still relax
+library validation. That is probably unnecessary, since the signing script
+re-signs every bundled library, and enabling it blocks library injection; the
+file says how to check it on a signed build before removing it.
 
 ---
 
@@ -398,7 +432,7 @@ dicomviewer/
 │   ├── core/                # Qt-free: value formatting/parsing, path rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
 │   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
-│   ├── sectors/             # sector wheels, detection, panel, config dialog
+│   ├── sectors/             # sector wheels, detection, payload, tags, panel
 │   └── app/                 # main window, file IO, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
 ├── dicomviewer.spec         # PyInstaller spec (Windows / macOS)
@@ -411,7 +445,7 @@ dicomviewer/
 │   ├── windows/             # Inno Setup installer script, Authenticode signing
 │   ├── macos/               # disk image, signing + notarization, entitlements
 │   └── release/             # publish_update.py: sign a release for the update channel
-├── .github/workflows/       # CI: tests, installers, draft releases
+├── .github/workflows/       # manual CI: tests, installers, draft releases
 ├── requirements.txt         # runtime dependencies
 ├── requirements-dev.txt     # + pytest, pytest-qt
 ├── requirements-mac.txt     # + py2app

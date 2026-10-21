@@ -1,7 +1,5 @@
 """The DICOM tag tree widget."""
 
-from pydicom.sequence import Sequence
-
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
@@ -11,7 +9,7 @@ from PyQt6.QtWidgets import (
 from dicomviewer.core.search import search_text
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
 from dicomviewer.diagnostics import get_logger
-from dicomviewer.platform import _monospace_font
+from dicomviewer.platform import monospace_font
 
 log = get_logger(__name__)
 
@@ -20,6 +18,25 @@ log = get_logger(__name__)
 #: filter re-walks the whole tree on every keystroke and the only thing this is
 #: ever used for is a case-insensitive match.
 SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
+#: Everything a row can match, lower-cased once when the row is built or
+#: edited: its four columns and its search text. The filter then makes one
+#: substring test per row instead of reading and lower-casing four columns on
+#: every pass, which on a 13,000-row tree was most of each keystroke.
+ROW_TEXT_ROLE = Qt.ItemDataRole.UserRole + 2
+
+
+def _row_text(item: QTreeWidgetItem) -> str:
+    columns = "\0".join(item.text(col) for col in range(item.columnCount()))
+    searchable = item.data(0, SEARCH_ROLE)
+    return (columns.lower() + "\0" + searchable) if searchable else columns.lower()
+
+
+def _store_row_text(item: QTreeWidgetItem) -> None:
+    item.setData(0, ROW_TEXT_ROLE, _row_text(item))
+
+
+def _descendant_count(item: QTreeWidgetItem) -> int:
+    return sum(1 + _descendant_count(item.child(i)) for i in range(item.childCount()))
 
 
 class DicomTagTree(QTreeWidget):
@@ -41,6 +58,8 @@ class DicomTagTree(QTreeWidget):
         # the window switches the mode and everything built from it together,
         # and a widget that asked for itself could disagree with the menus.
         self._editable = editable
+        #: Rows in the tree, sequence item nodes included; set by populate().
+        self.row_count = 0
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
         self.setAlternatingRowColors(True)
@@ -61,7 +80,7 @@ class DicomTagTree(QTreeWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.setColumnWidth(2, 240)
 
-        self.setFont(_monospace_font(12))
+        self.setFont(monospace_font(12))
         self.itemDoubleClicked.connect(self._on_double_click)
 
     def populate(self, dataset, parent_item=None):
@@ -71,6 +90,7 @@ class DicomTagTree(QTreeWidget):
             # clear() deletes the rows the match list points at, so it has to go
             # with them rather than be left holding freed items.
             self._reset_matches()
+            self.row_count = 0
             root = self.invisibleRootItem()
         else:
             root = parent_item
@@ -86,7 +106,9 @@ class DicomTagTree(QTreeWidget):
                             tag_text, type(e).__name__, e)
                 item = QTreeWidgetItem([tag_text, "??", "<decode error>", f"<unreadable: {e}>"])
                 item.setForeground(3, QColor("red"))
+                _store_row_text(item)
                 root.addChild(item)
+                self.row_count += 1
                 continue
 
             try:
@@ -108,26 +130,11 @@ class DicomTagTree(QTreeWidget):
             item.setData(0, Qt.ItemDataRole.UserRole, element)
             # ...and the text the Value column does not show.
             self._store_search_text(item, element, value)
+            _store_row_text(item)
             root.addChild(item)
+            self.row_count += 1
 
-            try:
-                is_sq_with_items = element.VR == "SQ" and element.value
-            except Exception:
-                is_sq_with_items = False
-            if is_sq_with_items:
-                try:
-                    for i, seq_item in enumerate(element.value):
-                        seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
-                        seq_node.setForeground(0, self.palette().mid())
-                        item.addChild(seq_node)
-                        self.populate(seq_item, seq_node)
-                except Exception as e:
-                    # The sequence cannot be inspected. Drop whatever was built
-                    # from it and leave the element as a single leaf row, so the
-                    # rest of the dataset still renders.
-                    log.warning("Sequence %s could not be expanded: %s: %s",
-                                tag, type(e).__name__, e)
-                    item.takeChildren()
+            self._add_sequence_items(item, element)
 
         if parent_item is None:
             self.expandToDepth(0)
@@ -135,6 +142,38 @@ class DicomTagTree(QTreeWidget):
             # loud, because the filter field is cleared with its signals
             # blocked on load and would otherwise leave a stale count behind.
             self._emit_matches()
+
+    def _add_sequence_items(self, item: QTreeWidgetItem, element):
+        """Add an "Item N" node, and its elements, for each item of an SQ."""
+        try:
+            is_sq_with_items = element.VR == "SQ" and element.value
+        except Exception:
+            is_sq_with_items = False
+        if not is_sq_with_items:
+            return
+        try:
+            for i, seq_item in enumerate(element.value):
+                seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
+                seq_node.setForeground(0, self.palette().mid())
+                _store_row_text(seq_node)
+                item.addChild(seq_node)
+                self.row_count += 1
+                self.populate(seq_item, seq_node)
+        except Exception as e:
+            # The sequence cannot be inspected. Drop whatever was built from it
+            # and leave the element as a single leaf row, so the rest of the
+            # dataset still renders.
+            log.warning("Sequence %s could not be expanded: %s: %s",
+                        tag_str(element.tag), type(e).__name__, e)
+            self.row_count -= _descendant_count(item)
+            item.takeChildren()
+
+    def rebuild_sequence(self, item: QTreeWidgetItem, element):
+        """Rebuild the rows under an SQ element's row after it was edited."""
+        self.row_count -= _descendant_count(item)
+        item.takeChildren()
+        self._add_sequence_items(item, element)
+        item.setExpanded(True)
 
     def _store_search_text(self, item: QTreeWidgetItem, element, displayed: str):
         """Attach the searchable text of *element* to *item*.
@@ -162,6 +201,20 @@ class DicomTagTree(QTreeWidget):
         displayed = format_value(element)
         item.setText(3, displayed)
         self._store_search_text(item, element, displayed)
+        _store_row_text(item)
+
+    def refresh_element(self, element):
+        """Refresh the row showing *element*, after another view changed it."""
+        stack = [self.invisibleRootItem()]
+        while stack:
+            item = stack.pop()
+            for i in range(item.childCount()):
+                child = item.child(i)
+                if child.data(0, Qt.ItemDataRole.UserRole) is element:
+                    self.refresh_row(child, element)
+                    self.reapply_filter()
+                    return
+                stack.append(child)
 
     def set_editable(self, editable: bool):
         """Whether a double-click on an element row asks to edit it."""
@@ -184,13 +237,12 @@ class DicomTagTree(QTreeWidget):
         matches: list[QTreeWidgetItem] = []
 
         def match_item(item: QTreeWidgetItem) -> bool:
-            for col in range(item.columnCount()):
-                if text in item.text(col).lower():
-                    return True
-            # The text the columns do not show: an untruncated value, or what a
-            # binary block reads as. Already lower-cased when it was stored.
-            searchable = item.data(0, SEARCH_ROLE)
-            return bool(searchable) and text in searchable
+            # The four columns and the text they do not show (an untruncated
+            # value, or what a binary block reads as), lower-cased when the row
+            # was built. A row added without it, e.g. a sequence rebuilt after
+            # an edit, is read the slow way.
+            row_text = item.data(0, ROW_TEXT_ROLE)
+            return text in (row_text if row_text is not None else _row_text(item))
 
         def set_visible(item: QTreeWidgetItem, parent_match: bool) -> bool:
             self_match = match_item(item) if text else True
@@ -221,9 +273,23 @@ class DicomTagTree(QTreeWidget):
         self._emit_matches()
 
     def reapply_filter(self):
-        """Re-run the active filter, e.g. after a row's value changed."""
-        if self._filter_text:
-            self.filter(self._filter_text)
+        """Re-run the active filter, e.g. after a row's value changed.
+
+        The current match stays current if it still matches, so stepping on
+        after an edit continues from the row that was edited instead of
+        starting again from the top.
+        """
+        if not self._filter_text:
+            return
+        current = (self._matches[self._match_index]
+                   if 0 <= self._match_index < len(self._matches) else None)
+        self.filter(self._filter_text)
+        if current is not None:
+            for index, match in enumerate(self._matches):
+                if match is current:
+                    self._match_index = index
+                    self._emit_matches()
+                    break
 
     # ── Match navigation ─────────────────────────────────────────────────────
 

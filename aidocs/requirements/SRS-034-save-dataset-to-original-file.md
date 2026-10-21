@@ -42,6 +42,8 @@ Save command is not built, and the write routine refuses independently of it.
 | AC-034-8 | A failed save leaves the modification indicator set, so the pending edits remain visibly unsaved. |
 | AC-034-9 | Invoking Save when no path is associated with the dataset falls through to the Save As behaviour of SRS-035. |
 | AC-034-10 | Invoking Save when no dataset is loaded does nothing. |
+| AC-034-11 | A target the user may not write, such as a read-only file, is left unchanged, and the failure is reported per AC-034-7 and AC-034-8. |
+| AC-034-12 | A target reached through a symbolic link is written through the link, which remains a link, and an existing target keeps its permissions. |
 
 ## Known deviations
 
