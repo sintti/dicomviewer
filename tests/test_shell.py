@@ -4,7 +4,7 @@ Isolated QSettings scope (``iso_settings``). Geometry pixel round-trip is not
 reliable under ``QT_QPA_PLATFORM=offscreen``; the splitter state round-trips
 exactly and is asserted directly, geometry only that it was written / changed.
 
-TC-SHELL-01 .. TC-SHELL-20.
+TC-SHELL-01 .. TC-SHELL-22.
 """
 
 from __future__ import annotations
@@ -12,10 +12,11 @@ from __future__ import annotations
 import re
 import sys
 
+import pydicom
 import pytest
 from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
-from PyQt6.QtWidgets import QApplication, QFileDialog
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
@@ -298,3 +299,56 @@ def test_TC_SHELL_20_tag_tree_placeholder_before_load(qtbot):
     root = app.tag_tree.invisibleRootItem()
     assert root.childCount() == 1
     assert root.child(0).text(0) == "Open a DICOM file to view its tags"
+
+
+# ── TC-SHELL-21 ──────────────────────────────────────────────────────────────
+
+def test_TC_SHELL_21_quit_after_discard_asks_once(qtbot, monkeypatch, qmb, tmp_path):
+    """File → Quit → Discard asks once, and the quit it confirmed goes ahead.
+
+    Qt 6 closes the window as part of quit(), so the close guard runs a second
+    time. Before audit P1 item 6 Discard left the edits marked unsaved, the
+    second guard asked again, and Cancel there stopped a confirmed quit.
+    """
+    app = _app(qtbot)
+    app.load_file(_save_ds(ds_min(), tmp_path / "study.dcm"))
+    app._mark_modified()
+    calls = qmb(QMessageBox.StandardButton.Discard)
+    closes = []
+
+    def qt6_quit(*_):
+        event = QCloseEvent()
+        app.closeEvent(event)
+        closes.append(event.isAccepted())
+
+    monkeypatch.setattr(QApplication, "quit", qt6_quit)
+    _action(app, "&Quit").trigger()
+
+    assert len([c for c in calls if c[0] == "question"]) == 1
+    assert closes == [True]
+
+
+# ── TC-SHELL-22 ──────────────────────────────────────────────────────────────
+
+def test_TC_SHELL_22_closing_with_discard_leaves_nothing_to_save(qtbot, qmb, tmp_path):
+    """Close Window → Discard drops the edits, not only the window.
+
+    On macOS the closed window is hidden and opened again from the Dock; before
+    audit P1 item 6 the discarded edits were still there and Save wrote them.
+    """
+    path = _save_ds(ds_min(), tmp_path / "study.dcm")
+    app = _app(qtbot)
+    app.load_file(path)
+    app._dataset.PatientName = "Edited^Name"
+    app._mark_modified()
+    qmb(QMessageBox.StandardButton.Discard)
+
+    event = QCloseEvent()
+    app.closeEvent(event)
+
+    assert event.isAccepted()
+    assert app._modified is False
+    assert app._dataset is None and app.current_file is None
+    assert not app.save_action.isEnabled()
+    app.save_file()                                   # Cmd+S once reopened
+    assert str(pydicom.dcmread(path, force=True).PatientName) == "Synthetic^Test"

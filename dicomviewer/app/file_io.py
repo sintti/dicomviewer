@@ -52,17 +52,19 @@ class FileIoMixin:
             QMessageBox.warning(self, "File Not Found", f"Could not find:\n{path}")
             return
 
-        # Every way of switching files funnels through here, so this is the single
-        # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
-        if not self._confirm_discard_if_modified():
-            return
-
         try:
             ds = pydicom.dcmread(path, force=True)
         except Exception as e:
             log.error("Could not read %s: %s: %s",
                       path_for_log(path), type(e).__name__, e)
             QMessageBox.critical(self, "Error Reading File", f"Could not read DICOM file:\n{e}")
+            return
+
+        # Every way of switching files funnels through here, so this is the single
+        # place the unsaved-edit guard has to run. It no-ops when nothing is dirty.
+        # It runs once the new file has been read, so a file that cannot be
+        # opened never costs the user the edits they were asked to give up.
+        if not self._confirm_discard_if_modified():
             return
 
         self.current_file = path
@@ -99,8 +101,12 @@ class FileIoMixin:
         self._add_to_recent(path)
         self._scan_folder(path)
 
-    def _confirm_discard_if_modified(self) -> bool:
-        """Prompt to save/discard unsaved edits. Returns False to cancel the switch."""
+    def _confirm_discard_if_modified(self, reload: bool = False) -> bool:
+        """Prompt to save/discard unsaved edits. Returns False to cancel the switch.
+
+        Discard drops the edits there and then, by closing the file -- or, with
+        *reload*, by reading it again for a window that goes on showing it.
+        """
         if not self._modified:
             return True
         resp = QMessageBox.question(
@@ -117,7 +123,35 @@ class FileIoMixin:
             self.save_file()
             # Abort the switch if the save was cancelled or failed.
             return not self._modified
-        return True  # Discard
+        # Discard. The edits must not outlive the answer: left in memory, they
+        # could still be saved -- from the second prompt Quit raises when Qt
+        # closes the window, or with Cmd+S once a window closed on macOS is
+        # opened again from the Dock.
+        path = self.current_file
+        self._close_file()
+        log.info("Unsaved edits discarded")
+        if reload and path:
+            self.load_file(path)
+        return True
+
+    def _close_file(self):
+        """Return the window to the no-file state it starts in."""
+        self.current_file = None
+        self._dataset = None
+        self._modified = False
+        self._dataset_context = {}
+        self.setWindowTitle(self.APP_NAME)
+        self._show_placeholder()
+        self.header_strip.load_dataset(None)
+        self.image_panel.clear()
+        self._sector_panel.clear()
+        for action in (self.save_action, self.save_as_action):
+            if action is not None:
+                action.setEnabled(False)
+        self.status_label.setText("")
+        self._folder_files = []
+        self._folder_index = -1
+        self._update_nav_state()
 
     def _on_edit_requested(self, element, tree_item: QTreeWidgetItem):
         # Belt and braces. In a read-only session the tree does not ask for an

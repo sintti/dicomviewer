@@ -104,7 +104,9 @@ class TagEditDialog(QDialog):
                 QMessageBox.warning(self, "Invalid JSON", f"Could not parse sequence:\n{e}")
                 return
         else:
-            text = self._edit_widget.text().strip()
+            # Unstripped: leading spaces are part of an LT, ST or UT value, and
+            # parse_edit_str strips wherever the VR does not keep them.
+            text = self._edit_widget.text()
             try:
                 self._result_value = parse_edit_str(text, vr)
             except Exception as e:

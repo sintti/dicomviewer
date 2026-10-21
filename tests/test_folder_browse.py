@@ -4,7 +4,7 @@ Headless QApplication; full main window; isolated QSettings. The sibling list is
 ``app._folder_files`` (resolved absolute paths); position is ``app._folder_index``;
 the toolbar indicator is ``app.nav_label``.
 
-TC-FOLDER-01 .. TC-FOLDER-16.
+TC-FOLDER-01 .. TC-FOLDER-17.
 """
 
 from __future__ import annotations
@@ -316,3 +316,24 @@ def test_TC_FOLDER_16_unsaved_guard_across_switch_paths(qtbot, tmp_path, qfd, pa
 
     assert consulted == [1], "the unsaved-edit guard was not consulted"
     assert app._dataset is original_ds, "the dataset was replaced despite the abort"
+
+
+# ── TC-FOLDER-17 ─────────────────────────────────────────────────────────────
+
+def test_TC_FOLDER_17_unreadable_file_costs_no_edits(qtbot, tmp_path, qmb, monkeypatch):
+    """A file that cannot be read is reported without asking to give up the
+    edits: the guard runs once the new file has been read (audit P1 item 6)."""
+    app = _loaded_modified(qtbot, tmp_path)
+    original = app._dataset
+    calls = qmb(SB.Discard)
+
+    def unreadable(*_a, **_k):
+        raise OSError("unreadable")
+
+    monkeypatch.setattr("dicomviewer.app.file_io.pydicom.dcmread", unreadable)
+    app.load_file(_dcm(tmp_path / "other.dcm"))
+
+    assert [c for c in calls if c[0] == "question"] == []
+    assert [c[1][1] for c in calls if c[0] == "critical"] == ["Error Reading File"]
+    assert app._dataset is original
+    assert app._modified is True
