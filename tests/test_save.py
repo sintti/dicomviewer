@@ -3,7 +3,7 @@
 Temp files via tmp_path; written files re-read with a fresh pydicom.dcmread.
 ``qfd`` stubs the save dialog; ``qmb`` records QMessageBox.critical.
 
-TC-SAVE-01 .. TC-SAVE-20.
+TC-SAVE-01 .. TC-SAVE-21.
 """
 
 from __future__ import annotations
@@ -472,3 +472,37 @@ def test_TC_SAVE_20_new_file_gets_the_default_mode_not_the_temp_files(qtbot, tmp
         os.umask(previous)
 
     assert stat.S_IMODE(out.stat().st_mode) == 0o644
+
+
+# ── TC-SAVE-21 ───────────────────────────────────────────────────────────────
+
+def test_TC_SAVE_21_untouched_values_are_written_back_as_they_were(tmp_path):
+    """OK on an untouched LT, DS, IS or AT writes what the file held (audit P1 item 7).
+
+    Each value goes through the dialog's text form and back, as pressing OK
+    without editing does, then to disk and back.
+    """
+    from dicomviewer.core.values import value_to_edit_str
+
+    entries = [
+        ("LT", "Path C:\\data \\ note"), ("ST", " indented"),
+        ("DS", "1.10"), ("DS", ["0.50", "-2.000"]), ("IS", "007"),
+        ("AT", 0x00100010), ("AT", [0x00100010, 0x7FE00010]),
+    ]
+    ds = ds_min()
+    ds.add(DataElement(0x00090010, "LO", "DICOMVIEWER TEST"))   # private creator
+    tags = []
+    for offset, (vr, value) in enumerate(entries):
+        element = DataElement(0x00091010 + offset, vr, value)
+        ds.add(element)
+        tags.append(element.tag)
+        before = value_to_edit_str(element.value)
+        _set_element_value(element, parse_edit_str(before, vr))
+
+    out = tmp_path / "out.dcm"
+    ds.save_as(str(out), enforce_file_format=False)
+    back = pydicom.dcmread(str(out), force=True)
+    for tag, (vr, value) in zip(tags, entries):
+        written = value_to_edit_str(back[tag].value)
+        expected = value_to_edit_str(DataElement(tag, vr, value).value)
+        assert written == expected, (vr, written, expected)

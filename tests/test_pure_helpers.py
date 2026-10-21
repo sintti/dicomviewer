@@ -8,7 +8,7 @@ No ``QApplication``. Covers:
   _is_na / _has_na      TC-ISNA-01, TC-ISNA-02
   _parse_sector_value   TC-PSV-01 .. TC-PSV-04
   _set_element_value    TC-SEV-01 .. TC-SEV-03
-  parse_edit_str        TC-PARSE-01 .. TC-PARSE-16
+  parse_edit_str        TC-PARSE-01 .. TC-PARSE-20
   _natural_key          TC-NKEY-01, TC-NKEY-02
   _is_browsable         TC-BROW-01 .. TC-BROW-04
 
@@ -376,6 +376,52 @@ def test_TC_PARSE_16_float_vrs_refuse_values_they_cannot_store(vr, text):
     assert parse_edit_str("3.4e38", "FL") == 3.4e38
     assert parse_edit_str("1e39", "FD") == 1e39
 
+
+
+# ── TC-PARSE-17 .. 20 — an untouched value round-trips (audit P1 item 7) ────
+
+@pytest.mark.parametrize("vr", ["LT", "ST", "UT"])
+def test_TC_PARSE_17_single_valued_text_keeps_backslashes_and_leading_spaces(vr):
+    """TC-PARSE-17 — LT/ST/UT hold one value; a backslash is part of it (AC-019-12)."""
+    text = "  Path C:\\data \\ note  "
+    assert parse_edit_str(text, vr) == "  Path C:\\data \\ note"
+    assert parse_edit_str(r"https://host/a\b ", "UR") == r"https://host/a\b"
+
+
+@pytest.mark.parametrize("text", ["1.10", "-0.500", "1.2e-05", "+3", "0.12345678901234"])
+def test_TC_PARSE_18_ds_and_is_keep_the_text_typed(text):
+    """TC-PARSE-18 — DS (and IS) keep their text, so OK on an untouched value
+    writes it back unchanged rather than re-formatted through a float (AC-019-13)."""
+    value = parse_edit_str(text, "DS")
+    assert str(value) == text
+    assert value == float(text)
+    assert str(parse_edit_str("007", "IS")) == "007"
+    assert parse_edit_str("007", "IS") == 7
+    assert [str(v) for v in parse_edit_str("1.10\\2.50", "DS")] == ["1.10", "2.50"]
+    assert str(parse_edit_str("1,50", "DS")) == "1.50"
+
+
+@pytest.mark.parametrize("vr,text", [
+    ("DS", "12345678901234567"),    # 17 characters
+    ("DS", "1_000"), ("DS", "1.5.2"), ("DS", "0x10"),
+    ("IS", "1234567890123"),        # 13 characters
+    ("IS", "1_000"), ("IS", "1.0"),
+])
+def test_TC_PARSE_19_ds_and_is_refuse_text_they_cannot_store(vr, text):
+    """TC-PARSE-19 — longer than the VR allows, or not its number syntax (AC-019-13)."""
+    with pytest.raises(ValueError):
+        parse_edit_str(text, vr)
+
+
+def test_TC_PARSE_20_at_accepts_the_form_it_is_shown_in():
+    """TC-PARSE-20 — AT parses (gggg,eeee) as the tree shows it (AC-019-14)."""
+    assert parse_edit_str("(0010,0010)", "AT") == 0x00100010
+    assert parse_edit_str("0010,0020", "AT") == 0x00100020
+    assert parse_edit_str("00280010", "AT") == 0x00280010
+    assert list(parse_edit_str("(0010,0010)\\(7fe0,0010)", "AT")) == [0x00100010, 0x7FE00010]
+    assert value_to_edit_str(parse_edit_str("(0010,0010)", "AT")) == "(0010,0010)"
+    with pytest.raises(ValueError, match="gggg,eeee"):
+        parse_edit_str("PatientName", "AT")
 
 # ── _natural_key() — SRS-008 ─────────────────────────────────────────────────
 
