@@ -4,6 +4,8 @@ import os
 
 from PyQt6.QtGui import QAction
 
+from dicomviewer.ui.plain_text import plain_tooltip
+
 
 class RecentFilesMixin:
     """Reads, updates and renders the recent-files menu."""
@@ -36,7 +38,7 @@ class RecentFilesMixin:
             return
         for path in recent:
             action = QAction(os.path.basename(path), self)
-            action.setToolTip(path)
+            action.setToolTip(plain_tooltip(path))
             action.setData(path)
             action.triggered.connect(lambda checked, p=path: self.load_file(p))
             self.recent_menu.addAction(action)

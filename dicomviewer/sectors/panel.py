@@ -2,7 +2,7 @@
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QVBoxLayout,
+    QDialog, QHBoxLayout, QInputDialog, QMessageBox, QVBoxLayout,
     QWidget,
 )
 
@@ -19,6 +19,7 @@ from dicomviewer.sectors.payload import (
 from dicomviewer.sectors.widgets import (
     Macula6Widget, RNFL12Widget, _SectorBase,
 )
+from dicomviewer.ui.plain_text import plain_label
 
 log = get_logger(__name__)
 
@@ -53,7 +54,7 @@ class SectorPanel(QWidget):
             setattr(self, attr + "_widget", widget)
             root.addWidget(widget, stretch=1)
 
-            info = QLabel()
+            info = plain_label()
             info.setStyleSheet("color: #888; font-size: 10px;")
             info.setAlignment(Qt.AlignmentFlag.AlignCenter)
             info.setWordWrap(True)

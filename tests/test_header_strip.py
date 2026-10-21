@@ -3,7 +3,7 @@
 Covers the pure extraction in ``dicomviewer.core.header``, the widget that
 renders it, and the two window paths that refresh it.
 
-TC-HDR-01 .. TC-HDR-14.
+TC-HDR-01 .. TC-HDR-15.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 import pytest
 from pydicom.dataelem import DataElement
 from pydicom.tag import Tag
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QTextDocument
 
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.core.header import (
@@ -237,3 +239,26 @@ def test_TC_HDR_14_strip_refreshed_on_load_and_on_edit(qtbot, tmp_path):
     app._dataset.PatientName = "Anonymous^Patient"
     app._mark_modified()
     assert _shown(app.header_strip)["Patient"] == "Anonymous^Patient"
+
+
+# ── TC-HDR-15 ────────────────────────────────────────────────────────────────
+
+def test_TC_HDR_15_markup_in_a_value_is_shown_as_text(qtbot):
+    """AC-040-10 — a name that looks like HTML is displayed as stored."""
+    name = "<b>Doe</b>^John"
+    ds = ds_min()
+    _force(ds, 0x00100010, "PN", "", name)
+
+    strip = _strip(qtbot)
+    strip.load_dataset(ds)
+
+    caption, value = strip._cells[EXPECTED_LABELS.index("Patient")]
+    assert value.textFormat() == Qt.TextFormat.PlainText
+    assert value.text() == name
+    for tooltip in (caption.toolTip(), value.toolTip()):
+        doc = QTextDocument()
+        if Qt.mightBeRichText(tooltip):
+            doc.setHtml(tooltip)
+        else:
+            doc.setPlainText(tooltip)
+        assert name in doc.toPlainText()

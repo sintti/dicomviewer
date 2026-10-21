@@ -11,6 +11,7 @@ from __future__ import annotations
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
 
 from dicomviewer.core.header import header_summary
+from dicomviewer.ui.plain_text import plain_label, plain_tooltip
 
 MAX_FIELD_LENGTH = 48
 
@@ -35,7 +36,7 @@ class HeaderSummaryStrip(QFrame):
             palette = caption.palette()
             palette.setColor(caption.foregroundRole(), palette.mid().color())
             caption.setPalette(palette)
-            value = QLabel()
+            value = plain_label()
             layout.addWidget(caption)
             layout.addWidget(value)
             self._cells.append((caption, value))
@@ -47,7 +48,7 @@ class HeaderSummaryStrip(QFrame):
         """Show the summary of *ds*; ``None`` reads as no file open."""
         for (caption, value), field in zip(self._cells, header_summary(ds)):
             value.setText(_truncated(field.value))
-            tooltip = f"{field.source}\n{field.value}"
+            tooltip = plain_tooltip(f"{field.source}\n{field.value}")
             caption.setToolTip(tooltip)
             value.setToolTip(tooltip)
 

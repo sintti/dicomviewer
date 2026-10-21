@@ -27,6 +27,7 @@ from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.image_panel import DicomImagePanel
+from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.version import APP_NAME as _APP_NAME
@@ -166,7 +167,7 @@ class DicomViewerApp(
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_label = QLabel()
+        self.status_label = plain_label()
         self.status_bar.addWidget(self.status_label)
 
         # Both modes say which one they are, at the quiet end of the status bar:

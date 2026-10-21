@@ -17,6 +17,7 @@ from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
     _FramePixmaps, _palette_to_rgb8, _window_value,
 )
+from dicomviewer.ui.plain_text import plain_label
 
 log = get_logger(__name__)
 
@@ -48,7 +49,7 @@ class DicomImagePanel(QWidget):
         self._scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
 
-        self._image_label = QLabel("Open a DICOM file\nto view its image")
+        self._image_label = plain_label("Open a DICOM file\nto view its image")
         self._image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._image_label.setStyleSheet("color: gray; font-size: 13px;")
         self._scroll.setWidget(self._image_label)
