@@ -32,6 +32,7 @@ least shows all the data.
 | AC-027-5 | Derived values place the centre midway between the first frame's minimum and maximum. |
 | AC-027-6 | The derived width is the difference between the first frame's maximum and minimum, floored at 1. |
 | AC-027-7 | Defaults are computed only for grayscale datasets; colour datasets do not compute or display them. |
+| AC-027-8 | A Window Center or Window Width that is NaN or infinite is treated as not numeric (AC-027-4), and derived values use only the first frame's finite pixel values; a frame with none derives a centre of 0.5 and a width of 1. |
 
 ## Known deviations
 
@@ -58,4 +59,5 @@ triggering the AC-027-4 fallback. A value such as `"128.0"` therefore becomes
 ## Traceability
 
 - Implemented by the window/level defaults block of `DicomImagePanel.load_dataset` and by `_auto_window`.
+- AC-027-8 (audit P1 item 12) is verified by TC-IMG-57, TC-IMG-58 and TC-OPEN-29.
 - Related: SRS-026 (interactive control), SRS-024 (photometric interpretation).

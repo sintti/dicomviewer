@@ -1,5 +1,7 @@
 """The image / document display panel."""
 
+import math
+
 import numpy as np
 
 from PyQt6.QtCore import Qt
@@ -302,6 +304,12 @@ class DicomImagePanel(QWidget):
         if self._raw_frames:
             f = self._raw_frames[0]
             lo, hi = float(f.min()), float(f.max())   # no cast: only min/max is read
+            if not (math.isfinite(lo) and math.isfinite(hi)):
+                # Float pixel data can hold NaN or inf, which cannot place the
+                # sliders; window over the finite values, or a unit range.
+                finite = f[np.isfinite(f)]
+                lo, hi = ((float(finite.min()), float(finite.max()))
+                          if finite.size else (0.0, 1.0))
             self._wc = (lo + hi) / 2.0
             self._ww = max(hi - lo, 1.0)
 

@@ -82,10 +82,20 @@ class FileIoMixin:
         self.filter_box.clear()
         self.filter_box.blockSignals(False)
 
-        self.tag_tree.populate(ds)
-        self.header_strip.load_dataset(ds)
-        self.image_panel.load_dataset(ds)
-        has_sector_data = self._sector_panel.load_dataset(ds)
+        # Each panel is filled on its own guard: one that cannot show this file
+        # says so in place, and the rest of the switch -- status bar, Save,
+        # recent files, folder navigation -- still happens, so the window never
+        # describes two files at once.
+        self._fill_panel("tag tree", lambda: self.tag_tree.populate(ds),
+                         lambda e: self._show_tree_error(e))
+        self._fill_panel("header strip", lambda: self.header_strip.load_dataset(ds),
+                         lambda e: self.header_strip.load_dataset(None))
+        self._fill_panel("image panel", lambda: self.image_panel.load_dataset(ds),
+                         lambda e: self.image_panel._show_render_error(
+                             f"Cannot render image:\n{e}"))
+        has_sector_data = self._fill_panel(
+            "sector panel", lambda: self._sector_panel.load_dataset(ds),
+            lambda e: self._sector_panel.clear())
         # Show whichever tab is more useful for this file
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
@@ -100,6 +110,22 @@ class FileIoMixin:
         )
         self._add_to_recent(path)
         self._scan_folder(path)
+
+    def _fill_panel(self, name: str, fill, fallback):
+        """Run *fill*; if it raises, log it, run *fallback* and return None."""
+        try:
+            return fill()
+        except Exception as e:
+            log.error("The %s could not show this file: %s: %s",
+                      name, type(e).__name__, e)
+            fallback(e)
+            return None
+
+    def _show_tree_error(self, error: Exception):
+        self.tag_tree.clear()
+        item = QTreeWidgetItem([f"Tags could not be shown: {error}", "", "", ""])
+        item.setForeground(0, self.tag_tree.palette().mid())
+        self.tag_tree.invisibleRootItem().addChild(item)
 
     def _confirm_discard_if_modified(self, reload: bool = False) -> bool:
         """Prompt to save/discard unsaved edits. Returns False to cancel the switch.

@@ -3,7 +3,7 @@
 Headless QApplication; full main window; QFileDialog / QMessageBox / QInputDialog
 static methods monkeypatched; isolated QSettings scope (``iso_settings``).
 
-TC-OPEN-01 .. TC-OPEN-28. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
+TC-OPEN-01 .. TC-OPEN-30. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
 require a ``main()`` self-test seam that does not exist in the source; they are
 deferred to §3.14 and marked skip here.
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 
+import pydicom
 import pytest
 from PyQt6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
@@ -19,7 +20,7 @@ from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
-from factory import ds_flat_multivr, ds_min, write_malformed
+from factory import ds_flat_multivr, ds_min, ds_wl, write_malformed
 from packaging_meta import bundle_plist
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -508,3 +509,57 @@ def test_TC_OPEN_28_load_directory_path_treated_as_not_found(qtbot, qmb, tmp_pat
     assert warn[1][1] == "File Not Found"
     assert (app._dataset, app.current_file, app._modified) == good
     assert app._get_recent() == recent_before
+
+
+# ── TC-OPEN-29 .. 30 : a panel that fails does not half-switch (audit P1 item 12)
+
+def _describes(app, path):
+    """Every part of the window that names the open file names *path*."""
+    name = os.path.basename(path)
+    return (app.current_file == path
+            and app.windowTitle().startswith(name)
+            and app.status_label.text().startswith(path)
+            and app._get_recent()[0] == path
+            and app._folder_files[app._folder_index] == path)
+
+
+def test_TC_OPEN_29_non_finite_window_opens_cleanly(qtbot, qmb, tmp_path, monkeypatch):
+    """Read under pydicom's default validation, as the application reads files."""
+    monkeypatch.setattr(pydicom.config.settings, "reading_validation_mode",
+                        pydicom.config.WARN)
+    qmb()
+    app = _app(qtbot)
+    app.load_file(_dicom(tmp_path, "a.dcm"))
+    b = _write(ds_wl("nan", "100", as_str=True), tmp_path / "b.dcm")
+    app.load_file(b)                                    # must not raise
+    assert _describes(app, b)
+
+
+@pytest.mark.parametrize("panel,method", [
+    ("tag_tree", "populate"),
+    ("header_strip", "load_dataset"),
+    ("image_panel", "load_dataset"),
+    ("_sector_panel", "load_dataset"),
+])
+def test_TC_OPEN_30_a_panel_that_raises_does_not_half_switch(
+        qtbot, qmb, tmp_path, monkeypatch, panel, method):
+    """One panel failing is shown in that panel; the rest of the switch happens."""
+    qmb()
+    app = _app(qtbot)
+    app.load_file(_dicom(tmp_path, "a.dcm"))
+    b = _dicom(tmp_path, "b.dcm")
+
+    def broken(ds, *_a, **_k):
+        if ds is not None:          # None is the no-file state a fallback shows
+            raise RuntimeError("unusual data")
+
+    monkeypatch.setattr(getattr(app, panel), method, broken)
+    app.load_file(b)                                    # must not raise
+
+    assert _describes(app, b)
+    assert app._modified is False
+    if panel == "tag_tree":
+        root = app.tag_tree.invisibleRootItem()
+        assert root.child(0).text(0) == "Tags could not be shown: unusual data"
+    if panel == "image_panel":
+        assert "unusual data" in app.image_panel._image_label.text()
