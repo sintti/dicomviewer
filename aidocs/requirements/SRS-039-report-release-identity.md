@@ -22,7 +22,7 @@ image or a refused file has no way to say which build produced it, and the
 reader of the report has no way to tell whether the fault is already fixed. The
 environment matters as much as the version: nearly every rendering fault this
 product has had traced back to a dependency's behaviour — pydicom's pixel
-handlers, PyMuPDF, the Qt version — so the version alone would send the reader
+handlers, the PDF engine, the Qt version — so the version alone would send the reader
 looking in the wrong place.
 
 The declaration is deliberately a plain string literal in one module.
@@ -35,7 +35,7 @@ the code it contains is something else, and that divergence is silent.
 |---|---|
 | AC-039-1 | Exactly one module declares the version, as a dotted numeric string, and exposes it parsed into integer components for comparison. |
 | AC-039-2 | The version is importable as `dicomviewer.__version__`, and a human-readable identity combining the application name and the version is available. |
-| AC-039-3 | A diagnostics record names the application version, the packaging kind, the Python version, the operating system, and the versions of Qt, PyQt6, pydicom, numpy and PyMuPDF, and renders as one `Key: value` line per field. |
+| AC-039-3 | A diagnostics record names the application version, the packaging kind, the Python version, the operating system, and the versions of Qt, PyQt6, pydicom, numpy, pypdfium2 and PDFium, and renders as one `Key: value` line per field. |
 | AC-039-4 | A dependency that cannot be imported is reported as absent in its own field, and the remaining fields are still produced. |
 | AC-039-5 | An **About** command, reachable from the menu bar and carrying the platform's About role, opens a dialog stating the application name, the version, and the diagnostics record. |
 | AC-039-6 | The About dialog offers a command that places the diagnostics record on the system clipboard unchanged. |

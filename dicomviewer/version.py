@@ -88,7 +88,8 @@ def build_environment() -> dict[str, str]:
 
     environment["pydicom"] = _dependency_version("pydicom")
     environment["numpy"] = _dependency_version("numpy")
-    environment["PyMuPDF"] = _dependency_version("fitz", "VersionBind")
+    environment["pypdfium2"] = _dependency_version("pypdfium2.version", "PYPDFIUM_INFO")
+    environment["PDFium"] = _dependency_version("pypdfium2.version", "PDFIUM_INFO")
     return environment
 
 

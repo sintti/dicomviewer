@@ -80,7 +80,7 @@ OPTIONS = {
     "argv_emulation": False,   # Must be False for PyQt6
     "plist": PLIST,
     # "dicomviewer" is the application package that main.py launches.
-    "packages": ["dicomviewer", "pydicom", "PyQt6", "fitz", "pymupdf"],
+    "packages": ["dicomviewer", "pydicom", "PyQt6", "pypdfium2", "pypdfium2_raw"],
     "iconfile": "icon.icns",
     "optimize": 1,
 }

@@ -65,7 +65,7 @@ case "$STEP" in
     # (lib/python3.12/site.pyo; Python 3 writes .pyc, never .pyo).
     find "$TARGET" -type l ! -exec test -e {} \; -print -delete
     # Inside out: every nested Mach-O binary (Python extensions, Qt and
-    # PyMuPDF libraries) first, then the frameworks, then the bundle itself.
+    # PDFium libraries) first, then the frameworks, then the bundle itself.
     # --deep is avoided on purpose; Apple discourages it and it misses code
     # outside the standard bundle locations, which is where py2app puts most
     # of it. The Qt frameworks under Contents/Resources are covered binary by

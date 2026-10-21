@@ -16,11 +16,12 @@ block_cipher = None
 # ── Collect runtime data / binaries for packages that need it ────────────────
 
 pydicom_datas,    pydicom_bins,  pydicom_hidden  = collect_all("pydicom")
-fitz_datas,       fitz_bins,     fitz_hidden     = collect_all("fitz")
-pymupdf_datas,    pymupdf_bins,  pymupdf_hidden  = collect_all("pymupdf")
+# pypdfium2 is the Python binding; pypdfium2_raw carries the PDFium library.
+pdfium_datas,     pdfium_bins,   pdfium_hidden   = collect_all("pypdfium2")
+pdfraw_datas,     pdfraw_bins,   pdfraw_hidden   = collect_all("pypdfium2_raw")
 
-all_datas    = pydicom_datas    + fitz_datas    + pymupdf_datas + [("icon.svg", ".")]
-all_binaries = pydicom_bins     + fitz_bins     + pymupdf_bins
+all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + [("icon.svg", ".")]
+all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins
 # Hand-maintained additions to what collect_all() finds. Every name here must be
 # importable: tests/test_packaging_spec.py asserts it, so an entry that a
 # dependency release removes fails the suite instead of degrading to a silent
@@ -32,7 +33,7 @@ all_binaries = pydicom_bins     + fitz_bins     + pymupdf_bins
 # so PyInstaller reported it as not found on every build. The application does
 # not encode pixel data at all; should it ever need to, the replacements are
 # "pydicom.pixels.encoders" and "pydicom.pixels.encoders.native".
-all_hidden   = pydicom_hidden   + fitz_hidden   + pymupdf_hidden + [
+all_hidden   = pydicom_hidden   + pdfium_hidden + pdfraw_hidden + [
     # pydicom pixel-data handlers (loaded dynamically at runtime).
     # Deprecated in pydicom 3 in favour of pydicom.pixels; kept until the app's
     # own import in dicomviewer/compat.py moves, and guarded by the test above.

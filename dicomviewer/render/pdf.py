@@ -4,8 +4,11 @@ Detection, extraction and rendering are kept free of Qt and of any widget state;
 panel owns the error messaging and does the display.
 """
 
+import math
+import threading
+
 import numpy as np
-import fitz  # PyMuPDF – PDF rendering
+import pypdfium2 as pdfium   # PDFium, the engine Chrome renders PDFs with
 
 from dicomviewer.diagnostics import get_logger
 
@@ -49,7 +52,7 @@ def encapsulated_pdf_bytes(ds) -> bytes | None:
     export in any of those, and a ``.pdf`` that is not one would be a worse
     answer than a command that is not offered. A document that merely fails
     to render is still returned: the bytes are what they are, and another
-    reader may do better with them than PyMuPDF did.
+    reader may do better with them than PDFium did.
 
     DICOM pads an odd-length value to even with one NUL, so the stored value
     may be a byte longer than the document. Encapsulated Document Length
@@ -90,30 +93,69 @@ def _declared_length(ds) -> int | None:
     return value if value > 0 else None
 
 
-def render_pdf_frames(pdf_bytes: bytes) -> tuple[list[np.ndarray], list[int]]:
-    """Rasterise every page of *pdf_bytes* to an RGB frame.
+#: Pages offered from one document. Pages are rendered only when shown, so a
+#: long report costs nothing until it is read; the cap is against a crafted
+#: page count, which would otherwise size the frame list and navigation.
+MAX_PDF_PAGES = 1000
 
-    Returns the rendered frames and the 1-based numbers of the pages that could
-    not be rendered. Opening failures propagate to the caller, which reports
-    them; a per-page failure is collected instead, because a partially rendered
-    document would silently misnumber the frames.
+#: Pixels one rendered page may have. A page is drawn at _RENDER_SCALE unless
+#: that would exceed this, and smaller if so: a 1 KB PDF can declare a page
+#: 200 inches square, which at 2x is gigabytes of RGB. 40 million is an A4
+#: page at about 750 dpi.
+MAX_PAGE_PIXELS = 40_000_000
+
+#: PDFium is not thread-safe. A document is opened on the window's loading
+#: thread and its pages rendered on the UI thread -- never at the same time,
+#: but every call into PDFium takes this lock so that it never can be.
+_PDFIUM_LOCK = threading.RLock()
+
+
+def page_render_scale(width_pt: float, height_pt: float) -> float:
+    """The scale a page is drawn at: _RENDER_SCALE, or less to fit MAX_PAGE_PIXELS."""
+    if not (width_pt > 0 and height_pt > 0):
+        raise ValueError(f"page has no area ({width_pt} x {height_pt} pt)")
+    area = width_pt * height_pt
+    if area * _RENDER_SCALE ** 2 <= MAX_PAGE_PIXELS:
+        return _RENDER_SCALE
+    return math.sqrt(MAX_PAGE_PIXELS / area)
+
+
+class PdfPages:
+    """The pages of a PDF as RGB frames, each rendered when first asked for.
+
+    Behaves as a read-only sequence of ``(H, W, 3)`` uint8 arrays, so the image
+    panel and export treat it as they treat decoded frames. Nothing is cached
+    here: the panel keeps the pixmaps it has drawn, within its own budget.
     """
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
 
-    frames: list[np.ndarray] = []
-    failed: list[int] = []
-    scale = fitz.Matrix(_RENDER_SCALE, _RENDER_SCALE)
-    try:
-        for number, page in enumerate(doc, start=1):
+    def __init__(self, pdf_bytes: bytes):
+        with _PDFIUM_LOCK:
+            self._doc = pdfium.PdfDocument(pdf_bytes)
+            #: Pages the document has, which may be more than are offered.
+            self.page_count = len(self._doc)
+        self._offered = min(self.page_count, MAX_PDF_PAGES)
+
+    def __len__(self) -> int:
+        return self._offered
+
+    def __getitem__(self, index: int) -> np.ndarray:
+        if index < 0:
+            index += self._offered
+        if not 0 <= index < self._offered:
+            raise IndexError(index)
+        return self.render(index)
+
+    def render(self, index: int) -> np.ndarray:
+        """Draw page *index* (0-based); raises if PDFium cannot."""
+        with _PDFIUM_LOCK:
+            page = self._doc[index]
             try:
-                pix = page.get_pixmap(matrix=scale, alpha=False)
-                arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
-                    pix.h, pix.w, 3)
-            except Exception:
-                failed.append(number)
-                continue
-            frames.append(arr.copy())
-    finally:
-        doc.close()      # never leak the MuPDF document, whatever happens above
+                scale = page_render_scale(*page.get_size())
+                bitmap = page.render(scale=scale, rev_byteorder=True)   # RGB
+                return np.ascontiguousarray(bitmap.to_numpy()[..., :3]).copy()
+            finally:
+                page.close()
 
-    return frames, failed
+    def close(self) -> None:
+        with _PDFIUM_LOCK:
+            self._doc.close()

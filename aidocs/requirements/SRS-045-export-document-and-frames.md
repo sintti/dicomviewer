@@ -31,7 +31,7 @@ Encapsulated Document Length (0042,0015) when the file declares it, and
 otherwise only a single NUL after the final `%%EOF`, which no PDF writer puts
 there.
 
-**Offered even when it will not render.** A document PyMuPDF cannot open may
+**Offered even when it will not render.** A document PDFium cannot open may
 open in another reader, and "take it out and look at it elsewhere" is the
 natural next step after *Cannot open PDF*. What is *not* offered is a `.pdf`
 that is not one: an encapsulated document with no `%PDF-` header in its first

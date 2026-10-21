@@ -1,7 +1,7 @@
 # DICOM Viewer
 
 A desktop DICOM viewer with a tag browser, image viewer, and sector analysis for OCT reports.
-Built with Python, PyQt6, pydicom, and PyMuPDF.
+Built with Python, PyQt6, pydicom, and pypdfium2 (PDFium).
 
 ---
 
@@ -39,7 +39,7 @@ Built with Python, PyQt6, pydicom, and PyMuPDF.
 | PyQt6 | ≥ 6.5 |
 | pydicom | ≥ 2.4 |
 | numpy | ≥ 1.24 |
-| PyMuPDF | ≥ 1.23 |
+| pypdfium2 | ≥ 4.30 |
 
 ---
 
@@ -64,7 +64,7 @@ python main.py /path/to/file.dcm
 python main.py --version
 ```
 
-The same version, with the Python, Qt, pydicom, numpy and PyMuPDF versions the
+The same version, with the Python, Qt, pydicom, numpy, pypdfium2 and PDFium versions the
 build is actually running against, is in **Help → About DICOM Viewer** (the
 application menu on macOS), which offers a *Copy Diagnostics* button for
 pasting into a bug report. Release identity is declared once, in
