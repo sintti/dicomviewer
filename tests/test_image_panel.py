@@ -10,7 +10,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-58.
+TC-IMG-01 .. TC-IMG-61.
 """
 
 from __future__ import annotations
@@ -825,3 +825,58 @@ def test_TC_IMG_58_auto_window_ignores_non_finite_pixels(qtbot):
     p._raw_frames = [np.full((2, 2), np.nan)]
     p._auto_window()
     assert (p._wc, p._ww) == (0.5, 1.0)
+
+
+# ── TC-IMG-59 .. 61 : declared pixel size is checked before decoding (audit P1 item 8)
+
+def _oversized():
+    """A tiny file whose header declares 40 GB of 16-bit frames."""
+    ds = ds_monochrome2()
+    ds.Rows = ds.Columns = 4096
+    ds.NumberOfFrames = 1200
+    return ds
+
+
+def test_TC_IMG_59_oversized_header_is_refused_without_decoding(qtbot, monkeypatch):
+    """pydicom allocates what the header declares, so the size is checked first."""
+    decoded = []
+    monkeypatch.setattr(pydicom.dataset.Dataset, "pixel_array",
+                        property(lambda self: decoded.append(1)))
+    p = _panel(qtbot)
+    p.load_dataset(_oversized())
+    assert decoded == []
+    assert p._image_label.text().startswith(
+        "This image declares 4,096 × 4,096 × 1,200 frames, 37.5 GB decoded")
+    assert not p._wl_widget.isVisibleTo(p)
+    assert p._raw_frames == []
+
+
+@pytest.mark.parametrize("attrs,expected", [
+    (dict(Rows=512, Columns=512, BitsAllocated=16), 512 * 512 * 2),
+    (dict(Rows=10, Columns=10, SamplesPerPixel=3, BitsAllocated=8), 300),
+    (dict(Rows=8, Columns=8, BitsAllocated=1), 64),
+    (dict(Rows=4, Columns=4, BitsAllocated=32, NumberOfFrames=3), 4 * 4 * 4 * 3),
+    (dict(Rows=4, Columns=4, BitsAllocated=16, NumberOfFrames="junk"), 32),
+    (dict(Columns=4, BitsAllocated=16), None),
+])
+def test_TC_IMG_60_declared_pixel_bytes(attrs, expected):
+    from dicomviewer.render.limits import declared_pixel_bytes
+    ds = ds_min()
+    for keyword, value in attrs.items():
+        if keyword == "NumberOfFrames" and value == "junk":
+            ds.add(DataElement(0x00280008, "IS", None))
+            ds[0x00280008]._value = value
+        else:
+            setattr(ds, keyword, value)
+    assert declared_pixel_bytes(ds) == expected
+
+
+def test_TC_IMG_61_limit_is_inclusive_and_needs_pixel_data(monkeypatch):
+    from dicomviewer.render import limits
+    ds = ds_monochrome2()                               # 8 x 8 x 16-bit = 128 bytes
+    monkeypatch.setattr(limits, "MAX_DECODED_BYTES", 128)
+    assert limits.pixel_size_refusal(ds) is None
+    monkeypatch.setattr(limits, "MAX_DECODED_BYTES", 127)
+    assert limits.pixel_size_refusal(ds) is not None
+    del ds.PixelData                                    # nothing to decode
+    assert limits.pixel_size_refusal(ds) is None

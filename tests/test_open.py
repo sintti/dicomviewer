@@ -3,7 +3,7 @@
 Headless QApplication; full main window; QFileDialog / QMessageBox / QInputDialog
 static methods monkeypatched; isolated QSettings scope (``iso_settings``).
 
-TC-OPEN-01 .. TC-OPEN-30. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
+TC-OPEN-01 .. TC-OPEN-31. TC-OPEN-26 / TC-OPEN-27 are subprocess E2E cases that
 require a ``main()`` self-test seam that does not exist in the source; they are
 deferred to §3.14 and marked skip here.
 """
@@ -20,7 +20,7 @@ from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
-from factory import ds_flat_multivr, ds_min, ds_wl, write_malformed
+from factory import ds_flat_multivr, ds_min, ds_monochrome2, ds_wl, write_malformed
 from packaging_meta import bundle_plist
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -563,3 +563,21 @@ def test_TC_OPEN_30_a_panel_that_raises_does_not_half_switch(
         assert root.child(0).text(0) == "Tags could not be shown: unusual data"
     if panel == "image_panel":
         assert "unusual data" in app.image_panel._image_label.text()
+
+
+# ── TC-OPEN-31 ───────────────────────────────────────────────────────────────
+
+def test_TC_OPEN_31_oversized_image_still_opens_its_tags(qtbot, qmb, tmp_path):
+    """A file whose image is refused for size still opens: tags, header and
+    status describe it, and the image panel says why there is no image."""
+    qmb()
+    ds = ds_monochrome2()
+    ds.Rows = ds.Columns = 4096
+    ds.NumberOfFrames = 1200
+    app = _app(qtbot)
+    app.load_file(_dicom(tmp_path, "a.dcm"))
+    b = _write(ds, tmp_path / "huge.dcm")
+    app.load_file(b)
+    assert _describes(app, b)
+    assert app.tag_tree.invisibleRootItem().childCount() == len(app._dataset)
+    assert app.image_panel._image_label.text().startswith("This image declares")
