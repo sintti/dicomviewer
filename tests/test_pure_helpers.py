@@ -462,3 +462,18 @@ def test_TC_BROW_03_dotfiles_excluded(name):
 def test_TC_BROW_04_unrelated_extensions_excluded(name):
     """TC-BROW-04 — Unrelated extensions are excluded (AC-008-1 by exclusion)."""
     assert _is_browsable(name) is False
+
+
+
+# ── TC-FLAG-01 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("raw,expected", [
+    ("1", True), ("true", True), (" Yes ", True), ("ON", True),
+    ("0", False), ("off", False), ("maybe", False), ("", False), (None, False),
+])
+def test_TC_FLAG_01_one_switch_vocabulary(raw, expected):
+    """Editing and diagnostics read their switches through one definition
+    (audit P3 item 21); both kept their own copy of the same set before."""
+    from dicomviewer.core.flags import FALSY, TRUTHY, is_truthy
+    assert is_truthy(raw) is expected
+    assert not TRUTHY & FALSY

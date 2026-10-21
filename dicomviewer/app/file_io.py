@@ -109,8 +109,7 @@ class FileIoMixin:
         # can be read against it and the Recent Problems dialog can carry it.
         self._dataset_context = describe_dataset(ds, path)
         log.info("Opened %s", context_summary(self._dataset_context))
-        filename = os.path.basename(path)
-        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
+        self._show_title()
 
         self.filter_box.blockSignals(True)
         self.filter_box.clear()
@@ -137,11 +136,7 @@ class FileIoMixin:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)
 
-        file_size = os.path.getsize(path)
-        tag_count = len(ds)
-        self.status_label.setText(
-            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
-        )
+        self._show_status()
         self._add_to_recent(path)
         self._scan_folder(path)
 
@@ -205,7 +200,7 @@ class FileIoMixin:
         self._dataset = None
         self._modified = False
         self._dataset_context = {}
-        self.setWindowTitle(self.APP_NAME)
+        self._show_title()
         self._show_placeholder()
         self.header_strip.load_dataset(None)
         self.image_panel.clear()
@@ -213,7 +208,7 @@ class FileIoMixin:
         for action in (self.save_action, self.save_as_action):
             if action is not None:
                 action.setEnabled(False)
-        self.status_label.setText("")
+        self._show_status()
         self._folder_files = []
         self._folder_index = -1
         self._folder_scan = None
@@ -245,17 +240,7 @@ class FileIoMixin:
 
         # For SQ, rebuild children so the tree reflects structural changes
         if element.VR == "SQ":
-            # Remove old child nodes
-            while tree_item.childCount():
-                tree_item.removeChild(tree_item.child(0))
-            # Re-populate children
-            if element.value:
-                for i, seq_item in enumerate(element.value):
-                    seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
-                    seq_node.setForeground(0, self.tag_tree.palette().mid())
-                    tree_item.addChild(seq_node)
-                    self.tag_tree.populate(seq_item, seq_node)
-            tree_item.setExpanded(True)
+            self.tag_tree.rebuild_sequence(tree_item, element)
 
         # The edited value may no longer match the active filter (or may now
         # match it), so re-apply the filter against the refreshed row.
@@ -268,9 +253,26 @@ class FileIoMixin:
         # An edit may have changed one of the summarised elements, and a stale
         # patient name on screen is exactly the error the strip exists to catch.
         self.header_strip.load_dataset(self._dataset)
-        if self.current_file:
-            filename = os.path.basename(self.current_file)
-            self.setWindowTitle(f"• {filename} — {self.APP_NAME}")
+        self._show_title()
+
+    def _show_title(self):
+        """Title the window with the open file, marked • while it has unsaved edits."""
+        if not self.current_file:
+            self.setWindowTitle(self.APP_NAME)
+            return
+        mark = "• " if self._modified else ""
+        self.setWindowTitle(
+            f"{mark}{os.path.basename(self.current_file)} — {self.APP_NAME}")
+
+    def _show_status(self):
+        """Describe the open file in the status bar: path, size, top-level tags."""
+        if not self.current_file or self._dataset is None:
+            self.status_label.setText("")
+            return
+        file_size = os.path.getsize(self.current_file)
+        self.status_label.setText(
+            f"{self.current_file}   |   {file_size:,} bytes   |   "
+            f"{len(self._dataset)} top-level tags")
 
     def save_file(self):
         if self._dataset is None:
@@ -354,13 +356,8 @@ class FileIoMixin:
         self._modified = False
         log.info("Saved %s (%d top-level elements)",
                  path_for_log(path), len(self._dataset))
-        filename = os.path.basename(path)
-        self.setWindowTitle(f"{filename} — {self.APP_NAME}")
-        file_size = os.path.getsize(path)
-        tag_count = len(self._dataset)
-        self.status_label.setText(
-            f"{path}   |   {file_size:,} bytes   |   {tag_count} top-level tags"
-        )
+        self._show_title()
+        self._show_status()
         self._add_to_recent(path)
         if folder_changed:
             # Save As into another directory: the sibling list and the prev/next

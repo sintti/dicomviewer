@@ -45,6 +45,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dicomviewer.core.flags import is_truthy
 from dicomviewer.editing import editing_mode
 from dicomviewer.version import APP_NAME, build_environment, diagnostics_text
 
@@ -83,8 +84,6 @@ _LEVELS = {
     "error": logging.ERROR,
     "critical": logging.CRITICAL,
 }
-
-_TRUTHY = {"1", "true", "yes", "on"}
 
 # Where a path starts: a drive, a UNC share, the root or the home directory.
 _PATH_START = r"""(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+\\|~?/)"""
@@ -126,14 +125,9 @@ _QUOTED = re.compile(
 
 # ── Redaction ────────────────────────────────────────────────────────────────
 
-def _is_truthy(raw) -> bool:
-    """Whether an environment value reads as on. Anything unrecognised is off."""
-    return str(raw).strip().lower() in _TRUTHY if raw is not None else False
-
-
 def paths_are_logged() -> bool:
     """Whether this session writes filesystem paths to the log unredacted."""
-    return _is_truthy(os.environ.get(LOG_PATHS_ENV))
+    return is_truthy(os.environ.get(LOG_PATHS_ENV))
 
 
 def path_token(path) -> str:

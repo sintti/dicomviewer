@@ -35,6 +35,10 @@ def _store_row_text(item: QTreeWidgetItem) -> None:
     item.setData(0, ROW_TEXT_ROLE, _row_text(item))
 
 
+def _descendant_count(item: QTreeWidgetItem) -> int:
+    return sum(1 + _descendant_count(item.child(i)) for i in range(item.childCount()))
+
+
 class DicomTagTree(QTreeWidget):
     COLUMNS = ["Tag", "VR", "Description", "Value"]
 
@@ -130,26 +134,7 @@ class DicomTagTree(QTreeWidget):
             root.addChild(item)
             self.row_count += 1
 
-            try:
-                is_sq_with_items = element.VR == "SQ" and element.value
-            except Exception:
-                is_sq_with_items = False
-            if is_sq_with_items:
-                try:
-                    for i, seq_item in enumerate(element.value):
-                        seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
-                        seq_node.setForeground(0, self.palette().mid())
-                        _store_row_text(seq_node)
-                        item.addChild(seq_node)
-                        self.row_count += 1
-                        self.populate(seq_item, seq_node)
-                except Exception as e:
-                    # The sequence cannot be inspected. Drop whatever was built
-                    # from it and leave the element as a single leaf row, so the
-                    # rest of the dataset still renders.
-                    log.warning("Sequence %s could not be expanded: %s: %s",
-                                tag, type(e).__name__, e)
-                    item.takeChildren()
+            self._add_sequence_items(item, element)
 
         if parent_item is None:
             self.expandToDepth(0)
@@ -157,6 +142,38 @@ class DicomTagTree(QTreeWidget):
             # loud, because the filter field is cleared with its signals
             # blocked on load and would otherwise leave a stale count behind.
             self._emit_matches()
+
+    def _add_sequence_items(self, item: QTreeWidgetItem, element):
+        """Add an "Item N" node, and its elements, for each item of an SQ."""
+        try:
+            is_sq_with_items = element.VR == "SQ" and element.value
+        except Exception:
+            is_sq_with_items = False
+        if not is_sq_with_items:
+            return
+        try:
+            for i, seq_item in enumerate(element.value):
+                seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
+                seq_node.setForeground(0, self.palette().mid())
+                _store_row_text(seq_node)
+                item.addChild(seq_node)
+                self.row_count += 1
+                self.populate(seq_item, seq_node)
+        except Exception as e:
+            # The sequence cannot be inspected. Drop whatever was built from it
+            # and leave the element as a single leaf row, so the rest of the
+            # dataset still renders.
+            log.warning("Sequence %s could not be expanded: %s: %s",
+                        tag_str(element.tag), type(e).__name__, e)
+            self.row_count -= _descendant_count(item)
+            item.takeChildren()
+
+    def rebuild_sequence(self, item: QTreeWidgetItem, element):
+        """Rebuild the rows under an SQ element's row after it was edited."""
+        self.row_count -= _descendant_count(item)
+        item.takeChildren()
+        self._add_sequence_items(item, element)
+        item.setExpanded(True)
 
     def _store_search_text(self, item: QTreeWidgetItem, element, displayed: str):
         """Attach the searchable text of *element* to *item*.

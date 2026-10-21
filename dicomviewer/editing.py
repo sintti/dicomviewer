@@ -32,13 +32,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from dicomviewer.core.flags import FALSY, TRUTHY
+
 #: Grants editing for the session. Truthy values only; see :func:`resolve_editing`.
 EDITING_ENV = "DICOMVIEWER_EDITING"
 
-#: The same spellings :mod:`dicomviewer.diagnostics` accepts for its own
-#: switches, so a user who has set one has not learnt a second convention.
-_TRUTHY = {"1", "true", "yes", "on"}
-_FALSY = {"0", "false", "no", "off"}
 
 
 @dataclass(frozen=True)
@@ -85,9 +83,9 @@ def resolve_editing(raw, stored: bool | None = None) -> EditingMode:
         if stored is not None:
             return EditingMode(enabled=bool(stored), source="settings")
         return EditingMode(enabled=False, source="default")
-    if text.lower() in _TRUTHY:
+    if text.lower() in TRUTHY:
         return EditingMode(enabled=True, source="environment")
-    if text.lower() in _FALSY:
+    if text.lower() in FALSY:
         return EditingMode(enabled=False, source="environment")
     return EditingMode(enabled=False, source="default", unrecognised=text)
 

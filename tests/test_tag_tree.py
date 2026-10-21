@@ -5,7 +5,7 @@ public surface: ``populate`` / ``filter`` / ``expandAll`` / ``collapseAll`` and
 the ``edit_requested`` signal via ``itemDoubleClicked``. The three cases the
 spec labels Integration (TC-TREE-11, -22, -23) build a real ``DicomViewerApp``.
 
-TC-TREE-01 .. TC-TREE-27.
+TC-TREE-01 .. TC-TREE-28.
 """
 
 from __future__ import annotations
@@ -578,3 +578,45 @@ def test_TC_TREE_27_a_small_tree_filters_on_every_keystroke(qtbot, tmp_path, mon
     for text in ("P", "Pa"):
         app.filter_box.setText(text)
     assert calls == ["P", "Pa"]
+
+
+# ── TC-TREE-28 ───────────────────────────────────────────────────────────────
+
+class _BreaksAfterFirst:
+    """An SQ value that yields one item, then fails, as a damaged one can."""
+
+    def __init__(self, first):
+        self._first = first
+
+    def __bool__(self):
+        return True
+
+    def __iter__(self):
+        yield self._first
+        raise ValueError("damaged sequence")
+
+
+def test_TC_TREE_28_rebuilding_an_edited_sequence_shares_populate_and_its_guard():
+    """The rebuild after an SQ edit was a copy of populate without its guard
+    (audit P3 item 21): a sequence that fails mid-way raised out of the edit."""
+    item_ds = Dataset()
+    item_ds.PatientID = "1"
+    ds = Dataset()
+    ds.ReferencedStudySequence = Sequence([item_ds, Dataset()])
+    tree = DicomTagTree()
+    tree.populate(ds)
+    row = _top_rows(tree)[0]
+    assert row.childCount() == 2 and tree.row_count == 4
+
+    element = ds["ReferencedStudySequence"]
+    ds2 = Dataset()
+    ds2.PatientID = "2"
+    element.value = Sequence([ds2])
+    tree.rebuild_sequence(row, element)
+    assert row.childCount() == 1 and row.child(0).childCount() == 1
+    assert tree.row_count == 3
+
+    element._value = _BreaksAfterFirst(ds2)
+    tree.rebuild_sequence(row, element)                 # must not raise
+    assert row.childCount() == 0                        # a single leaf row
+    assert tree.row_count == 1
