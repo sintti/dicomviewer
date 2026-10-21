@@ -7,7 +7,7 @@ from pydicom.multival import MultiValue
 
 from PyQt6.QtGui import QPixmap, QImage
 
-from dicomviewer.compat import apply_color_lut
+from dicomviewer.compat import apply_color_lut, apply_modality_lut
 
 
 def _window_value(v) -> float | None:
@@ -78,23 +78,84 @@ class _FramePixmaps:
         return pixmap
 
 
+def apply_rescale(arr: np.ndarray, ds) -> np.ndarray:
+    """The Modality LUT (Rescale Slope/Intercept), kept in integers when it can be.
+
+    pydicom returns float64 for any rescale, even slope 1 and intercept 0, which
+    is eight bytes a pixel and rules out the lookup-table windowing below. A
+    whole-number slope and intercept on integer data give whole-number results,
+    so those are computed exactly in the smallest signed integer type that holds
+    them, with room for the MONOCHROME1 inversion (max - value) as well.
+    Everything else -- a fractional rescale, a Modality LUT Sequence, float
+    pixel data -- goes to pydicom unchanged.
+    """
+    if (arr.dtype.kind not in "iu" or "ModalityLUTSequence" in ds
+            or "RescaleSlope" not in ds or "RescaleIntercept" not in ds):
+        return apply_modality_lut(arr, ds)
+    slope = _window_value(ds.RescaleSlope)
+    intercept = _window_value(ds.RescaleIntercept)
+    if (slope is None or intercept is None or slope == 0
+            or not slope.is_integer() or not intercept.is_integer()):
+        return apply_modality_lut(arr, ds)
+    if arr.size == 0:
+        return apply_modality_lut(arr, ds)
+    slope, intercept = int(slope), int(intercept)
+    if slope == 1 and intercept == 0:
+        return arr
+    ends = sorted((int(arr.min()) * slope + intercept,
+                   int(arr.max()) * slope + intercept))
+    for dtype in (np.int16, np.int32):
+        info = np.iinfo(dtype)
+        # The inversion's result, max - min, must fit too.
+        if info.min <= ends[0] and ends[1] <= info.max and ends[1] - ends[0] <= info.max:
+            wide = arr.astype(np.int64 if dtype is np.int32 else np.int32)
+            wide *= slope
+            wide += intercept
+            return wide.astype(dtype)
+    return apply_modality_lut(arr, ds)
+
+
+def _window_float(arr: np.ndarray, lo: float, scale: np.float32) -> np.ndarray:
+    # float32 is ample for an 8-bit result; one buffer, worked on in place.
+    out = arr.astype(np.float32)
+    out -= np.float32(lo)
+    out *= scale
+    np.clip(out, 0, 255, out=out)
+    return out.astype(np.uint8)
+
+
+def window_to_uint8(arr: np.ndarray, wc: float, ww: float) -> np.ndarray:
+    """Map a grayscale frame through the window onto 0..255.
+
+    Integer frames of up to 16 bits go through a lookup table over every value
+    their type can hold: windowing 65,536 codes and indexing with them is about
+    four times faster on a large frame than windowing every pixel, and gives
+    the same bytes, since each code is windowed by the same float32 arithmetic.
+    """
+    lo = wc - ww / 2.0
+    hi = wc + ww / 2.0
+    scale = np.float32(255.0 / max(hi - lo, 1))
+    if arr.dtype.kind in "iu" and arr.dtype.itemsize <= 2:
+        unsigned = np.dtype(f"u{arr.dtype.itemsize}")
+        codes = np.arange(1 << (8 * arr.dtype.itemsize), dtype=unsigned)
+        lut = _window_float(codes.view(arr.dtype), lo, scale)
+        return lut[arr.view(unsigned)]
+    return _window_float(arr, lo, scale)
+
+
 def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QPixmap:
     """Convert a numpy frame array to a QPixmap applying window/level for grayscale."""
     if is_color:
-        arr8 = np.ascontiguousarray(arr.astype(np.uint8))
+        arr8 = np.ascontiguousarray(arr.astype(np.uint8, copy=False))
         h, w = arr8.shape[:2]
         if arr8.ndim != 3 or arr8.shape[2] != 3:
             raise ValueError(
                 f"colour frame must be (H, W, 3), got shape {arr8.shape}")
-        img = QImage(arr8.tobytes(), w, h, w * 3, QImage.Format.Format_RGB888)
+        img = QImage(arr8.data, w, h, w * 3, QImage.Format.Format_RGB888)
     else:
-        lo = wc - ww / 2.0
-        hi = wc + ww / 2.0
-        # float32 is ample for an 8-bit result and halves the intermediate buffers.
-        scale = np.float32(255.0 / max(hi - lo, 1))
-        arr_f = np.clip((arr.astype(np.float32) - np.float32(lo)) * scale, 0, 255)
-        arr8 = np.ascontiguousarray(arr_f.astype(np.uint8))
+        arr8 = np.ascontiguousarray(window_to_uint8(arr, wc, ww))
         h, w = arr8.shape
-        img = QImage(arr8.tobytes(), w, h, w, QImage.Format.Format_Grayscale8)
+        img = QImage(arr8.data, w, h, w, QImage.Format.Format_Grayscale8)
 
+    # The QImage only borrows arr8's memory; the copy gives the pixmap its own.
     return QPixmap.fromImage(img.copy())

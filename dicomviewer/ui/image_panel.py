@@ -11,16 +11,14 @@ from PyQt6.QtWidgets import (
     QSlider, QVBoxLayout, QWidget,
 )
 
-from dicomviewer.compat import (
-    _DECODER_CONVERTS_YBR, apply_modality_lut, convert_color_space,
-)
+from dicomviewer.compat import _DECODER_CONVERTS_YBR, convert_color_space
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.limits import (
     MAX_DECODED_BYTES, declared_pixel_bytes, pixel_size_refusal,
 )
 from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
-    _FramePixmaps, _palette_to_rgb8, _window_value,
+    _FramePixmaps, _palette_to_rgb8, _window_value, apply_rescale,
 )
 from dicomviewer.ui.plain_text import plain_label
 
@@ -183,7 +181,7 @@ class DicomImagePanel(QWidget):
         # rescaled output units (Hounsfield for CT) the stored window refers to.
         if not self._is_color:
             try:
-                arr = apply_modality_lut(arr, ds)
+                arr = apply_rescale(arr, ds)
             except Exception as e:
                 # Not a failure the user sees: the image renders in stored
                 # values instead. Logged because a wrong window on a CT is
