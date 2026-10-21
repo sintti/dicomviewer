@@ -15,6 +15,9 @@ What is returned here is the full value, plus a ``strings(1)``-style reading of
 binary content, for the filter to match against alongside the four columns.
 """
 
+import re
+from functools import lru_cache
+
 #: Longest search text kept for one element. Values are already in memory as
 #: part of the dataset, so this caps the *duplication*, not the dataset.
 MAX_SEARCH_LENGTH = 64 * 1024
@@ -31,6 +34,22 @@ MIN_PRINTABLE_RUN = 4
 _PIXEL_DATA_TAG = (0x7FE0, 0x0010)
 
 
+#: Printable text: tab, ASCII from space to tilde, and every code point from
+#: U+00A0 up but the surrogates and U+FFFE/U+FFFF -- C0/C1 controls, DEL and
+#: newline are the gaps. Close to str.isprintable, as one compiled scan instead
+#: of a Python step per character.
+_TEXT_CHARS = "\t\x20-\x7e\u00a0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff"
+
+
+@lru_cache(maxsize=8)
+def _text_run(min_run: int) -> re.Pattern:
+    return re.compile(f"[{_TEXT_CHARS}]{{{min_run},}}")
+
+
+#: The same for content that is not text as a whole: printable ASCII only.
+_ASCII_RUN = re.compile(rb"[\t\x20-\x7e]{%d,}" % MIN_PRINTABLE_RUN)
+
+
 def printable_runs(text: str, min_run: int = MIN_PRINTABLE_RUN) -> str:
     """Runs of at least *min_run* printable characters, one per line.
 
@@ -40,21 +59,7 @@ def printable_runs(text: str, min_run: int = MIN_PRINTABLE_RUN) -> str:
     cannot match across the gap between two of them, which would be a match on
     text that is not adjacent in the data.
     """
-    runs: list[str] = []
-    current: list[str] = []
-
-    for char in text:
-        if char == "\t" or (char != "\n" and char.isprintable()):
-            current.append(char)
-            continue
-        if len(current) >= min_run:
-            runs.append("".join(current))
-        current = []
-
-    if len(current) >= min_run:
-        runs.append("".join(current))
-
-    return "\n".join(runs)
+    return "\n".join(_text_run(min_run).findall(text))
 
 
 def _text_from_bytes(raw: bytes) -> str:
@@ -65,9 +70,12 @@ def _text_from_bytes(raw: bytes) -> str:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        # latin-1 cannot raise: every byte maps to a code point. Genuinely
-        # binary content becomes mojibake, which printable_runs then discards.
-        text = raw.decode("latin-1")
+        # Not text as a whole, so read it the way strings(1) does: the runs of
+        # printable ASCII. Decoding it as latin-1 instead turned every byte
+        # from 0xA0 up into a printable letter, so random binary came out as
+        # long runs of mojibake that matched short queries by coincidence.
+        runs = _ASCII_RUN.findall(raw)
+        return "\n".join(run.decode("ascii") for run in runs)[:MAX_SEARCH_LENGTH]
 
     return printable_runs(text)[:MAX_SEARCH_LENGTH]
 

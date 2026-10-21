@@ -59,10 +59,11 @@ place.
 | AC-041-11 | The match count is shown beside the filter field: the total while no match is current, the 1-based position and total once one is, and an explicit statement when nothing matches. The step controls are enabled only when there is something to step to. |
 | AC-041-12 | The platform's standard Find sequence moves focus to the filter field and selects what it holds; the standard find-next and find-previous sequences step the match set; and Return in the filter field steps to the next match. |
 | AC-041-13 | Editing an element's value refreshes that row's search text along with its displayed value, so the row stops matching what it previously held; a value edited down to one the columns already carry retains no search text at all. |
+| AC-041-14 | Binary content that is not valid UTF-8 contributes only its runs of printable ASCII (tab and space to tilde); content that is valid UTF-8 contributes its runs of printable characters, non-ASCII letters included. Both are found by a compiled scan, not a per-character loop. |
 
 ## Traceability
 
-- Verified by `tests/test_search.py`, `TC-SEARCH-01` … `TC-SEARCH-25`, each
+- Verified by `tests/test_search.py`, `TC-SEARCH-01` … `TC-SEARCH-27`, each
   citing the acceptance criterion it covers. As with SRS-039 and SRS-040 these
   IDs are not in [`../TEST_CASES.md`](../TEST_CASES.md), which is closed at
   Round 3 against commit `e10dfd5`; the cases live with the tests.
@@ -89,9 +90,11 @@ five-kilobyte binary blobs, a keystroke costs about 7 ms.
 The binary reading is the heuristic `strings` uses, for the same reason: text
 embedded in binary content is worth finding and the bytes around it are not.
 Runs are newline-joined rather than concatenated so a query cannot match across
-material that is not adjacent in the data. UTF-8 is tried first and latin-1 is
-the fallback, which cannot raise; genuinely binary content becomes mojibake and
-the run filter then discards it.
+material that is not adjacent in the data. Content that decodes as UTF-8 is
+read as text, so accented names are found; anything else is read as `strings`
+reads it, as runs of printable ASCII (AC-041-14). The earlier latin-1 fallback
+made every byte from 0xA0 up a printable letter, so random binary kept most of
+its bytes as long runs of mojibake that matched short queries by coincidence.
 
 This requirement is feature idea 15 from [`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md).
 Its "lookup by tag number or keyword" bullet needed no new mechanism: SRS-014
