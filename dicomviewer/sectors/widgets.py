@@ -20,6 +20,7 @@ class _SectorBase(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._values: list = [None] * self.N
+        self._total: float | None = None
         self._editable = True
         self.setMinimumSize(160, 180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -41,8 +42,13 @@ class _SectorBase(QWidget):
             self._values.append(None)
         self.update()
 
+    def set_total(self, value: float | None):
+        self._total = value
+        self.update()
+
     def clear(self):
         self._values = [None] * self.N
+        self._total = None
         self.update()
 
     def _color(self, i: int) -> QColor:
@@ -99,12 +105,7 @@ class RNFL12Widget(_SectorBase):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._total: float | None = None
         self._sector_labels: list[str] = list(self.SECTOR_LABELS)
-
-    def set_total(self, value: float | None):
-        self._total = value
-        self.update()
 
     def set_sector_labels(self, labels: list[str]):
         self._sector_labels = list(labels[: self.N])
@@ -114,7 +115,6 @@ class RNFL12Widget(_SectorBase):
 
     def clear(self):
         super().clear()
-        self._total = None
         self._sector_labels = list(self.SECTOR_LABELS)
 
     def mousePressEvent(self, event):
@@ -210,18 +210,6 @@ class Macula6Widget(_SectorBase):
     ]
     # Centre angle for each sector label (Qt CCW degrees)
     LABEL_ANG = [90, 30, 330, 270, 210, 150]
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._total: float | None = None
-
-    def set_total(self, value: float | None):
-        self._total = value
-        self.update()
-
-    def clear(self):
-        super().clear()
-        self._total = None
 
     def mousePressEvent(self, event):
         if not self._editable or event.button() != Qt.MouseButton.LeftButton:
