@@ -19,7 +19,7 @@ from dicomviewer.render.limits import (
 )
 from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
-    _FramePixmaps, _palette_to_rgb8, _window_value, apply_rescale,
+    _FramePixmaps, _palette_to_rgb8, _window_value, apply_rescale, inverted,
 )
 from dicomviewer.ui.plain_text import plain_label
 
@@ -36,6 +36,9 @@ class DicomImagePanel(QWidget):
         self._pixmaps: list[QPixmap] = []
         self._current_frame = 0
         self._is_color = False
+        # MONOCHROME1: the frames keep their stored values and are inverted
+        # against this as they are windowed. None for every other image.
+        self._invert_pivot = None
         self._wc = 128.0
         self._ww = 256.0
         self._setup_ui()
@@ -138,6 +141,7 @@ class DicomImagePanel(QWidget):
         self._pixmaps = []
         self._current_frame = 0
         self._is_color = False
+        self._invert_pivot = None
         self._image_label.setPixmap(QPixmap())
         self._image_label.setText("No image data")
         self._image_label.setStyleSheet("color: gray; font-size: 13px;")
@@ -156,6 +160,7 @@ class DicomImagePanel(QWidget):
             self._image_label.setText(prepared.message)
             return
         self._raw_frames = list(prepared.frames)
+        self._invert_pivot = prepared.invert_pivot
 
         if prepared.is_pdf:
             self._rebuild_pixmaps()
@@ -186,7 +191,8 @@ class DicomImagePanel(QWidget):
 
     def _auto_window(self):
         if self._raw_frames:
-            self._wc, self._ww = _auto_window_values(self._raw_frames[0])
+            self._wc, self._ww = _auto_window_values(
+                self._raw_frames[0], self._invert_pivot)
 
     def _init_wl_controls(self):
         wc_int = int(round(self._wc))
@@ -206,7 +212,8 @@ class DicomImagePanel(QWidget):
 
     def _rebuild_pixmaps(self):
         self._pixmaps = _FramePixmaps(
-            self._raw_frames, self._wc, self._ww, self._is_color)
+            self._raw_frames, self._wc, self._ww, self._is_color,
+            self._invert_pivot)
         if self._raw_frames:
             # Render the visible frame eagerly so a frame the renderer cannot
             # handle is reported by the caller's guard here, rather than later
@@ -279,16 +286,25 @@ class PreparedImage:
     #: Shown in place of an image when it cannot be shown; frames is then empty.
     message: str | None = None
     is_pdf: bool = False
+    #: MONOCHROME1 only: the frames hold stored values, displayed as
+    #: ``invert_pivot - value``. The window (wc) is in those inverted units.
+    invert_pivot: object = None
 
 
-def _auto_window_values(frame) -> tuple[float, float]:
-    lo, hi = float(frame.min()), float(frame.max())   # no cast: only min/max is read
+def _auto_window_values(frame, invert_pivot=None) -> tuple[float, float]:
+    """A window over *frame*'s range; with *invert_pivot*, over its inverted range."""
+    lo, hi = frame.min(), frame.max()           # no cast: only min/max is read
     if not (math.isfinite(lo) and math.isfinite(hi)):
         # Float pixel data can hold NaN or inf, which cannot place the
         # sliders; window over the finite values, or a unit range.
         finite = frame[np.isfinite(frame)]
-        lo, hi = ((float(finite.min()), float(finite.max()))
-                  if finite.size else (0.0, 1.0))
+        if not finite.size:
+            return 0.5, 1.0
+        lo, hi = finite.min(), finite.max()
+    if invert_pivot is not None:
+        # Inversion maps the range [lo, hi] onto [pivot - hi, pivot - lo].
+        lo, hi = (inverted(np.asarray(v), invert_pivot) for v in (hi, lo))
+    lo, hi = float(lo), float(hi)
     return (lo + hi) / 2.0, max(hi - lo, 1.0)
 
 
@@ -357,13 +373,15 @@ def prepare_image(ds) -> PreparedImage:
             return PreparedImage(is_color=is_color,
                                  message=f"Cannot render image:\n{e}")
 
-    # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
-    # dataset's window is expressed against the stored (un-inverted) values,
-    # so it has to be reflected through the same pivot to stay meaningful.
-    mono1_pivot = None
-    if photometric == "MONOCHROME1":
-        mono1_pivot = float(arr.max())
-        arr = arr.max() - arr
+    # MONOCHROME1 is shown inverted, so bright = high value, against the
+    # maximum of the whole array. The frames keep their stored values and
+    # are inverted as they are windowed: inverting here would hold a second
+    # copy of the image for as long as it is open. The dataset's window is
+    # expressed against the stored values, so it is reflected through the
+    # same pivot to match the inverted ones the sliders work in.
+    invert_pivot = None
+    if photometric == "MONOCHROME1" and arr.size:
+        invert_pivot = arr.max()
 
     # ── Split into frames ──
     n_frames = getattr(ds, "NumberOfFrames", 1)
@@ -385,11 +403,11 @@ def prepare_image(ds) -> PreparedImage:
     wc = _window_value(getattr(ds, "WindowCenter", None))
     ww = _window_value(getattr(ds, "WindowWidth", None))
     if wc is not None and ww is not None:
-        if mono1_pivot is not None:
-            wc = mono1_pivot - wc
+        if invert_pivot is not None:
+            wc = float(invert_pivot) - wc
     else:
-        wc, ww = _auto_window_values(frames[0])
-    return PreparedImage(frames=frames, wc=wc, ww=ww)
+        wc, ww = _auto_window_values(frames[0], invert_pivot)
+    return PreparedImage(frames=frames, wc=wc, ww=ww, invert_pivot=invert_pivot)
 
 
 def _prepare_pdf(ds) -> PreparedImage:

@@ -55,11 +55,13 @@ class _FramePixmaps:
     Behaves as a read-only sequence of QPixmap so callers can index it directly.
     """
 
-    def __init__(self, frames: list[np.ndarray], wc: float, ww: float, is_color: bool):
+    def __init__(self, frames: list[np.ndarray], wc: float, ww: float, is_color: bool,
+                 invert_pivot=None):
         self._frames = frames
         self._wc = wc
         self._ww = ww
         self._is_color = is_color
+        self._invert_pivot = invert_pivot
         self._cache: dict[int, QPixmap] = {}
 
     def __len__(self) -> int:
@@ -73,7 +75,8 @@ class _FramePixmaps:
         pixmap = self._cache.get(index)
         if pixmap is None:
             pixmap = array_to_qpixmap(
-                self._frames[index], self._wc, self._ww, self._is_color)
+                self._frames[index], self._wc, self._ww, self._is_color,
+                self._invert_pivot)
             self._cache[index] = pixmap
         return pixmap
 
@@ -85,7 +88,8 @@ def apply_rescale(arr: np.ndarray, ds) -> np.ndarray:
     is eight bytes a pixel and rules out the lookup-table windowing below. A
     whole-number slope and intercept on integer data give whole-number results,
     so those are computed exactly in the smallest signed integer type that holds
-    them, with room for the MONOCHROME1 inversion (max - value) as well.
+    them. (The MONOCHROME1 inversion needs no room here: it is applied while
+    windowing, in a wider type, not to these values.)
     Everything else -- a fractional rescale, a Modality LUT Sequence, float
     pixel data -- goes to pydicom unchanged.
     """
@@ -106,8 +110,7 @@ def apply_rescale(arr: np.ndarray, ds) -> np.ndarray:
                    int(arr.max()) * slope + intercept))
     for dtype in (np.int16, np.int32):
         info = np.iinfo(dtype)
-        # The inversion's result, max - min, must fit too.
-        if info.min <= ends[0] and ends[1] <= info.max and ends[1] - ends[0] <= info.max:
+        if info.min <= ends[0] and ends[1] <= info.max:
             wide = arr.astype(np.int64 if dtype is np.int32 else np.int32)
             wide *= slope
             wide += intercept
@@ -124,27 +127,54 @@ def _window_float(arr: np.ndarray, lo: float, scale: np.float32) -> np.ndarray:
     return out.astype(np.uint8)
 
 
-def window_to_uint8(arr: np.ndarray, wc: float, ww: float) -> np.ndarray:
+def inverted(arr: np.ndarray, pivot) -> np.ndarray:
+    """``pivot - arr``, the MONOCHROME1 inversion, without overflowing.
+
+    Integer data is widened first: ``max - min`` of a signed 16-bit image can
+    need 17 bits. Float data keeps its type, as the inversion always did.
+    """
+    if arr.dtype.kind in "iu":
+        return np.int64(pivot) - arr.astype(np.int64)
+    return arr.dtype.type(pivot) - arr
+
+
+def window_to_uint8(arr: np.ndarray, wc: float, ww: float,
+                    invert_pivot=None) -> np.ndarray:
     """Map a grayscale frame through the window onto 0..255.
 
     Integer frames of up to 16 bits go through a lookup table over every value
     their type can hold: windowing 65,536 codes and indexing with them is about
     four times faster on a large frame than windowing every pixel, and gives
     the same bytes, since each code is windowed by the same float32 arithmetic.
+
+    With *invert_pivot*, the frame holds MONOCHROME1 stored values and each is
+    windowed as ``invert_pivot - value``. Inverting here rather than in the
+    decoded data means the image is never held twice: on the table path the
+    inversion is applied to the 65,536 codes, otherwise to one frame at a time
+    while it is drawn.
     """
     lo = wc - ww / 2.0
     hi = wc + ww / 2.0
     scale = np.float32(255.0 / max(hi - lo, 1))
     if arr.dtype.kind in "iu" and arr.dtype.itemsize <= 2:
         unsigned = np.dtype(f"u{arr.dtype.itemsize}")
-        codes = np.arange(1 << (8 * arr.dtype.itemsize), dtype=unsigned)
-        lut = _window_float(codes.view(arr.dtype), lo, scale)
+        codes = np.arange(1 << (8 * arr.dtype.itemsize), dtype=unsigned).view(arr.dtype)
+        if invert_pivot is not None:
+            codes = inverted(codes, invert_pivot)
+        lut = _window_float(codes, lo, scale)
         return lut[arr.view(unsigned)]
+    if invert_pivot is not None:
+        arr = inverted(arr, invert_pivot)
     return _window_float(arr, lo, scale)
 
 
-def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QPixmap:
-    """Convert a numpy frame array to a QPixmap applying window/level for grayscale."""
+def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool,
+                     invert_pivot=None) -> QPixmap:
+    """Convert a numpy frame array to a QPixmap applying window/level for grayscale.
+
+    *invert_pivot* is the MONOCHROME1 inversion's reference; see
+    :func:`window_to_uint8`.
+    """
     if is_color:
         arr8 = np.ascontiguousarray(arr.astype(np.uint8, copy=False))
         h, w = arr8.shape[:2]
@@ -153,7 +183,7 @@ def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> Q
                 f"colour frame must be (H, W, 3), got shape {arr8.shape}")
         img = QImage(arr8.data, w, h, w * 3, QImage.Format.Format_RGB888)
     else:
-        arr8 = np.ascontiguousarray(window_to_uint8(arr, wc, ww))
+        arr8 = np.ascontiguousarray(window_to_uint8(arr, wc, ww, invert_pivot))
         h, w = arr8.shape
         img = QImage(arr8.data, w, h, w, QImage.Format.Format_Grayscale8)
 

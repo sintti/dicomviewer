@@ -2,15 +2,16 @@
 
 Headless QApplication. ``load_dataset`` is driven with synthetic datasets;
 display geometry / pixels are read back from ``panel._pixmaps`` (full-res
-renders), ``panel._raw_frames`` (post-decode, post-inversion frame arrays) and
-``panel._image_label``.
+renders), ``panel._raw_frames`` (post-decode frame arrays; MONOCHROME1 frames
+keep their stored values and are inverted against ``panel._invert_pivot`` as
+they are windowed) and ``panel._image_label``.
 
 Cases whose spec fixture needs a decoded-array shape or attribute type that a
 real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-62.
+TC-IMG-01 .. TC-IMG-64.
 """
 
 from __future__ import annotations
@@ -193,9 +194,11 @@ def test_TC_IMG_09_mono1_multiframe_inversion_reference_is_whole_max(qtbot):
     ds.NumberOfFrames = 3
     p = _panel(qtbot)
     p.load_dataset(ds)
-    # frame 0 inverted against the whole-volume max (4000), not its own (1000).
-    assert p._raw_frames[0].max() == 4000          # 4000 - 0
-    assert p._raw_frames[0].min() == pytest.approx(3000, abs=1)   # 4000 - 1000
+    # frame 0 inverted against the whole-volume max (4000), not its own (1000):
+    # its inverted range, which the auto window spans, is 3000 .. 4000.
+    assert p._invert_pivot == 4000
+    assert p._wc == pytest.approx(3500, abs=1)
+    assert p._ww == pytest.approx(1000, abs=1)
 
 
 # ── TC-IMG-55 ────────────────────────────────────────────────────────────────
@@ -909,3 +912,55 @@ def test_TC_IMG_62_decoding_on_another_thread_shows_the_same_image(qtbot, make):
     assert (threaded._wc, threaded._ww, threaded._is_color) == \
         (direct._wc, direct._ww, direct._is_color)
     assert threaded._pixmaps[0].toImage() == direct._pixmaps[0].toImage()
+
+
+# ── TC-IMG-63 .. 64 : MONOCHROME1 is not copied to be inverted (audit P2 item 14)
+
+def test_TC_IMG_63_mono1_frames_are_the_decoded_array_not_a_copy(qtbot):
+    """The inversion is applied while windowing, so the decoded image is held once."""
+    ds = ds_multiframe_gray(3)
+    ds.PhotometricInterpretation = "MONOCHROME1"
+    decoded = ds.pixel_array
+    p = _panel(qtbot)
+    p.load_dataset(ds)
+    assert len(p._raw_frames) == 3
+    assert all(np.shares_memory(f, decoded) for f in p._raw_frames)
+
+
+def _eager_inversion_reference(frames, wc, ww):
+    """The pre-fix pipeline: invert the whole array, then window it as MONOCHROME2."""
+    stack = np.stack(frames)
+    flipped = stack.max() - stack
+    return [pixmapmod.array_to_qpixmap(f, wc, ww, False).toImage() for f in flipped]
+
+
+@pytest.mark.medical_correctness
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.int16, np.float32, np.float64])
+@pytest.mark.parametrize("stored_window", [False, True])
+def test_TC_IMG_64_mono1_renders_the_same_bytes_as_eager_inversion(qtbot, dtype, stored_window):
+    """Every frame, on the table path and the per-pixel path, with the file's
+    window and the derived one, matches what inverting the data first gave."""
+    rng = np.random.default_rng(14)
+    hi = 250 if dtype == np.uint8 else 4000
+    lo = -2000 if dtype == np.int16 else 0
+    arr = rng.integers(lo, hi, (3, 9, 11)).astype(dtype)
+    attrs = dict(PhotometricInterpretation="MONOCHROME1", NumberOfFrames=3)
+    if stored_window:
+        attrs.update(WindowCenter=1000, WindowWidth=600)
+    p = _panel(qtbot)
+    p.load_dataset(_FakeDS(arr, **attrs))
+    expected = _eager_inversion_reference(list(arr), p._wc, p._ww)
+    assert [p._pixmaps[i].toImage() for i in range(3)] == expected
+    if stored_window:
+        assert p._wc == pytest.approx(float(arr.max()) - 1000)
+
+
+def test_TC_IMG_64b_mono1_full_range_int16_does_not_wrap(qtbot):
+    """max - min of a full-range signed image needs 17 bits; inverting in
+    int16 wrapped it, so the extremes rendered the wrong way round."""
+    arr = np.array([[-32768, 0, 32767]], dtype=np.int16)
+    p = _panel(qtbot)
+    p.load_dataset(_FakeDS(arr, PhotometricInterpretation="MONOCHROME1"))
+    assert _lum(p._pixmaps[0], 0, 0) >= 250        # lowest stored value: bright
+    assert _lum(p._pixmaps[0], 2, 0) <= 5          # highest: dark
+

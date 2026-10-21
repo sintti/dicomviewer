@@ -34,6 +34,7 @@ wrong.
 | AC-024-4 | A MONOCHROME1 image is inverted by subtracting each value from the maximum of the whole decoded array, taken before any frame splitting, so low stored values render bright. |
 | AC-024-5 | A YBR_FULL or YBR_FULL_422 image is converted to RGB before display. |
 | AC-024-6 | A dataset whose photometric interpretation is absent renders as MONOCHROME2 rather than failing. |
+| AC-024-7 | The MONOCHROME1 inversion holds no second copy of the image: the decoded frames keep their stored values and each is inverted as it is windowed, giving the same pixels as inverting the data first. Integer data is inverted in a type wide enough that a full-range signed image does not wrap. |
 
 ## Known deviations
 
@@ -52,3 +53,4 @@ wrong.
 ## Traceability
 
 - Implemented in `DicomImagePanel.load_dataset`.
+- AC-024-7 (audit P2 item 14) is verified by TC-IMG-63, TC-IMG-64 and TC-IMG-64b; the inversion itself is `render.pixmap.inverted`, applied by `window_to_uint8` to the lookup table's codes, or to one frame at a time off the table path.

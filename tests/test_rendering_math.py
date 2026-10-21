@@ -150,7 +150,10 @@ def _rescale_ds(slope, intercept):
     (np.int16, -1000, 1000, 2, 0, np.int16),
     (np.uint16, 0, 65535, 1, 0, np.uint16),           # identity: returned as it is
     (np.uint16, 0, 65535, 16, -1024, np.int32),       # 65535 * 16 needs 32 bits
-    (np.int16, -32768, 32767, 1, -1024, np.int32),    # max - min would overflow int16
+    (np.int16, -32768, 32767, 1, -1024, np.int32),    # -33792 is below int16
+    # A range wider than int16's positive half still fits it: the MONOCHROME1
+    # inversion is applied while windowing, in a wider type, not to these values.
+    (np.int16, -1000, 32000, 1, -500, np.int16),
 ])
 def test_TC_A2P_08_integral_rescale_stays_integer_and_exact(
         dtype, low, high, slope, intercept, expected):
@@ -161,8 +164,6 @@ def test_TC_A2P_08_integral_rescale_stays_integer_and_exact(
     got = apply_rescale(arr, ds)
     assert got.dtype == expected
     assert np.array_equal(got, apply_modality_lut(arr, ds))
-    if expected is not dtype:
-        assert int(got.max()) - int(got.min()) == int((got.max() - got).max())   # no overflow
 
 
 @pytest.mark.parametrize("ds_kwargs,arr", [
