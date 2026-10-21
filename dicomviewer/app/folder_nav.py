@@ -12,14 +12,6 @@ log = get_logger(__name__)
 class FolderNavMixin:
     """The ◀ ▶ navigation over the browsable siblings of the open file."""
 
-    # Kept as thin delegators to the module-level free functions so existing
-    # call sites and tests that target either form keep working. (DICOM_EXTS
-    # itself now lives only at module scope, next to _is_browsable/_natural_key.)
-    _natural_key = staticmethod(_natural_key)
-
-    def _is_browsable(self, name: str) -> bool:
-        return _is_browsable(name)
-
     #: A folder listing is reused for this long even if the folder's modified
     #: time looks unchanged, which on a network share or FAT volume it can for
     #: a second or two after a file is added.
@@ -51,7 +43,7 @@ class FolderNavMixin:
             # one directory read rather than a stat per file.
             with os.scandir(folder) as entries:
                 files = [entry.path for entry in entries
-                         if self._is_browsable(entry.name) and entry.is_file()]
+                         if _is_browsable(entry.name) and entry.is_file()]
         except OSError as e:
             log.warning("Folder %s could not be listed, so the open file is "
                         "the only sibling: %s: %s",
@@ -65,7 +57,7 @@ class FolderNavMixin:
         if path not in files:
             # The open file has an unusual extension — include it anyway.
             files.append(path)
-        files.sort(key=lambda p: self._natural_key(os.path.basename(p)))
+        files.sort(key=lambda p: _natural_key(os.path.basename(p)))
 
         self._folder_scan = (folder, stamp, time.monotonic()) if stamp is not None else None
         self._folder_files = files

@@ -18,7 +18,6 @@ class DicomApplication(QApplication):
         self._window = window
 
     def event(self, event):
-        from PyQt6.QtCore import QEvent
         if event.type() == QEvent.Type.FileOpen:
             path = event.file()
             log.debug("FileOpen event for %s", path_for_log(path))

@@ -1,7 +1,5 @@
 """The DICOM tag tree widget."""
 
-from pydicom.sequence import Sequence
-
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (

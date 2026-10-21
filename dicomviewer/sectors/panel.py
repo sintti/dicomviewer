@@ -1,17 +1,11 @@
 """The sector panel: shows the wheels for a dataset and writes edits back."""
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
-    QDialog, QHBoxLayout, QInputDialog, QMessageBox, QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtWidgets import QInputDialog, QMessageBox, QVBoxLayout, QWidget
 
-from dicomviewer.core.values import (
-    NA_VALUE, _is_na, _lenient_float, _set_element_value,
-)
+from dicomviewer.core.values import NA_VALUE, _is_na
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import editing_enabled
-from dicomviewer.sectors.config_dialog import SectorConfigDialog
 from dicomviewer.sectors.detection import _try_auto_macula, _try_auto_rnfl
 from dicomviewer.sectors.payload import (
     decode_payload, encode_payload, stored_sector_value,
