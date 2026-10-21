@@ -5,7 +5,7 @@ public surface: ``populate`` / ``filter`` / ``expandAll`` / ``collapseAll`` and
 the ``edit_requested`` signal via ``itemDoubleClicked``. The three cases the
 spec labels Integration (TC-TREE-11, -22, -23) build a real ``DicomViewerApp``.
 
-TC-TREE-01 .. TC-TREE-24.
+TC-TREE-01 .. TC-TREE-27.
 """
 
 from __future__ import annotations
@@ -17,10 +17,11 @@ from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFontDatabase, QFontInfo
-from PyQt6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget
+from PyQt6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem
 
 from dicomviewer.core.values import format_value, tag_str
-from dicomviewer.ui.tag_tree import DicomTagTree
+from dicomviewer.ui.tag_tree import ROW_TEXT_ROLE, DicomTagTree
+from dicomviewer.app import window as winmod
 from dicomviewer.app.window import DicomViewerApp
 from factory import (
     ds_bad_element,
@@ -505,3 +506,75 @@ def test_TC_TREE_24_filter_matching_nothing_hides_every_row_no_raise():
 
     tree.filter("")
     assert all(not r.isHidden() for r in _all_rows(tree))
+
+
+# ── TC-TREE-25 .. 27 : the filter is cheaper per pass and waits for a pause
+#    on large trees (audit P2 item 18)
+
+def test_TC_TREE_25_each_row_carries_its_lower_cased_text_and_edits_refresh_it():
+    ds = Dataset()
+    ds.PatientName = "Doe^John"
+    ds.StudyDescription = "Retina OCT"
+    tree = DicomTagTree()
+    tree.populate(ds)
+    rows = _top_rows(tree)
+    assert tree.row_count == 2
+    assert all(r.data(0, ROW_TEXT_ROLE) == r.data(0, ROW_TEXT_ROLE).lower() for r in rows)
+    assert "doe^john" in rows[0].data(0, ROW_TEXT_ROLE)
+
+    element = ds["StudyDescription"]
+    element.value = "Macula scan"
+    tree.refresh_row(rows[1], element)
+    tree.filter("retina")
+    assert tree.match_count == 0
+    tree.filter("MACULA")
+    assert tree.match_count == 1
+
+    # A row added without stored text (e.g. a sequence rebuilt after an edit)
+    # still matches on its columns.
+    loose = QTreeWidgetItem(["Item 0", "", "", ""])
+    tree.invisibleRootItem().addChild(loose)
+    tree.filter("item 0")
+    assert tree.match_count == 1
+
+
+def _counting_filter(app):
+    calls = []
+    real = app.tag_tree.filter
+    app.tag_tree.filter = lambda text: (calls.append(text), real(text))[1]
+    return calls
+
+
+def _loaded_app(qtbot, tmp_path, monkeypatch, debounce_rows):
+    monkeypatch.setattr(winmod, "FILTER_DEBOUNCE_ROWS", debounce_rows)
+    app = DicomViewerApp()
+    qtbot.addWidget(app)
+    path = tmp_path / "a.dcm"
+    ds_flat_multivr().save_as(str(path), enforce_file_format=False)
+    app.load_file(str(path))
+    return app
+
+
+def test_TC_TREE_26_a_large_tree_filters_once_after_typing_pauses(qtbot, tmp_path, monkeypatch):
+    app = _loaded_app(qtbot, tmp_path, monkeypatch, debounce_rows=1)   # "large"
+    calls = _counting_filter(app)
+    for text in ("P", "Pa", "Pat"):
+        app.filter_box.setText(text)
+    assert calls == []                                  # still typing
+    qtbot.waitUntil(lambda: calls == ["Pat"], timeout=2000)
+
+    app.filter_box.setText("")                          # clearing: at once
+    assert calls == ["Pat", ""]
+
+    app.filter_box.setText("Patient")
+    app.filter_box.returnPressed.emit()                 # Enter before the pause
+    assert calls == ["Pat", "", "Patient"]
+    assert app.tag_tree.match_position == 1             # and stepped onto it
+
+
+def test_TC_TREE_27_a_small_tree_filters_on_every_keystroke(qtbot, tmp_path, monkeypatch):
+    app = _loaded_app(qtbot, tmp_path, monkeypatch, debounce_rows=10**6)
+    calls = _counting_filter(app)
+    for text in ("P", "Pa"):
+        app.filter_box.setText(text)
+    assert calls == ["P", "Pa"]

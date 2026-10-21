@@ -20,6 +20,21 @@ log = get_logger(__name__)
 #: filter re-walks the whole tree on every keystroke and the only thing this is
 #: ever used for is a case-insensitive match.
 SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
+#: Everything a row can match, lower-cased once when the row is built or
+#: edited: its four columns and its search text. The filter then makes one
+#: substring test per row instead of reading and lower-casing four columns on
+#: every pass, which on a 13,000-row tree was most of each keystroke.
+ROW_TEXT_ROLE = Qt.ItemDataRole.UserRole + 2
+
+
+def _row_text(item: QTreeWidgetItem) -> str:
+    columns = "\0".join(item.text(col) for col in range(item.columnCount()))
+    searchable = item.data(0, SEARCH_ROLE)
+    return (columns.lower() + "\0" + searchable) if searchable else columns.lower()
+
+
+def _store_row_text(item: QTreeWidgetItem) -> None:
+    item.setData(0, ROW_TEXT_ROLE, _row_text(item))
 
 
 class DicomTagTree(QTreeWidget):
@@ -41,6 +56,8 @@ class DicomTagTree(QTreeWidget):
         # the window switches the mode and everything built from it together,
         # and a widget that asked for itself could disagree with the menus.
         self._editable = editable
+        #: Rows in the tree, sequence item nodes included; set by populate().
+        self.row_count = 0
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
         self.setAlternatingRowColors(True)
@@ -71,6 +88,7 @@ class DicomTagTree(QTreeWidget):
             # clear() deletes the rows the match list points at, so it has to go
             # with them rather than be left holding freed items.
             self._reset_matches()
+            self.row_count = 0
             root = self.invisibleRootItem()
         else:
             root = parent_item
@@ -86,7 +104,9 @@ class DicomTagTree(QTreeWidget):
                             tag_text, type(e).__name__, e)
                 item = QTreeWidgetItem([tag_text, "??", "<decode error>", f"<unreadable: {e}>"])
                 item.setForeground(3, QColor("red"))
+                _store_row_text(item)
                 root.addChild(item)
+                self.row_count += 1
                 continue
 
             try:
@@ -108,7 +128,9 @@ class DicomTagTree(QTreeWidget):
             item.setData(0, Qt.ItemDataRole.UserRole, element)
             # ...and the text the Value column does not show.
             self._store_search_text(item, element, value)
+            _store_row_text(item)
             root.addChild(item)
+            self.row_count += 1
 
             try:
                 is_sq_with_items = element.VR == "SQ" and element.value
@@ -119,7 +141,9 @@ class DicomTagTree(QTreeWidget):
                     for i, seq_item in enumerate(element.value):
                         seq_node = QTreeWidgetItem([f"Item {i}", "", "", ""])
                         seq_node.setForeground(0, self.palette().mid())
+                        _store_row_text(seq_node)
                         item.addChild(seq_node)
+                        self.row_count += 1
                         self.populate(seq_item, seq_node)
                 except Exception as e:
                     # The sequence cannot be inspected. Drop whatever was built
@@ -162,6 +186,7 @@ class DicomTagTree(QTreeWidget):
         displayed = format_value(element)
         item.setText(3, displayed)
         self._store_search_text(item, element, displayed)
+        _store_row_text(item)
 
     def set_editable(self, editable: bool):
         """Whether a double-click on an element row asks to edit it."""
@@ -184,13 +209,12 @@ class DicomTagTree(QTreeWidget):
         matches: list[QTreeWidgetItem] = []
 
         def match_item(item: QTreeWidgetItem) -> bool:
-            for col in range(item.columnCount()):
-                if text in item.text(col).lower():
-                    return True
-            # The text the columns do not show: an untruncated value, or what a
-            # binary block reads as. Already lower-cased when it was stored.
-            searchable = item.data(0, SEARCH_ROLE)
-            return bool(searchable) and text in searchable
+            # The four columns and the text they do not show (an untruncated
+            # value, or what a binary block reads as), lower-cased when the row
+            # was built. A row added without it, e.g. a sequence rebuilt after
+            # an edit, is read the slow way.
+            row_text = item.data(0, ROW_TEXT_ROLE)
+            return text in (row_text if row_text is not None else _row_text(item))
 
         def set_visible(item: QTreeWidgetItem, parent_match: bool) -> bool:
             self_match = match_item(item) if text else True
