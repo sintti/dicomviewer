@@ -1,6 +1,6 @@
 """Resource resolution across the dev run and both frozen layouts.
 
-``_resource_path`` is the only code whose correct branch depends on how the
+``resource_path`` is the only code whose correct branch depends on how the
 application was packaged, and none of its frozen branches can run under pytest.
 These cases drive the branches directly by simulating each layout in a tmp_path,
 so a packaging regression is caught from source.
@@ -14,7 +14,7 @@ import os
 
 import pytest
 
-from dicomviewer.platform import _resource_path
+from dicomviewer.platform import resource_path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -33,8 +33,8 @@ def test_TC_RES_01_dev_run_resolves_from_repo_root(monkeypatch):
     """A plain source run finds resources at the repo root, not in the package."""
     monkeypatch.delenv("RESOURCEPATH", raising=False)
     monkeypatch.delattr("sys._MEIPASS", raising=False)
-    assert _resource_path("icon.svg") == os.path.join(REPO_ROOT, "icon.svg")
-    assert os.path.isfile(_resource_path("icon.svg"))
+    assert resource_path("icon.svg") == os.path.join(REPO_ROOT, "icon.svg")
+    assert os.path.isfile(resource_path("icon.svg"))
 
 
 # ── TC-RES-02 ────────────────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ def test_TC_RES_02_pyinstaller_resolves_from_meipass(monkeypatch, tmp_path):
     expected = _layout(tmp_path / "meipass")
     monkeypatch.delenv("RESOURCEPATH", raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "meipass"), raising=False)
-    assert _resource_path("icon.svg") == expected
+    assert resource_path("icon.svg") == expected
 
 
 # ── TC-RES-03 ────────────────────────────────────────────────────────────────
@@ -64,7 +64,7 @@ def test_TC_RES_03_py2app_resolves_from_resourcepath(monkeypatch, tmp_path):
     (resources / "lib" / "python3.99" / "dicomviewer").mkdir(parents=True)
     monkeypatch.delattr("sys._MEIPASS", raising=False)
     monkeypatch.setenv("RESOURCEPATH", str(resources))
-    assert _resource_path("icon.svg") == expected
+    assert resource_path("icon.svg") == expected
 
 
 # ── TC-RES-04 ────────────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ def test_TC_RES_04_meipass_wins_over_resourcepath(monkeypatch, tmp_path):
     _layout(tmp_path / "resources")
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "meipass"), raising=False)
     monkeypatch.setenv("RESOURCEPATH", str(tmp_path / "resources"))
-    assert _resource_path("icon.svg") == expected
+    assert resource_path("icon.svg") == expected
 
 
 # ── TC-RES-05 ────────────────────────────────────────────────────────────────
@@ -86,6 +86,6 @@ def test_TC_RES_05_missing_resource_returns_a_definite_path(monkeypatch, tmp_pat
     import sys
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     monkeypatch.delenv("RESOURCEPATH", raising=False)
-    got = _resource_path("does-not-exist.svg")
+    got = resource_path("does-not-exist.svg")
     assert got == os.path.join(str(tmp_path), "does-not-exist.svg")
     assert not os.path.exists(got)

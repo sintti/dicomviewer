@@ -347,7 +347,7 @@ def test_TC_GATE_14_sector_panel_still_shows_its_values(qtbot, editing_env):
     qtbot.addWidget(panel)
 
     assert panel.load_dataset(_rnfl_ds()) is True
-    assert any(v is not None for v in panel._rnfl_widget._values)
+    assert any(v is not None for v in panel._rnfl_widget.values())
 
 
 # ── TC-GATE-15 ───────────────────────────────────────────────────────────────

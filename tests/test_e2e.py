@@ -158,11 +158,11 @@ def test_TC_E2E_03_sector_detect_edit_save_round_trip(qtbot, tmp_path, qid):
     app.load_file(path)
 
     assert app._right_tabs.currentIndex() == 1
-    assert any(v is not None for v in app._sector_panel._rnfl_widget._values)
-    assert any(v is not None for v in app._sector_panel._macula_widget._values)
+    assert any(v is not None for v in app._sector_panel._rnfl_widget.values())
+    assert any(v is not None for v in app._sector_panel._macula_widget.values())
 
     app._sector_panel._on_rnfl_sector_clicked(5)                  # key 12_IN
-    assert app._sector_panel._rnfl_widget._values[5] == 79.0
+    assert app._sector_panel._rnfl_widget.value(5) == 79.0
 
     app.save_file()
     rd = pydicom.dcmread(path, force=True)
@@ -370,7 +370,7 @@ def test_TC_E2E_09_cold_launch_packaged_build(tmp_path):
     """The built bundle starts, finds its icon, and opens and renders files.
 
     Covers what Q9 asks of a frozen build: the application package is in the
-    bundle, ``_resource_path`` resolves ``icon.svg`` in that layout, pydicom's
+    bundle, ``resource_path`` resolves ``icon.svg`` in that layout, pydicom's
     pixel handlers render an image, and the bundled PyMuPDF renders an
     encapsulated PDF -- each without a single problem reaching the log.
     """

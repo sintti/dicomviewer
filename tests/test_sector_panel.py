@@ -34,7 +34,7 @@ pytestmark = pytest.mark.usefixtures("qapp")
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 def _populated(widget):
-    return any(v is not None for v in widget._values)
+    return any(v is not None for v in widget.values())
 
 
 def _panel(qtbot):
@@ -94,8 +94,7 @@ def test_TC_SPANEL_03_new_load_clears_wheels_totals_captions(qtbot):
     assert not _populated(p._rnfl_widget) and not _populated(p._macula_widget)
     assert p._rnfl_widget._total is None and p._macula_widget._total is None
     assert p._rnfl_info.text() == "" and p._macula_info.text() == ""
-    assert p._rnfl_item_idx is None and p._rnfl_json_keys == []
-    assert p._macula_item_idx is None and p._macula_json_keys == []
+    assert p._rnfl is None and p._macula is None
 
 
 # ── TC-SPANEL-04 ─────────────────────────────────────────────────────────────
@@ -105,11 +104,11 @@ def test_TC_SPANEL_04_numeric_entry_updates_display_and_json(qtbot, qid):
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
     spy = _mod_spy(p)
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
 
     p._on_rnfl_sector_clicked(3)                 # label "N" -> key 12_N
 
-    assert p._rnfl_widget._values[3] == 88.0
+    assert p._rnfl_widget.value(3) == 88.0
     assert float(_json_of(p, ridx)["12_N"]) == 88.0
     assert spy == [1]
 
@@ -120,11 +119,11 @@ def test_TC_SPANEL_05_na_entry_written_as_marker(qtbot, qid):
     qid("n/a", True)
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
 
     p._on_rnfl_sector_clicked(0)                 # key 12_S
 
-    assert p._rnfl_widget._values[0] == "n/a"
+    assert p._rnfl_widget.value(0) == "n/a"
     assert _json_of(p, ridx)["12_S"] == "n/a"
 
 
@@ -136,15 +135,15 @@ def test_TC_SPANEL_06_invalid_entry_warns_no_write(qtbot, qid, qmb):
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
     spy = _mod_spy(p)
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
     before = _json_of(p, ridx)["12_SN"]
-    before_val = p._rnfl_widget._values[1]
+    before_val = p._rnfl_widget.value(1)
 
     p._on_rnfl_sector_clicked(1)
 
     assert calls and calls[-1][0] == "warning"
     assert calls[-1][1][2] == "Please enter a number or n/a."
-    assert p._rnfl_widget._values[1] == before_val
+    assert p._rnfl_widget.value(1) == before_val
     assert _json_of(p, ridx)["12_SN"] == before
     assert spy == []
 
@@ -157,13 +156,13 @@ def test_TC_SPANEL_07_cancel_or_empty_no_change(qtbot, qid, text, ok):
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
     spy = _mod_spy(p)
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
     before = _json_of(p, ridx)["12_NS"]
-    before_val = p._rnfl_widget._values[2]
+    before_val = p._rnfl_widget.value(2)
 
     p._on_rnfl_sector_clicked(2)
 
-    assert p._rnfl_widget._values[2] == before_val
+    assert p._rnfl_widget.value(2) == before_val
     assert _json_of(p, ridx)["12_NS"] == before
     assert spy == []
 
@@ -181,7 +180,7 @@ def test_TC_SPANEL_08_prompt_title_and_prefilled_value(qtbot, monkeypatch):
     p.load_dataset(_rnfl_ds(values=vals))
     # Sector 6 "unset": the normal detection path never yields None, but AC-032-4
     # specifies the empty-default branch of current_str, so force it here.
-    forced = list(p._rnfl_widget._values)
+    forced = p._rnfl_widget.values()
     forced[6] = None
     p._rnfl_widget.set_values(forced)
 
@@ -202,13 +201,12 @@ def test_TC_SPANEL_09_wheel_without_tag_is_not_silent(qtbot, qid, qmb):
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
     spy = _mod_spy(p)
-    p._rnfl_item_idx = None                      # detection result missing the tag
-    p._rnfl_json_keys = []
-    before = p._rnfl_widget._values[2]
+    p._rnfl = None                               # detection result missing the tag
+    before = p._rnfl_widget.value(2)
 
     p._on_rnfl_sector_clicked(2)
 
-    assert p._rnfl_widget._values[2] == before   # target: sector not repainted
+    assert p._rnfl_widget.value(2) == before   # target: sector not repainted
     assert calls and calls[-1][0] in ("warning", "information")
     assert spy == []
 
@@ -241,7 +239,7 @@ def test_TC_SPANEL_10_writeback_failure_leaves_wheel_consistent(qtbot, qid, qmb,
     qmb()
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
     old_json = _json_of(p, ridx)["12_IT"]        # sector 7 key
 
     monkeypatch.setattr(panelmod, "encode_payload",
@@ -249,7 +247,7 @@ def test_TC_SPANEL_10_writeback_failure_leaves_wheel_consistent(qtbot, qid, qmb,
     p._on_rnfl_sector_clicked(7)
 
     assert _json_of(p, ridx)["12_IT"] == old_json
-    assert p._rnfl_widget._values[7] != 81.0     # target: not repainted on failure
+    assert p._rnfl_widget.value(7) != 81.0     # target: not repainted on failure
 
 
 # ── TC-SPANEL-11 ────────────────────────────────────────
@@ -259,7 +257,7 @@ def test_TC_SPANEL_11_payload_type_round_tripped(qtbot, qid):
     qid("80", True)
     p = _panel(qtbot)
     p.load_dataset(ds_topcon("un_vr"))
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
     elem = p._dataset[0x3F93, 0x101F].value[ridx][0x3F93, 0x1023]
     assert isinstance(elem.value, bytes)         # precondition
 
@@ -291,7 +289,7 @@ def test_TC_SPANEL_14_writeback_keeps_the_devices_value_type(qtbot, qid):
     qid("88", True)
     p = _panel(qtbot)
     p.load_dataset(_rnfl_ds())
-    ridx = p._rnfl_item_idx
+    ridx = p._rnfl.item_index
     p._on_rnfl_sector_clicked(3)                 # key 12_N, a JSON number
     stored = _json_of(p, ridx)["12_N"]
     assert stored == 88.0 and isinstance(stored, float)
@@ -299,7 +297,7 @@ def test_TC_SPANEL_14_writeback_keeps_the_devices_value_type(qtbot, qid):
     as_text = {k: str(v) for k, v in rnfl_payload().items()}
     p.load_dataset(topcon_seq(rnfl_item(as_text)))
     p._on_rnfl_sector_clicked(3)
-    assert _json_of(p, p._rnfl_item_idx)["12_N"] == "88.0"
+    assert _json_of(p, p._rnfl.item_index)["12_N"] == "88.0"
 
 
 # ── TC-SPANEL-15 ─────────────────────────────────────────────────────────────
@@ -313,7 +311,7 @@ def test_TC_SPANEL_15_un_payload_written_back_at_even_length(qtbot, qid, entry):
     p.load_dataset(topcon_seq(rnfl_item(as_bytes=True)))
     p._on_rnfl_sector_clicked(3)
 
-    raw = p._dataset[0x3F93, 0x101F].value[p._rnfl_item_idx][0x3F93, 0x1023].value
+    raw = p._dataset[0x3F93, 0x101F].value[p._rnfl.item_index][0x3F93, 0x1023].value
     assert isinstance(raw, bytes)
     assert len(raw) % 2 == 0
     assert json.loads(raw)["12_N"] == float(entry)
@@ -333,7 +331,7 @@ def test_TC_SPANEL_16_nul_padded_un_payload_is_read_and_written(qtbot, qid):
     p = _panel(qtbot)
 
     assert p.load_dataset(topcon_seq(item)) is True
-    assert p._rnfl_widget._values[0] is not None
+    assert p._rnfl_widget.value(0) is not None
     p._on_rnfl_sector_clicked(3)
-    assert _json_of(p, p._rnfl_item_idx)["12_N"] == 88.0
-    assert set(RNFL_KEYS) <= set(_json_of(p, p._rnfl_item_idx))
+    assert _json_of(p, p._rnfl.item_index)["12_N"] == 88.0
+    assert set(RNFL_KEYS) <= set(_json_of(p, p._rnfl.item_index))

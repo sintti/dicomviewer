@@ -39,6 +39,6 @@ which part of the disc is thinning; the wheel does.
 
 ## Traceability
 
-- Implemented by `SectorPanel._try_auto_rnfl`, `RNFL12Widget`, `_SectorBase`, `SectorPanel.load_dataset`.
-- Value parsing via `_parse_sector_value`, per SRS-020.
+- Implemented by `detect_rnfl` (returning `SectorData`), `RNFL12Widget`, `SectorWheel`, `SectorPanel.load_dataset`.
+- Value parsing via `parse_sector_value`, per SRS-020.
 - Related: SRS-032 (editing), SRS-033 (tab selection).

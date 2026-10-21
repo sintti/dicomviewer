@@ -415,7 +415,7 @@ dicomviewer/
 │   ├── core/                # Qt-free: value formatting/parsing, path rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
 │   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
-│   ├── sectors/             # sector wheels, detection, panel, config dialog
+│   ├── sectors/             # sector wheels, detection, payload, tags, panel
 │   └── app/                 # main window, file IO, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
 ├── dicomviewer.spec         # PyInstaller spec (Windows / macOS)

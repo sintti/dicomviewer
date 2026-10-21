@@ -9,7 +9,7 @@ import re
 DICOM_EXTS = {".dcm", ".dicom"}
 
 
-def _natural_key(name: str):
+def natural_key(name: str):
     """Sort key that orders file2 before file10 (number-aware).
 
     Splits on digit runs; numeric runs compare as integers, alphabetic runs
@@ -19,7 +19,7 @@ def _natural_key(name: str):
             for t in re.split(r"(\d+)", name)]
 
 
-def _is_browsable(name: str) -> bool:
+def is_browsable(name: str) -> bool:
     """True if *name* should appear in the folder-browsing sibling list.
 
     Dotfiles are excluded; extension-less files and the DICOM_EXTS extensions

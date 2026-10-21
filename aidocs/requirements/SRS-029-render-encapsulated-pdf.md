@@ -50,5 +50,5 @@ change to that default, breaks the reshape. See code review finding S1.
 
 ## Traceability
 
-- Implemented by `DicomImagePanel._is_encapsulated_pdf` and `DicomImagePanel._load_pdf`, using PyMuPDF.
+- Implemented by `DicomImagePanel.is_encapsulated_pdf` and `DicomImagePanel._load_pdf`, using PyMuPDF.
 - Limitation: every page is rendered and retained at load time with no page-count limit. See code review finding P2.

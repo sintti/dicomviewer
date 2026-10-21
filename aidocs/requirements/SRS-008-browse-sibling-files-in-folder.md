@@ -39,7 +39,7 @@ reviewing a series.
 
 ## Traceability
 
-- Implemented by `_scan_folder`, `_is_browsable`, `_natural_key`, `_update_nav_state`, `_navigate`.
+- Implemented by `_scan_folder`, `is_browsable`, `natural_key`, `_update_nav_state`, `_navigate`.
 - AC-008-12 (audit P2 item 17) is verified by TC-FOLDER-18 and TC-FOLDER-19.
 - Constant: `DicomViewerApp.DICOM_EXTS = {".dcm", ".dicom"}`.
 - Related: SRS-009 (unsaved-change protection on switching).

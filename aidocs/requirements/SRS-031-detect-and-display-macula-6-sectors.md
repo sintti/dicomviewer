@@ -38,6 +38,6 @@ interpretable.
 
 ## Traceability
 
-- Implemented by `SectorPanel._try_auto_macula`, `Macula6Widget`, `_SectorBase`, `SectorPanel.load_dataset`.
-- Value parsing via `_parse_sector_value`, per SRS-020.
+- Implemented by `detect_macula` (returning `SectorData`), `Macula6Widget`, `SectorWheel`, `SectorPanel.load_dataset`.
+- Value parsing via `parse_sector_value`, per SRS-020.
 - Related: SRS-032 (editing), SRS-033 (tab selection).

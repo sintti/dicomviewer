@@ -6,7 +6,7 @@ the sector write-back cannot disagree about its format. Pure: no Qt.
 
 import json
 
-from dicomviewer.core.values import NA_VALUE, _is_na
+from dicomviewer.core.values import NA_VALUE, is_na
 
 
 def decode_payload(raw):
@@ -40,8 +40,8 @@ def stored_sector_value(new_value, previous):
     The marker is stored as itself and a number as a JSON number, unless the
     device wrote this value as text, in which case the replacement is text too.
     """
-    if _is_na(new_value):
+    if is_na(new_value):
         return NA_VALUE
-    if isinstance(previous, str) and not _is_na(previous):
+    if isinstance(previous, str) and not is_na(previous):
         return str(new_value)
     return new_value

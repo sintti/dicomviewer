@@ -3,15 +3,16 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QInputDialog, QMessageBox, QVBoxLayout, QWidget
 
-from dicomviewer.core.values import NA_VALUE, _is_na
+from dicomviewer.core.values import NA_VALUE, is_na
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import editing_enabled
-from dicomviewer.sectors.detection import _try_auto_macula, _try_auto_rnfl
+from dicomviewer.sectors.detection import SectorData, detect_macula, detect_rnfl
 from dicomviewer.sectors.payload import (
     decode_payload, encode_payload, stored_sector_value,
 )
+from dicomviewer.sectors.tags import SECTOR_PAYLOAD, SECTOR_SEQUENCE
 from dicomviewer.sectors.widgets import (
-    Macula6Widget, RNFL12Widget, _SectorBase,
+    Macula6Widget, RNFL12Widget, SectorWheel,
 )
 from dicomviewer.ui.plain_text import plain_label
 
@@ -30,11 +31,10 @@ class SectorPanel(QWidget):
         # wheels themselves stay readable either way -- this panel's first job
         # is showing the numbers, and only its second is correcting them.
         self._editable = editable
-        # Stored so click handlers know where to write back
-        self._macula_item_idx: int | None = None
-        self._macula_json_keys: list[str] = []
-        self._rnfl_item_idx: int | None = None
-        self._rnfl_json_keys: list[str] = []
+        # What each wheel shows and where it came from, so a click knows
+        # where to write back.
+        self._macula: SectorData | None = None
+        self._rnfl: SectorData | None = None
         self._setup_ui()
 
     def _setup_ui(self):
@@ -74,10 +74,9 @@ class SectorPanel(QWidget):
         self._macula_widget.clear()
         self._rnfl_info.setText("")
         self._macula_info.setText("")
-        self._macula_item_idx = None
-        self._macula_json_keys = []
-        self._rnfl_item_idx = None
-        self._rnfl_json_keys = []
+        # What each wheel shows and where in the dataset it came from.
+        self._macula: SectorData | None = None
+        self._rnfl: SectorData | None = None
 
     def load_dataset(self, ds) -> bool:
         """Populate both wheels from ds.  Returns True if any data was found."""
@@ -85,23 +84,21 @@ class SectorPanel(QWidget):
         self._dataset = ds
         found = False
 
-        vals, total, desc, midx, mkeys = self._try_auto_macula(ds)
-        if vals:
-            self._macula_widget.set_values(vals)
-            self._macula_widget.set_total(total)
-            self._macula_info.setText(desc)
-            self._macula_item_idx = midx
-            self._macula_json_keys = mkeys
+        macula = detect_macula(ds)
+        if macula is not None:
+            self._macula_widget.set_values(macula.values)
+            self._macula_widget.set_total(macula.total)
+            self._macula_info.setText(macula.description)
+            self._macula = macula
             found = True
 
-        rvals, rtotal, rlabels, rdesc, ridx, rkeys = self._try_auto_rnfl(ds)
-        if rvals:
-            self._rnfl_widget.set_values(rvals)
-            self._rnfl_widget.set_total(rtotal)
-            self._rnfl_widget.set_sector_labels(rlabels)
-            self._rnfl_info.setText(rdesc)
-            self._rnfl_item_idx = ridx
-            self._rnfl_json_keys = rkeys
+        rnfl = detect_rnfl(ds)
+        if rnfl is not None:
+            self._rnfl_widget.set_values(rnfl.values)
+            self._rnfl_widget.set_total(rnfl.total)
+            self._rnfl_widget.set_sector_labels(rnfl.labels)
+            self._rnfl_info.setText(rnfl.description)
+            self._rnfl = rnfl
             found = True
 
         return found
@@ -109,22 +106,18 @@ class SectorPanel(QWidget):
     # ── Sector click → edit → save ────────────────────────────────────────────
 
     def _on_rnfl_sector_clicked(self, i: int):
-        self._edit_sector(
-            self._rnfl_widget, i,
-            self._rnfl_widget._sector_labels[i] if i < len(self._rnfl_widget._sector_labels) else str(i),
-            self._rnfl_item_idx, self._rnfl_json_keys,
-        )
+        self._edit_sector(self._rnfl_widget, i, self._rnfl_widget.sector_label(i),
+                          self._rnfl)
 
     def _on_macula_sector_clicked(self, i: int):
         self._edit_sector(
             self._macula_widget, i,
             Macula6Widget.LABELS[i] if i < len(Macula6Widget.LABELS) else str(i),
-            self._macula_item_idx, self._macula_json_keys,
+            self._macula,
         )
 
-    def _edit_sector(self, widget: _SectorBase, sector_idx: int,
-                     display_label: str, item_idx: int | None,
-                     json_keys: list[str]):
+    def _edit_sector(self, widget: SectorWheel, sector_idx: int,
+                     display_label: str, source: SectorData | None):
         if self._dataset is None:
             return
         # Belt and braces, as in the save path: a read-only session does not
@@ -133,7 +126,7 @@ class SectorPanel(QWidget):
         if not self._editable or not editing_enabled():
             log.warning("Sector edit refused: this session is read-only")
             return
-        current = widget._values[sector_idx]
+        current = widget.value(sector_idx)
         current_str = f"{current:.2f}" if isinstance(current, float) else (str(current) if current is not None else "")
 
         new_str, ok = QInputDialog.getText(
@@ -145,7 +138,7 @@ class SectorPanel(QWidget):
         new_str = new_str.strip()
         if not new_str:
             return
-        if _is_na(new_str):
+        if is_na(new_str):
             new_val = NA_VALUE
         else:
             try:
@@ -156,7 +149,7 @@ class SectorPanel(QWidget):
 
         # Write back to the DICOM JSON tag FIRST; the wheel is repainted only once
         # the dataset actually holds the new value, so display and data cannot diverge.
-        if item_idx is None or not json_keys or sector_idx >= len(json_keys):
+        if source is None or sector_idx >= len(source.json_keys):
             QMessageBox.warning(
                 self, "Not Editable",
                 "This wheel is not backed by an editable tag, so the value "
@@ -164,13 +157,13 @@ class SectorPanel(QWidget):
             )
             return
         try:
-            json_elem = self._dataset[0x3F93, 0x101F].value[item_idx][0x3F93, 0x1023]
+            json_elem = self._dataset[SECTOR_SEQUENCE].value[source.item_index][SECTOR_PAYLOAD]
             raw = json_elem.value
             # Preserve the element's original payload type: (3F93,1023) is UN in
             # real Topcon files, whose value must stay bytes or save_as raises.
             was_bytes = isinstance(raw, (bytes, bytearray))
             data = decode_payload(raw)
-            key = json_keys[sector_idx]
+            key = source.json_keys[sector_idx]
             data[key] = stored_sector_value(new_val, data.get(key))
             json_elem.value = encode_payload(data, as_bytes=was_bytes)
         except Exception as e:
@@ -179,13 +172,8 @@ class SectorPanel(QWidget):
             QMessageBox.warning(self, "Save Failed", f"Could not update DICOM tag:\n{e}")
             return
 
-        new_values = list(widget._values)
+        new_values = widget.values()
         new_values[sector_idx] = new_val
         widget.set_values(new_values)
         self.data_modified.emit()
-
-    # The detection heuristics live in dicomviewer.sectors.detection; they are
-    # re-bound here because they are part of this panel's own contract.
-    _try_auto_macula = staticmethod(_try_auto_macula)
-    _try_auto_rnfl = staticmethod(_try_auto_rnfl)
 

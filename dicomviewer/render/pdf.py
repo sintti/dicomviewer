@@ -11,7 +11,7 @@ import fitz  # PyMuPDF – PDF rendering
 _RENDER_SCALE = 2.0
 
 
-def _is_encapsulated_pdf(ds) -> bool:
+def is_encapsulated_pdf(ds) -> bool:
     """Return True if the dataset is an encapsulated PDF DICOM."""
     # Standard Encapsulated PDF Storage SOP Class UID
     sop = str(getattr(ds, "SOPClassUID", ""))

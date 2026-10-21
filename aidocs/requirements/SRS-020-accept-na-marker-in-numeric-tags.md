@@ -52,6 +52,6 @@ string. See code review finding Q2.
 
 ## Traceability
 
-- Implemented by `_is_na`, `_has_na`, `_parse_sector_value`, `_set_element_value`, and `_parse_number` under `parse_edit_str`.
+- Implemented by `is_na`, `_has_na`, `parse_sector_value`, `set_element_value`, and `_parse_number` under `parse_edit_str`.
 - Constants: `NA_VALUE = "n/a"`, `TEXT_NUMERIC_VRS`.
 - Related: SRS-019 (VR parsing, and its integer-VR gap), SRS-032 (sector editing).

@@ -42,14 +42,14 @@ _INT_RANGES = {
 _FL_MAX = 3.4028234663852886e38
 
 
-def _is_na(v) -> bool:
+def is_na(v) -> bool:
     """Check whether a value represents a DICOM 'not available' marker."""
     return isinstance(v, str) and v.strip().lower() == "n/a"
 
 
-def _parse_sector_value(v):
+def parse_sector_value(v):
     """Parse a sector value: returns float for numbers, NA_VALUE for n/a markers."""
-    if _is_na(v):
+    if is_na(v):
         return NA_VALUE
     return _lenient_float(v)
 
@@ -106,14 +106,14 @@ def _lenient_float(v) -> float:
 
 def _has_na(value) -> bool:
     """True if *value* is or contains an n/a marker."""
-    if _is_na(value):
+    if is_na(value):
         return True
     if isinstance(value, (list, MultiValue)):
-        return any(_is_na(v) for v in value)
+        return any(is_na(v) for v in value)
     return False
 
 
-def _set_element_value(element, value):
+def set_element_value(element, value):
     """Assign *value* to a DICOM element, bypassing pydicom's strict
     numeric validation when the value is an n/a marker (devices use this
     for missing measurements in private tags)."""
@@ -128,7 +128,7 @@ def _parse_number(part: str, vr: str):
 
     Raises ValueError with a message the edit dialog shows as it stands.
     """
-    if _is_na(part):
+    if is_na(part):
         if vr not in TEXT_NUMERIC_VRS:
             raise ValueError(
                 f"{vr} is stored as a binary number, which cannot hold "
@@ -208,5 +208,5 @@ def parse_edit_str(text: str, vr: str):
         return ""
     if len(converted) == 1:
         return converted[0]
-    mv_type = str if any(_is_na(v) for v in converted) else type(converted[0])
+    mv_type = str if any(is_na(v) for v in converted) else type(converted[0])
     return MultiValue(mv_type, converted)

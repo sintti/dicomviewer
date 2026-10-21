@@ -12,7 +12,7 @@ from dicomviewer.diagnostics import (
     configure_logging, environment_line, get_logger, install_excepthook,
 )
 from dicomviewer.editing import EDITING_ENV, editing_mode
-from dicomviewer.platform import _resource_path
+from dicomviewer.platform import resource_path
 from dicomviewer.version import version_string
 
 _VERSION_FLAGS = ("--version", "-V")
@@ -49,7 +49,7 @@ def main():
     app.setApplicationName("DicomViewer")
     app.setOrganizationName("DicomViewer")
     app.setApplicationDisplayName("DICOM Viewer")
-    app.setWindowIcon(QIcon(_resource_path("icon.svg")))
+    app.setWindowIcon(QIcon(resource_path("icon.svg")))
 
     # macOS: closing the window (red dot / Cmd+W) should not quit the app —
     # it stays running in the Dock, and reactivating reopens the window.
@@ -122,7 +122,7 @@ def _install_selftest_hooks(app, window):
             return
         root = window.tag_tree.invisibleRootItem()
         row0 = root.child(0).text(0) if root.childCount() else ""
-        icon = "present" if os.path.exists(_resource_path("icon.svg")) else "missing"
+        icon = "present" if os.path.exists(resource_path("icon.svg")) else "missing"
         _selftest_emit(f"TITLE={window.windowTitle()}")
         _selftest_emit(f"TREE_ROW0={row0}")
         _selftest_emit(f"ICON={icon}")
