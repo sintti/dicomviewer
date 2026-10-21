@@ -7,7 +7,7 @@ state -- so that what is left here is construction and wiring.
 
 import os
 
-from PyQt6.QtCore import Qt, QSettings, QSize
+from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
 from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
@@ -36,6 +36,11 @@ log = get_logger(__name__)
 
 #: Where the File menu's Enable Editing choice is remembered between sessions.
 EDITING_SETTING = "editing_enabled"
+
+#: A tag tree this many rows or larger waits FILTER_DEBOUNCE_MS after the last
+#: keystroke before filtering; a smaller one filters as each key is typed.
+FILTER_DEBOUNCE_ROWS = 5000
+FILTER_DEBOUNCE_MS = 150
 
 
 class DicomViewerApp(
@@ -362,8 +367,13 @@ class DicomViewerApp(
         self.filter_box.setClearButtonEnabled(True)
         self.filter_box.setMinimumWidth(250)
         self.filter_box.textChanged.connect(self._on_filter_changed)
+        # Waits for a pause in typing before filtering a large tree.
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(FILTER_DEBOUNCE_MS)
+        self._filter_timer.timeout.connect(self._apply_filter)
         # Enter steps to the next match, the habit every search field teaches.
-        self.filter_box.returnPressed.connect(self.tag_tree.next_match)
+        self.filter_box.returnPressed.connect(self._next_match)
         toolbar.addWidget(self.filter_box)
 
         # Step through the matches. Laid out ▲ count ▼ to mirror the folder
@@ -374,7 +384,7 @@ class DicomViewerApp(
             + _key_hint(QKeySequence.StandardKey.FindPrevious))
         self.prev_match_action.setShortcut(QKeySequence.StandardKey.FindPrevious)
         self.prev_match_action.setEnabled(False)
-        self.prev_match_action.triggered.connect(self.tag_tree.previous_match)
+        self.prev_match_action.triggered.connect(self._previous_match)
         toolbar.addAction(self.prev_match_action)
 
         self.match_label = QLabel("")
@@ -388,7 +398,7 @@ class DicomViewerApp(
             "Next match" + _key_hint(QKeySequence.StandardKey.FindNext))
         self.next_match_action.setShortcut(QKeySequence.StandardKey.FindNext)
         self.next_match_action.setEnabled(False)
-        self.next_match_action.triggered.connect(self.tag_tree.next_match)
+        self.next_match_action.triggered.connect(self._next_match)
         toolbar.addAction(self.next_match_action)
 
         self.tag_tree.matches_changed.connect(self._on_matches_changed)
@@ -400,7 +410,29 @@ class DicomViewerApp(
     # ── Filter ────────────────────────────────────────────────────────────────
 
     def _on_filter_changed(self, text: str):
-        self.tag_tree.filter(text)
+        # A small tree filters as each key is typed. A large one waits for a
+        # pause, so typing a word costs one pass over the tree, not one per
+        # letter; clearing the field always applies at once.
+        if text.strip() and self.tag_tree.row_count >= FILTER_DEBOUNCE_ROWS:
+            self._filter_timer.start()
+        else:
+            self._filter_timer.stop()
+            self.tag_tree.filter(text)
+
+    def _apply_filter(self):
+        """Run a filter that is still waiting for a pause in typing."""
+        self._filter_timer.stop()
+        self.tag_tree.filter(self.filter_box.text())
+
+    def _next_match(self):
+        if self._filter_timer.isActive():
+            self._apply_filter()        # Enter before the pause: filter first
+        self.tag_tree.next_match()
+
+    def _previous_match(self):
+        if self._filter_timer.isActive():
+            self._apply_filter()
+        self.tag_tree.previous_match()
 
     def _on_matches_changed(self, position: int, count: int):
         """Report the match set beside the filter field."""
