@@ -22,7 +22,8 @@ log = get_logger(__name__)
 class SectorPanel(QWidget):
     """Panel with RNFL-12 and Macula-6 sector wheels + in-place sector editing."""
 
-    data_modified = pyqtSignal()   # emitted whenever a sector value is saved
+    # Emitted whenever a sector value is saved, with the payload element it changed.
+    data_modified = pyqtSignal(object)
 
     def __init__(self, parent=None, editable: bool = True):
         super().__init__(parent)
@@ -77,6 +78,12 @@ class SectorPanel(QWidget):
         # What each wheel shows and where in the dataset it came from.
         self._macula: SectorData | None = None
         self._rnfl: SectorData | None = None
+
+    def reload(self) -> bool:
+        """Detect the wheels again from the dataset, after it was edited elsewhere."""
+        if self._dataset is None:
+            return False
+        return self.load_dataset(self._dataset)
 
     def load_dataset(self, ds) -> bool:
         """Populate both wheels from ds.  Returns True if any data was found."""
@@ -175,5 +182,5 @@ class SectorPanel(QWidget):
         new_values = widget.values()
         new_values[sector_idx] = new_val
         widget.set_values(new_values)
-        self.data_modified.emit()
+        self.data_modified.emit(json_elem)
 

@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QTabWidget, QToolBar, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from dicomviewer.app.document import Document
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.recent import RecentFilesMixin
@@ -50,6 +51,17 @@ class DicomViewerApp(
     # themselves from it; the string itself lives with the version constant.
     APP_NAME = _APP_NAME
 
+    # The open file's state lives on self.document. These names are what the
+    # mixins and their tests have always used, so they stay, as views onto it.
+    current_file = property(lambda self: self.document.path,
+                            lambda self, value: setattr(self.document, "path", value))
+    _dataset = property(lambda self: self.document.dataset,
+                        lambda self, value: setattr(self.document, "dataset", value))
+    _modified = property(lambda self: self.document.modified,
+                         lambda self, value: setattr(self.document, "modified", value))
+    _dataset_context = property(lambda self: self.document.context,
+                                lambda self, value: setattr(self.document, "context", value))
+
     def __init__(self):
         super().__init__()
         self.settings = QSettings("DicomViewer", "DicomViewer")
@@ -62,13 +74,10 @@ class DicomViewerApp(
                   if self.settings.contains(EDITING_SETTING) else None)
         self._editing_mode = set_editing_mode(
             resolve_editing(os.environ.get(EDITING_ENV), stored))
-        self.current_file: str | None = None
-        self._dataset = None
-        self._modified = False
-        # The open file's technical identity, for the diagnostics report. Empty
-        # until a file is loaded, which is the state the report has to describe
-        # too -- a problem can happen before any file is open.
-        self._dataset_context: dict[str, str] = {}
+        # The open file; every edit is announced through it, so each view is
+        # refreshed whichever view made the edit.
+        self.document = Document(self)
+        self.document.edited.connect(self._on_document_edited)
         # Sibling DICOM files in the current file's folder, for ◀ ▶ browsing
         self._folder_files: list[str] = []
         self._folder_index: int = -1
@@ -161,7 +170,8 @@ class DicomViewerApp(
         self._right_tabs.addTab(self.image_panel, "Image")
 
         self._sector_panel = SectorPanel(editable=self.editing_enabled)
-        self._sector_panel.data_modified.connect(self._mark_modified)
+        self._sector_panel.data_modified.connect(
+            lambda element: self._mark_modified(self._sector_panel, element))
         self._right_tabs.addTab(self._sector_panel, "Sector Analysis")
 
         self._splitter.addWidget(self._right_tabs)

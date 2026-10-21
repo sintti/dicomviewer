@@ -101,13 +101,10 @@ class FileIoMixin:
         if not self._confirm_discard_if_modified():
             return
 
-        self.current_file = path
-        self._dataset = ds
-        self._modified = False
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
         # can be read against it and the Recent Problems dialog can carry it.
-        self._dataset_context = describe_dataset(ds, path)
+        self.document.open(ds, path, describe_dataset(ds, path))
         log.info("Opened %s", context_summary(self._dataset_context))
         self._show_title()
 
@@ -196,10 +193,7 @@ class FileIoMixin:
 
     def _close_file(self):
         """Return the window to the no-file state it starts in."""
-        self.current_file = None
-        self._dataset = None
-        self._modified = False
-        self._dataset_context = {}
+        self.document.close()
         self._show_title()
         self._show_placeholder()
         self.header_strip.load_dataset(None)
@@ -246,14 +240,25 @@ class FileIoMixin:
         # match it), so re-apply the filter against the refreshed row.
         self.tag_tree.reapply_filter()
 
-        self._mark_modified()
+        self._mark_modified(self.tag_tree, element)
 
-    def _mark_modified(self):
-        self._modified = True
+    def _mark_modified(self, source=None, element=None):
+        """Record an edit made by *source* to *element*; every view follows it."""
+        self.document.mark_edited(source, element)
+
+    def _on_document_edited(self, source, element):
+        """Bring every view but the one that made the edit up to date."""
         # An edit may have changed one of the summarised elements, and a stale
         # patient name on screen is exactly the error the strip exists to catch.
         self.header_strip.load_dataset(self._dataset)
         self._show_title()
+        if source is not self.tag_tree and element is not None:
+            self.tag_tree.refresh_element(element)
+        if source is not self._sector_panel:
+            # Detected afresh: the edit may have changed the values, or moved
+            # the sector item, so the item a wheel click writes to is found
+            # again rather than remembered.
+            self._sector_panel.reload()
 
     def _show_title(self):
         """Title the window with the open file, marked • while it has unsaved edits."""

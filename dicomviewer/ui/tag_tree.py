@@ -203,6 +203,19 @@ class DicomTagTree(QTreeWidget):
         self._store_search_text(item, element, displayed)
         _store_row_text(item)
 
+    def refresh_element(self, element):
+        """Refresh the row showing *element*, after another view changed it."""
+        stack = [self.invisibleRootItem()]
+        while stack:
+            item = stack.pop()
+            for i in range(item.childCount()):
+                child = item.child(i)
+                if child.data(0, Qt.ItemDataRole.UserRole) is element:
+                    self.refresh_row(child, element)
+                    self.reapply_filter()
+                    return
+                stack.append(child)
+
     def set_editable(self, editable: bool):
         """Whether a double-click on an element row asks to edit it."""
         self._editable = editable
