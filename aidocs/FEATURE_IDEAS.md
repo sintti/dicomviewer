@@ -58,9 +58,9 @@ an inspector, with editing as the exception.
 
 | Item | Why here |
 |---|---|
-| 16 validation | The strongest item on the list, and 12 is now underneath it. |
+| 16 validation | **Specified** — [SRS-046](requirements/SRS-046-validate-the-open-file.md), 22 rules, not yet built. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
-| 10 export | Especially extracting the encapsulated PDF — small, obvious, missing. |
+| 10 export | **PDF and PNG done** — [SRS-045](requirements/SRS-045-export-document-and-frames.md). The encapsulated PDF byte for byte, and the frame on screen or every frame as displayed. The tag tree and sector values as CSV/JSON remain. |
 | 1 settings | Do it before 3 and 7 each invent their own keys. 5 has already specified its own, under `update/`, for 1 to absorb. |
 | 17 display fundamentals | After the known-issue display bugs are fixed, not before. |
 | 22 side by side | Asked for by a user. Multi-window support is mostly plumbing around a window that is already self-contained, and it is the first half of 9. |
@@ -402,14 +402,27 @@ rather than a reading tool.
 
 ## 10. Export and reporting
 
-**Status:** Idea
+**Status:** Partly done — [SRS-045](requirements/SRS-045-export-document-and-frames.md)
+covers the PDF and the frames
 
 - **Tag tree → CSV/JSON.** Prefer the DICOM JSON Model (PS3.18) for the JSON
   side; an interoperable format costs no more than an ad-hoc one.
-- **Extract the encapsulated PDF to a `.pdf` file.** Small, obvious, and today
-  the embedded report can only be viewed in-app.
-- **Rendered frame → PNG**, with the current window/level applied.
+- ~~**Extract the encapsulated PDF to a `.pdf` file.**~~ Done. Byte for byte,
+  less the one NUL DICOM pads an odd length with — trimmed by Encapsulated
+  Document Length when the file declares it. Offered even when the document
+  will not render, because another reader may manage it.
+- ~~**Rendered frame → PNG**, with the current window/level applied.~~ Done,
+  for the frame on screen and for every frame into a folder. Full resolution,
+  8-bit grayscale kept as grayscale, and pixels only: no text chunks.
 - **Sector values → CSV** for downstream analysis.
+
+What specifying the two settled: an export is not an edit, so it sits outside
+item 2's gate — and its own rule, that the open file is never a target, is
+enforced by the command rather than left to the save dialog. Left out on
+purpose: the stored 16-bit values, compressed frames in their original
+encoding, non-PDF encapsulated documents, and images or PDFs hidden in private
+binary elements. The last is the one most likely to be asked for next; it
+belongs with item 20's raw inspector, which is where such an element is found.
 
 Respect the active tag filter when exporting the tree — "export what I am
 looking at" is the expected behaviour.
@@ -518,7 +531,7 @@ item 14, which is what would make a file set navigable at all.
 
 ### 16. Validation and conformance checking
 
-**Status:** Idea
+**Status:** Ready — specified as [SRS-046](requirements/SRS-046-validate-the-open-file.md), not yet built
 
 A panel listing what is wrong with the file, in the spirit of `dciodvfy`
 (dicom3tools), which checks a file against the IOD requirements of PS3.3, the
@@ -537,6 +550,17 @@ encoding rules of PS3.5 and the dictionary of PS3.6.
 verifying vendor exports for a work project. A "what is wrong with this file"
 panel is that job, automated — and it is the feature the free competing tag
 viewers do not have.
+
+**What specifying it settled.** SRS-046 takes every bullet above except the
+Type 1/Type 2 one, as a catalogue of 22 rules with stable IDs. The missing-element
+bullet is the expensive one — it needs PS3.3 module tables per SOP class and
+the 1C/2C condition logic — so it is recorded as the second revision, starting
+with the SOP classes this viewer actually sees. Two panel decisions came out of
+writing it: an empty result names what was *not* checked rather than implying
+conformance, and the Validation tab never raises itself on load. Writing the
+criteria also showed that the test factory's own files fail three of the rules
+(no preamble, mismatched instance UIDs, no Private Creator), which the
+implementation's tests should use as their first check.
 
 ### 17. Display fundamentals
 

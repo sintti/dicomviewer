@@ -15,6 +15,10 @@ Built with Python, PyQt6, pydicom, and PyMuPDF.
   display truncation and into private binary blocks; Enter or Cmd/Ctrl+G steps the matches
 - **Image viewer** — pixel data rendering with multi-frame navigation and window/level controls
 - **PDF support** — encapsulated-PDF DICOM (encapsulated PDF SOP class)
+- **Export** — File → Export writes the encapsulated PDF out byte for byte, and
+  the frame on screen, or every frame, as PNG exactly as displayed (current
+  window/level, full resolution, no patient data in the file); see
+  [Exporting](#exporting)
 - **Sector Analysis** — automatic detection and visualisation of:
   - **RNFL-12** — 12-sector retinal nerve fibre layer wheel (Topcon TSNIT/RNFL)
   - **Macula-6** — 6-sector macular GCL wheel (Topcon Macula6 GCL+)
@@ -108,6 +112,27 @@ Why a setting rather than a separate build: editing began as a verification aid
 for one work project, and the risk it has to answer for is an accidental
 double-click on a clinical file, not a determined one. Anyone who wants to edit a
 DICOM file can do it in three lines of pydicom — this is a guard rail, not a lock.
+
+---
+
+## Exporting
+
+Three commands in the **File** menu, available in read-only and editing
+sessions alike — an export writes a new file and never touches the open one:
+
+| Command | Enabled when | Writes |
+|---|---|---|
+| **Export Document as PDF…** | the file is an encapsulated PDF | the embedded PDF exactly as it was put in, without DICOM's padding byte. Works even when the viewer cannot render the document, so you can try another reader. |
+| **Export Frame as PNG…** | the Image tab shows a frame or page | the frame on screen, at full resolution, with the current window/level |
+| **Export All Frames as PNG…** | there is more than one | every frame into a folder you choose, as `<name>_frame001.png`, `<name>_frame002.png`, … |
+
+The PNG is a picture of what the viewer shows, not the stored pixel values: a
+16-bit CT frame exports through the window you have set. It carries pixels
+only — no text chunks, nothing from the DICOM header. The suggested name is the
+DICOM file's own; if that name identifies the patient, so will the export's.
+
+An export is never written over the open DICOM file, and a failed write leaves
+any existing file at the target as it was.
 
 ---
 
@@ -429,11 +454,11 @@ dicomviewer/
 │   ├── diagnostics.py       # logging, redaction, recent problems, the report
 │   ├── editing.py           # the read-only / editing session mode
 │   ├── update/              # Qt-free: update channel keys and the signed manifest
-│   ├── core/                # Qt-free: value formatting/parsing, path rules
+│   ├── core/                # Qt-free: value formatting/parsing, path and export rules
 │   ├── render/              # frame windowing, pixmaps, encapsulated PDFs
 │   ├── ui/                  # tag tree, image panel, tag edit, About and Problems dialogs
 │   ├── sectors/             # sector wheels, detection, payload, tags, panel
-│   └── app/                 # main window, file IO, folder nav, recent, session
+│   └── app/                 # main window, file IO, export, folder nav, recent, session
 ├── setup.py                 # py2app config (macOS)
 ├── dicomviewer.spec         # PyInstaller spec (Windows / macOS)
 ├── build_mac.sh             # macOS build helper

@@ -66,8 +66,8 @@ TC-SPEC-03 names the two removed entries explicitly, because
 `pydicom.encoders` still imports as a shim and would otherwise pass TC-SPEC-02
 while remaining wrong to ship.
 
-The *build* is still not automated — that is Q9, and it is a separate concern
-from the spec's contents. The original diagnostic was a clean
+The *build* was a separate concern from the spec's contents, tracked as Q9;
+CI now builds and launches every frozen layout, and Q9 is closed. The original diagnostic was a clean
 `pyinstaller dicomviewer.spec` run on pydicom 3.0.2 (Python 3.14,
 PyInstaller 6.22.2) showing exactly one `Hidden import ... not found` line for
 `pydicom.encoders.native`; the next build under Q9 should show none.

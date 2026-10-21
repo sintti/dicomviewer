@@ -2,7 +2,7 @@
 
 **Severity:** Minor (build risk, not an observed defect)
 **Category:** Code quality / Build
-**Status:** Open — verification now automated in CI; close after the first green run of `build-installers.yml`
+**Status:** Fixed — both builds produced and launched in CI; see *Resolution*
 
 ## Symptom
 
@@ -84,8 +84,8 @@ Windows can exercise.
 
 ## CI coverage
 
-`.github/workflows/build-installers.yml` now produces both builds on every pull
-request and runs `TC-E2E-09` against each. The test is no longer an
+`.github/workflows/build-installers.yml` produces both builds on every run and
+runs `TC-E2E-09` against each. The test is no longer an
 unconditional skip: it runs whenever `DICOMVIEWER_PACKAGED_APP` names a built
 executable, and checks exactly the list above — the window starts, `icon.svg`
 resolves (`ICON=present` in the self-test report), a DICOM image opens and
@@ -96,3 +96,30 @@ The self-test report can now also be written to the file named by
 `DICOMVIEWER_SELFTEST_OUT`, because a windowed PyInstaller build has no stdout
 to print it to.
 
+## Resolution
+
+Closed on the condition this entry set. The first run of `build-installers.yml`
+on `main` ([run #6](https://github.com/sintti/dicomviewer/actions/runs/35819885441),
+merge commit `1e5158a`) built all three frozen layouts from the `dicomviewer`
+package and launched each one through `TC-E2E-09` — not skipped, since the step
+sets `DICOMVIEWER_PACKAGED_APP`, and a missing executable is an assertion
+failure rather than a skip:
+
+| Job | Build | `TC-E2E-09` |
+|---|---|---|
+| macOS installer (arm64), `macos-15` | py2app | 1 passed |
+| macOS installer (x86_64), `macos-15-intel` | py2app | passed |
+| Windows installer (x64), `windows-latest` | PyInstaller folder build | passed, and again after a silent install |
+
+The macOS arm64 bundle is the layout the `_resource_path` defect affected, and
+its run reported `ICON=present` for a cold start and for each of the three
+files, with no warning in the log. The disk image was then mounted and its
+executable answered `--version` with `DICOM Viewer 1.0.0`.
+
+This is no longer a one-off check: every run of the workflow repeats it, so a
+packaging regression fails the run instead of waiting for someone to build by
+hand. Since 2026-10-21 the workflow runs only when started from the Actions tab
+(it used up the private repository's Actions minutes on every push); run it
+before a release, and after changes to packaging, file dialogs or platform
+code, to keep this guard in force. Q8's closing note — that the next build should show
+no `Hidden import ... not found` line — is answered by the same runs.

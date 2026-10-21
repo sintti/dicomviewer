@@ -201,6 +201,16 @@ def window_to_uint8(arr: np.ndarray, wc: float, ww: float) -> np.ndarray:
 
 def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QPixmap:
     """Convert a numpy frame array to a QPixmap applying window/level for grayscale."""
+    return QPixmap.fromImage(array_to_qimage(arr, wc, ww, is_color))
+
+
+def array_to_qimage(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QImage:
+    """Convert a numpy frame array to an 8-bit QImage, windowed if grayscale.
+
+    The image owns its pixels. Grayscale frames come back as ``Format_Grayscale8``
+    and colour frames as ``Format_RGB888``, which is what an exported PNG keeps:
+    a pixmap would have been converted to the screen's 32-bit format on the way.
+    """
     if is_color:
         arr8 = np.ascontiguousarray(arr.astype(np.uint8, copy=False))
         h, w = arr8.shape[:2]
@@ -213,5 +223,5 @@ def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> Q
         h, w = arr8.shape
         img = QImage(arr8.data, w, h, w, QImage.Format.Format_Grayscale8)
 
-    # The QImage only borrows arr8's memory; the copy gives the pixmap its own.
-    return QPixmap.fromImage(img.copy())
+    # The QImage only borrows arr8's memory; the copy is what owns its pixels.
+    return img.copy()

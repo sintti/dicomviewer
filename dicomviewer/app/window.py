@@ -1,8 +1,8 @@
 """The main window: layout, menus, toolbar and signal wiring.
 
 The behaviour that hangs off the window is grouped into mixins in this
-package -- file IO, folder navigation, the recent-files list and session
-state -- so that what is left here is construction and wiring.
+package -- file IO, export, folder navigation, the recent-files list and
+session state -- so that what is left here is construction and wiring.
 """
 
 from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from dicomviewer.app.document import Document
+from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.recent import RecentFilesMixin
@@ -44,7 +45,8 @@ FILTER_DEBOUNCE_MS = 150
 
 
 class DicomViewerApp(
-    FileIoMixin, FolderNavMixin, RecentFilesMixin, SessionMixin, QMainWindow,
+    FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
+    QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -227,6 +229,12 @@ class DicomViewerApp(
         file_menu.addSeparator()
         self.recent_menu = file_menu.addMenu("Open &Recent")
         self._update_recent_menu()
+
+        # Exports write other files, never the open one, so they exist in
+        # both session modes -- a read-only session is exactly the one that
+        # most needs a way to take the report out of the DICOM wrapper.
+        file_menu.addSeparator()
+        self._setup_export_actions(file_menu)
 
         # The mode switch, and under it the mutation commands, which exist only
         # while editing is enabled. Absent rather than disabled: a greyed-out

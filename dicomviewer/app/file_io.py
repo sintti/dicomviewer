@@ -135,6 +135,7 @@ class FileIoMixin:
         # Show whichever tab is more useful for this file
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
+        self._update_export_actions()
         if self.editing_enabled:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)
@@ -206,6 +207,7 @@ class FileIoMixin:
         self.header_strip.load_dataset(None)
         self.image_panel.clear()
         self._sector_panel.clear()
+        self._update_export_actions()       # nothing left to export
         for action in (self.save_action, self.save_as_action):
             if action is not None:
                 action.setEnabled(False)
@@ -261,6 +263,9 @@ class FileIoMixin:
         self._show_title()
         if source is not self.tag_tree and element is not None:
             self.tag_tree.refresh_element(element)
+        # An edit can add or remove what an export would write (the encapsulated
+        # document, say), so what is offered is decided again.
+        self._update_export_actions()
         if source is not self._sector_panel:
             # Detected afresh: the edit may have changed the values, or moved
             # the sector item, so the item a wheel click writes to is found
