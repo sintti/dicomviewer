@@ -80,6 +80,10 @@ class FolderNavMixin:
         if not self._folder_files:
             return
         new_index = self._folder_index + delta
-        if not (0 <= new_index < len(self._folder_files)):
-            return
-        self.load_file(self._folder_files[new_index])   # guard runs inside load_file
+        # A file that cannot be opened is reported and stepped past, in the
+        # same direction; stopping on it left ◀ ▶ unable to get beyond it.
+        while 0 <= new_index < len(self._folder_files):
+            outcome = self.load_file(self._folder_files[new_index])  # guard inside
+            if outcome != "failed":
+                return
+            new_index += delta

@@ -84,6 +84,7 @@ sees it.
 | AC-042-20 | Opening a file is recorded with that file's per-file context, which is retained for the diagnostics report. |
 | AC-042-21 | No element value reaches the log: an open, an edit and a failed open of a dataset carrying known text record none of that text, and an edit is recorded as its tag and VR. An exception's text is recorded with the values it quotes, and the value of any element it renders, replaced by `<value>`. |
 | AC-042-22 | A failure the application reports in place — an unreadable file, an undecodable element, an unexpandable sequence, a frame or document that will not render, a folder that will not list, a sector write-back or a save that fails — is also recorded as a problem. |
+| AC-042-23 | Recent Problems shows the first line of each message in its table, so a traceback takes one row; the whole message is in the row's tooltip. A non-ASCII digit in `DICOMVIEWER_LOG_LEVEL` (for example `²`) is reported as unrecognised instead of stopping start-up. (Audit P3 item 24; TC-ROB-01, TC-ROB-08.) |
 
 ## Traceability
 

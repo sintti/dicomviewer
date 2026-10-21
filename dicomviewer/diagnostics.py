@@ -288,7 +288,7 @@ def resolve_level(raw) -> tuple[int, str | None]:
         return DEFAULT_LEVEL, None
     if text.lower() in _LEVELS:
         return _LEVELS[text.lower()], None
-    if text.isdigit():
+    if text.isascii() and text.isdigit():      # not "²", which int() refuses
         return int(text), None
     return DEFAULT_LEVEL, text
 

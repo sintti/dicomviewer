@@ -21,7 +21,7 @@ from dicomviewer.render.limits import (
 )
 from dicomviewer.render.pdf import is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
-    FramePixmaps, palette_to_rgb8, window_value, apply_rescale,
+    FramePixmaps, apply_rescale, colour_to_uint8, palette_to_rgb8, window_value,
 )
 from dicomviewer.ui.plain_text import plain_label
 
@@ -359,6 +359,10 @@ def prepare_image(ds) -> PreparedImage:
                         photometric, type(e).__name__, e)
             return PreparedImage(is_color=is_color,
                                  message=f"Cannot render image:\n{e}")
+
+    # Colour samples wider than 8 bits are scaled, not cut to their low byte.
+    if is_color and photometric != "PALETTE COLOR":
+        arr = colour_to_uint8(arr, ds)
 
     # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
     # dataset's window is expressed against the stored (un-inverted) values,

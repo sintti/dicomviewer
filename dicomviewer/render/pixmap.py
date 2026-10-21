@@ -45,6 +45,29 @@ def palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
     return rgb.astype(np.uint8)
 
 
+def colour_to_uint8(arr: np.ndarray, ds) -> np.ndarray:
+    """Scale colour samples wider than 8 bits onto 0..255.
+
+    Cast straight to uint8, a 16-bit sample keeps only its low byte, which
+    paints as noise. Integer samples are scaled from their Bits Stored range,
+    rounded exactly; float samples from their own maximum.
+    """
+    if arr.dtype == np.uint8:
+        return arr
+    if arr.dtype.kind in "iu":
+        try:
+            bits = int(getattr(ds, "BitsStored", 0)) or arr.dtype.itemsize * 8
+        except (TypeError, ValueError):
+            bits = arr.dtype.itemsize * 8
+        bits = max(1, min(bits, arr.dtype.itemsize * 8, 32))
+        peak = (1 << bits) - 1
+        wide = np.clip(arr, 0, peak).astype(np.uint64)
+        return ((wide * 255 + peak // 2) // peak).astype(np.uint8)
+    peak = float(np.nanmax(arr)) if arr.size else 0.0
+    scale = 255.0 / peak if peak > 0 else 0.0
+    return np.clip(np.nan_to_num(arr.astype(np.float32)) * scale, 0, 255).astype(np.uint8)
+
+
 #: How much rendered frame data one series keeps for revisiting. Frames past it
 #: are dropped least recently viewed first and rendered again if they come back,
 #: so scrolling a long cine holds a few hundred megabytes, not every frame.

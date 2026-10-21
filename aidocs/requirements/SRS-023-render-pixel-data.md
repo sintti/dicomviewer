@@ -33,6 +33,7 @@ producing a blank panel.
 | AC-023-7 | A failure of the pixel data decode itself does not raise out of the load path; it is confined to the image panel and the tag tree still populates. |
 | AC-023-8 | Before any dataset is loaded the panel shows the placeholder "Open a DICOM file" and "to view its image" on two lines, in grey. |
 | AC-023-9 | Before decoding, the pixel data's decoded size is computed from the header (Rows × Columns × frames × samples per pixel × bytes per sample). Over 1 GB, the pixel data is not decoded: the panel says what the image declares and that only the tags are shown, and the rest of the file opens normally. |
+| AC-023-10 | Colour samples wider than 8 bits are scaled from their Bits Stored range onto 0 to 255, rounded, rather than cut to their low byte. (Audit P3 item 24; TC-ROB-06.) |
 
 ## Known deviation
 

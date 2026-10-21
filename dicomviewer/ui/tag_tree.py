@@ -273,9 +273,23 @@ class DicomTagTree(QTreeWidget):
         self._emit_matches()
 
     def reapply_filter(self):
-        """Re-run the active filter, e.g. after a row's value changed."""
-        if self._filter_text:
-            self.filter(self._filter_text)
+        """Re-run the active filter, e.g. after a row's value changed.
+
+        The current match stays current if it still matches, so stepping on
+        after an edit continues from the row that was edited instead of
+        starting again from the top.
+        """
+        if not self._filter_text:
+            return
+        current = (self._matches[self._match_index]
+                   if 0 <= self._match_index < len(self._matches) else None)
+        self.filter(self._filter_text)
+        if current is not None:
+            for index, match in enumerate(self._matches):
+                if match is current:
+                    self._match_index = index
+                    self._emit_matches()
+                    break
 
     # ── Match navigation ─────────────────────────────────────────────────────
 
