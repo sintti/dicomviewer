@@ -303,10 +303,27 @@ def test_TC_OPEN_16_recent_stale_entries_pruned(qtbot, qmb, tmp_path):
     a_action.trigger()
     assert any(c[0] == "warning" and c[1][1] == "File Not Found" for c in calls)
 
-    # Loading C prunes the now-missing A.
+    # Choosing it is what drops it (audit P2 item 17): the list is not checked
+    # against the disk on every open.
+    assert app._get_recent() == [b]
     c = _dicom(tmp_path, "c.dcm")
     app.load_file(c)
     assert app._get_recent() == [c, b]
+
+
+def test_TC_OPEN_16b_adding_a_recent_file_checks_no_other_entry(qtbot, qmb, tmp_path, monkeypatch):
+    """An entry on a disconnected share no longer stalls every open."""
+    qmb()
+    app = _app(qtbot)
+    app.settings.setValue("recent_files", [f"//gone/share/{i}.dcm" for i in range(9)])
+    checked = []
+    real_isfile = os.path.isfile
+    monkeypatch.setattr("dicomviewer.app.recent.os.path.isfile",
+                        lambda p: (checked.append(p), real_isfile(p))[1])
+    path = _dicom(tmp_path)
+    app._add_to_recent(path)
+    assert checked == []
+    assert app._get_recent()[0] == path and len(app._get_recent()) == 10
 
 
 # ── TC-OPEN-17 ───────────────────────────────────────────────────────────────
