@@ -11,9 +11,9 @@ them.
 
 import os
 
-from PyQt6.QtCore import QBuffer, QIODevice
-from PyQt6.QtGui import QAction, QImage
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtCore import QBuffer, QIODevice
+from PySide6.QtGui import QAction, QImage
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from dicomviewer.core.export import (
     export_stem, frame_file_name, frame_file_names, same_file,

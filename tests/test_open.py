@@ -16,10 +16,10 @@ import time
 
 import pydicom
 import pytest
-from PyQt6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
-from PyQt6.QtCore import QTimer
-from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent
-from PyQt6.QtWidgets import QProgressDialog
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent
+from PySide6.QtWidgets import QProgressDialog
 
 from dicomviewer.app import background as bgmod
 from dicomviewer.app import file_io as fileiomod
@@ -84,7 +84,7 @@ def test_TC_OPEN_02_open_dialog_cancelled_no_change(qtbot, qfd, tmp_path):
 # ── TC-OPEN-03 ───────────────────────────────────────────────────────────────
 
 def test_TC_OPEN_03_open_dialog_caption_and_filters(qtbot, monkeypatch):
-    from PyQt6.QtWidgets import QFileDialog
+    from PySide6.QtWidgets import QFileDialog
     cap = {}
     monkeypatch.setattr(
         QFileDialog, "getOpenFileName",
@@ -397,7 +397,7 @@ def test_TC_OPEN_21_recent_restored_on_next_launch(qtbot, tmp_path):
 # ── TC-OPEN-22 ───────────────────────────────────────────────────────────────
 
 def test_TC_OPEN_22_fileopen_event_loads_into_existing_window(qtbot, tmp_path):
-    # QFileOpenEvent cannot be instantiated in PyQt6; drive the handler with a
+    # QFileOpenEvent cannot be instantiated from Python; drive the handler with a
     # duck-typed event + self. The FileOpen branch returns before super().
     path = _dicom(tmp_path)
     win = _app(qtbot)

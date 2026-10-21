@@ -6,7 +6,7 @@ bug report -- reads it from here, so a release is cut by editing one line.
 
 Import cost is deliberately stdlib-only. ``setup.py`` reads ``__version__``
 out of this file's text while building, and the packaging scripts run before
-PyQt or pydicom are necessarily importable, so nothing at module level may
+Qt or pydicom are necessarily importable, so nothing at module level may
 touch them. The dependency versions are gathered inside
 :func:`build_environment`, which imports lazily and tolerates each import
 failing on its own.
@@ -79,12 +79,13 @@ def build_environment() -> dict[str, str]:
     }
 
     try:
-        from PyQt6.QtCore import PYQT_VERSION_STR, QT_VERSION_STR
-        environment["Qt"] = QT_VERSION_STR
-        environment["PyQt6"] = PYQT_VERSION_STR
+        import PySide6
+        from PySide6.QtCore import qVersion
+        environment["Qt"] = qVersion()
+        environment["PySide6"] = PySide6.__version__
     except Exception:                       # noqa: BLE001
         environment["Qt"] = "not installed"
-        environment["PyQt6"] = "not installed"
+        environment["PySide6"] = "not installed"
 
     environment["pydicom"] = _dependency_version("pydicom")
     environment["numpy"] = _dependency_version("numpy")

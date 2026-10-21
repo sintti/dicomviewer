@@ -408,7 +408,7 @@ def test_TC_UPD_35_product_id_is_the_bundle_identifier(monkeypatch):
 def test_TC_UPD_35_the_manifest_module_loads_without_qt():
     """The release script imports it on a machine with no GUI stack."""
     code = ("import sys; import dicomviewer.update.manifest; "
-            "sys.exit(any(m == 'PyQt6' or m.startswith('PyQt6.') for m in sys.modules))")
+            "sys.exit(any(m.split('.')[0] in ('PySide6', 'PyQt6') for m in sys.modules))")
     result = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT,
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr

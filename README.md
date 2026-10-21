@@ -1,7 +1,7 @@
 # DICOM Viewer
 
 A desktop DICOM viewer with a tag browser, image viewer, and sector analysis for OCT reports.
-Built with Python, PyQt6, pydicom, and pypdfium2 (PDFium).
+Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 
 ---
 
@@ -36,7 +36,7 @@ Built with Python, PyQt6, pydicom, and pypdfium2 (PDFium).
 | Requirement | Version |
 |---|---|
 | Python | 3.10 or later |
-| PyQt6 | ≥ 6.5 |
+| PySide6-Essentials | ≥ 6.5 |
 | pydicom | ≥ 2.4 |
 | numpy | ≥ 1.24 |
 | pypdfium2 | ≥ 4.30 |

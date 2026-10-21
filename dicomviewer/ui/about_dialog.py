@@ -5,9 +5,9 @@ build am I running?" and, with one click, produces the paste-ready environment
 block a bug report needs.
 """
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QGuiApplication, QIcon
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout,
 )
 

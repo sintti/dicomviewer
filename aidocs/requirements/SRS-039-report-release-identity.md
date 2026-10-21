@@ -35,7 +35,7 @@ the code it contains is something else, and that divergence is silent.
 |---|---|
 | AC-039-1 | Exactly one module declares the version, as a dotted numeric string, and exposes it parsed into integer components for comparison. |
 | AC-039-2 | The version is importable as `dicomviewer.__version__`, and a human-readable identity combining the application name and the version is available. |
-| AC-039-3 | A diagnostics record names the application version, the packaging kind, the Python version, the operating system, and the versions of Qt, PyQt6, pydicom, numpy, pypdfium2 and PDFium, and renders as one `Key: value` line per field. |
+| AC-039-3 | A diagnostics record names the application version, the packaging kind, the Python version, the operating system, and the versions of Qt, PySide6, pydicom, numpy, pypdfium2 and PDFium, and renders as one `Key: value` line per field. |
 | AC-039-4 | A dependency that cannot be imported is reported as absent in its own field, and the remaining fields are still produced. |
 | AC-039-5 | An **About** command, reachable from the menu bar and carrying the platform's About role, opens a dialog stating the application name, the version, and the diagnostics record. |
 | AC-039-6 | The About dialog offers a command that places the diagnostics record on the system clipboard unchanged. |
@@ -55,7 +55,7 @@ the code it contains is something else, and that divergence is silent.
   cannot disagree.
 - `setup.py` reads the declaration out of `dicomviewer/version.py` as text
   rather than importing the package, because the packaging step runs before
-  PyQt6 and pydicom are necessarily importable.
+  PySide6 and pydicom are necessarily importable.
 - `dicomviewer.version.packaging_kind` distinguishes the two freezers
   (PyInstaller's `sys._MEIPASS`, py2app's `sys.frozen` / `RESOURCEPATH`) from a
   source checkout, so a report names the layout it came from.

@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-# Headless Qt must be set before any PyQt import happens.
+# Headless Qt must be set before any Qt import happens.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # Make the application module importable (repo root is the parent of tests/).
@@ -32,8 +32,8 @@ from dicomviewer.app import window as appmod  # noqa: E402  (holds the
 from dicomviewer.editing import (  # noqa: E402
     EDITING_ENV, editing_mode, reset_editing_mode,
 )
-from PyQt6.QtWidgets import QFileDialog, QMessageBox, QInputDialog  # noqa: E402
-from PyQt6.QtCore import QSettings  # noqa: E402
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QInputDialog  # noqa: E402
+from PySide6.QtCore import QSettings  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -8,7 +8,7 @@ through :meth:`Document.mark_edited`, and the window brings every other view
 up to date from the one signal it emits.
 """
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PySide6.QtCore import QObject, Signal
 
 
 class Document(QObject):
@@ -16,7 +16,7 @@ class Document(QObject):
 
     #: After any edit: (the view that made it, or None; the element it changed,
     #: or None). The view that made the edit has already shown it.
-    edited = pyqtSignal(object, object)
+    edited = Signal(object, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)

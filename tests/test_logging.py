@@ -14,8 +14,8 @@ import logging
 import sys
 
 import pytest
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QAction, QGuiApplication
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QGuiApplication
 
 from dicomviewer import diagnostics
 from dicomviewer.app.window import DicomViewerApp
@@ -551,7 +551,7 @@ def test_TC_LOG_28_no_element_value_reaches_the_log(qtbot, iso_settings, logging
 def test_TC_LOG_29_an_edit_logs_the_tag_and_vr_only(qtbot, iso_settings, logging_env,
                                                     tmp_path, monkeypatch):
     """AC-042-21 — the line that says a file was altered names the tag, not the value."""
-    from PyQt6.QtWidgets import QDialog
+    from PySide6.QtWidgets import QDialog
     from dicomviewer.app import file_io as fileiomod
 
     window = _window(qtbot)
@@ -709,7 +709,7 @@ def test_TC_LOG_35_path_tokens_are_keyed_with_the_installation_secret(monkeypatc
 
 
 def test_TC_LOG_36_the_key_is_made_once_and_kept_in_the_settings(tmp_path):
-    from PyQt6.QtCore import QSettings
+    from PySide6.QtCore import QSettings
     from dicomviewer.app.main import TOKEN_KEY_SETTING, _install_token_key
 
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)

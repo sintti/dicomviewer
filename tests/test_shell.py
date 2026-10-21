@@ -14,9 +14,9 @@ import sys
 
 import pydicom
 import pytest
-from PyQt6.QtCore import QSize
-from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
@@ -237,7 +237,7 @@ def test_TC_SHELL_15_application_activate_shows_raises_focuses(qtbot):
     win.activateWindow = lambda: seen.append("activate")
     win.isVisible = lambda: False
 
-    from PyQt6.QtCore import QEvent
+    from PySide6.QtCore import QEvent
 
     class _Evt:
         def type(self):

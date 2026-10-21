@@ -21,8 +21,8 @@ import numpy as np
 import pytest
 from pydicom.dataelem import DataElement
 from pydicom.dataset import Dataset
-from PyQt6.QtGui import QAction, QImage
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtGui import QAction, QImage
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from dicomviewer.app import export as exportmod
 from dicomviewer.app.window import DicomViewerApp
@@ -108,14 +108,14 @@ def _messages():
 def _gray8(image: QImage) -> np.ndarray:
     image = image.convertToFormat(QImage.Format.Format_Grayscale8)
     w, h, bpl = image.width(), image.height(), image.bytesPerLine()
-    raw = np.frombuffer(image.constBits().asstring(h * bpl), dtype=np.uint8)
+    raw = np.frombuffer(bytes(image.constBits())[:h * bpl], dtype=np.uint8)
     return raw.reshape(h, bpl)[:, :w].copy()
 
 
 def _rgb8(image: QImage) -> np.ndarray:
     image = image.convertToFormat(QImage.Format.Format_RGB888)
     w, h, bpl = image.width(), image.height(), image.bytesPerLine()
-    raw = np.frombuffer(image.constBits().asstring(h * bpl), dtype=np.uint8)
+    raw = np.frombuffer(bytes(image.constBits())[:h * bpl], dtype=np.uint8)
     return raw.reshape(h, bpl)[:, :w * 3].reshape(h, w, 3).copy()
 
 

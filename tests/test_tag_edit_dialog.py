@@ -15,8 +15,8 @@ import types
 import pytest
 from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QLabel, QDialogButtonBox
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QLineEdit, QPlainTextEdit, QLabel, QDialogButtonBox
 
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 

@@ -12,9 +12,9 @@ from __future__ import annotations
 import os
 
 import pytest
-from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
-from PyQt6.QtWidgets import QMessageBox
-from PyQt6.QtCore import QEvent
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import QMessageBox
+from PySide6.QtCore import QEvent
 
 from dicomviewer.app import folder_nav as navmod
 from dicomviewer.app.application import DicomApplication
@@ -286,8 +286,8 @@ def test_TC_FOLDER_16_unsaved_guard_across_switch_paths(qtbot, tmp_path, qfd, pa
         app._update_recent_menu()
         app.recent_menu.actions()[0].trigger()
     elif path_id == "drag_drop":
-        from PyQt6.QtCore import QMimeData, QPointF, Qt, QUrl
-        from PyQt6.QtGui import QDropEvent
+        from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+        from PySide6.QtGui import QDropEvent
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(other)])
         app.dropEvent(QDropEvent(QPointF(1, 1), Qt.DropAction.CopyAction, mime,

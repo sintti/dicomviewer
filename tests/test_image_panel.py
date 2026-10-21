@@ -79,7 +79,7 @@ def _lum(pixmap, x, y):
 
 def _img_hash(pixmap):
     img = pixmap.toImage()
-    return hashlib.md5(img.bits().asstring(img.sizeInBytes())).hexdigest()
+    return hashlib.md5(bytes(img.constBits())[:img.sizeInBytes()]).hexdigest()
 
 
 def _panel(qtbot, size=(400, 400)):
@@ -441,8 +441,8 @@ def test_TC_IMG_28_new_load_clears_prior_and_hides_controls(qtbot):
 # ── TC-IMG-29 ────────────────────────────────────────────────────────────────
 
 def test_TC_IMG_29_two_labelled_sliders_with_readouts(qtbot):
-    from PyQt6.QtWidgets import QSlider
-    from PyQt6.QtCore import Qt
+    from PySide6.QtWidgets import QSlider
+    from PySide6.QtCore import Qt
     p = _panel(qtbot)
     p.load_dataset(ds_monochrome2())
     for s in (p._wc_slider, p._ww_slider):
@@ -646,8 +646,8 @@ def test_TC_IMG_45_pdf_page_render_failure_guarded(qtbot, monkeypatch):
 # ── TC-IMG-46 ────────────────────────────────────────────────────────────────
 
 def test_TC_IMG_46_viewport_fit_aspect_smooth_centred(qtbot, monkeypatch):
-    from PyQt6.QtGui import QPixmap
-    from PyQt6.QtCore import Qt
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtCore import Qt
 
     calls = []
     real = QPixmap.scaled
@@ -680,8 +680,8 @@ def test_TC_IMG_46_viewport_fit_aspect_smooth_centred(qtbot, monkeypatch):
 # ── TC-IMG-47 ────────────────────────────────────────────────────────────────
 
 def test_TC_IMG_47_resize_rescales_displayed_frame(qtbot):
-    from PyQt6.QtGui import QResizeEvent
-    from PyQt6.QtCore import QSize
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtCore import QSize
     p = _panel(qtbot, size=(200, 200))
     p.show()
     qtbot.waitExposed(p)
@@ -696,8 +696,8 @@ def test_TC_IMG_47_resize_rescales_displayed_frame(qtbot):
 # ── TC-IMG-48 ────────────────────────────────────────────────────────────────
 
 def test_TC_IMG_48_frame_change_redisplays_at_current_viewport(qtbot):
-    from PyQt6.QtGui import QResizeEvent
-    from PyQt6.QtCore import QSize
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtCore import QSize
     p = _panel(qtbot, size=(200, 200))
     p.show()
     qtbot.waitExposed(p)
@@ -714,8 +714,8 @@ def test_TC_IMG_48_frame_change_redisplays_at_current_viewport(qtbot):
 # ── TC-IMG-49 ────────────────────────────────────────────────────────────────
 
 def test_TC_IMG_49_resize_with_no_frame_no_raise(qtbot):
-    from PyQt6.QtGui import QResizeEvent
-    from PyQt6.QtCore import QSize
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtCore import QSize
     p = _panel(qtbot)
     p.resizeEvent(QResizeEvent(QSize(300, 300), QSize(400, 400)))   # no raise
 

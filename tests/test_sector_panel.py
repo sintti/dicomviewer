@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from PyQt6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import QInputDialog
 
 from dicomviewer.sectors import panel as panelmod
 from dicomviewer.sectors.panel import SectorPanel

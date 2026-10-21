@@ -10,9 +10,9 @@ widget that displays such text goes through one of these helpers.
 
 from __future__ import annotations
 
-from PyQt6 import QtGui  # noqa: F401  (adds convertFromPlainText to Qt)
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QLabel
+from PySide6.QtCore import Qt
+from PySide6.QtGui import Qt as GuiQt   # where mightBeRichText and convertFromPlainText live
+from PySide6.QtWidgets import QLabel
 
 
 def plain_label(text: str = "", parent=None) -> QLabel:
@@ -30,6 +30,11 @@ def plain_tooltip(text: str) -> str:
     escaped into equivalent HTML. Anything else is returned unchanged, keeping
     the plain-text tooltip's layout.
     """
-    if Qt.mightBeRichText(text):
-        return Qt.convertFromPlainText(text, Qt.WhiteSpaceMode.WhiteSpacePre)
+    if might_be_rich_text(text):
+        return GuiQt.convertFromPlainText(text, Qt.WhiteSpaceMode.WhiteSpacePre)
     return text
+
+
+def might_be_rich_text(text: str) -> bool:
+    """Whether Qt would take *text* for markup, as a label or tooltip does."""
+    return GuiQt.mightBeRichText(text)

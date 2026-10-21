@@ -8,7 +8,7 @@ one — and the tooltip always carries the value in full.
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
 
 from dicomviewer.core.header import header_summary
 from dicomviewer.ui.plain_text import plain_label, plain_tooltip

@@ -18,7 +18,7 @@ import pydicom
 import pytest
 from pydicom import Sequence
 from pydicom.dataelem import DataElement
-from PyQt6.QtWidgets import QDialog, QFileDialog
+from PySide6.QtWidgets import QDialog, QFileDialog
 
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.core.values import set_element_value, parse_edit_str

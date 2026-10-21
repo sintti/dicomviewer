@@ -2,8 +2,8 @@
 
 import math
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QInputDialog, QMessageBox, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QInputDialog, QMessageBox, QVBoxLayout, QWidget
 
 from dicomviewer.core.values import NA_VALUE, is_na, parse_sector_value
 from dicomviewer.diagnostics import get_logger
@@ -25,7 +25,7 @@ class SectorPanel(QWidget):
     """Panel with RNFL-12 and Macula-6 sector wheels + in-place sector editing."""
 
     # Emitted whenever a sector value is saved, with the payload element it changed.
-    data_modified = pyqtSignal(object)
+    data_modified = Signal(object)
 
     def __init__(self, parent=None, editable: bool = True):
         super().__init__(parent)

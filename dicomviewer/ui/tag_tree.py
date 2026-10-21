@@ -1,8 +1,8 @@
 """The DICOM tag tree widget."""
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
     QHeaderView, QTreeWidget, QTreeWidgetItem,
 )
 
@@ -44,12 +44,12 @@ class DicomTagTree(QTreeWidget):
 
     # Emitted when the user double-clicks an editable element row.
     # Payload: (pydicom DataElement, QTreeWidgetItem)
-    edit_requested = pyqtSignal(object, object)
+    edit_requested = Signal(object, object)
 
     # Emitted whenever the match set or the position within it changes.
     # Payload: (1-based position, total matches); position is 0 when no match
     # is current, which is the state a fresh filter leaves behind.
-    matches_changed = pyqtSignal(int, int)
+    matches_changed = Signal(int, int)
 
     def __init__(self, parent=None, editable: bool = True):
         super().__init__(parent)

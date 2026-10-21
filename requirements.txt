@@ -1,6 +1,7 @@
 # Core runtime dependencies (all platforms)
 pydicom>=2.4.0
-PyQt6>=6.5.0
+# Qt for Python, LGPL-3.0; the Essentials wheel is the core modules only
+PySide6-Essentials>=6.5
 numpy>=1.24.0
 # Ed25519 verification of the signed update manifest (SRS-044)
 cryptography>=42.0

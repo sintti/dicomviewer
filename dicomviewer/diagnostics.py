@@ -466,9 +466,10 @@ def clear_problems():
 def install_excepthook():
     """Log an unhandled exception before the interpreter's own hook sees it.
 
-    PyQt does not carry an exception out of a slot: it reaches
-    ``sys.excepthook`` and the process is then aborted. Logging it here is the
-    difference between a crash report and "it quit".
+    Qt does not carry an exception out of a slot: PySide hands it to
+    ``sys.excepthook`` and carries on, so without this it reaches stderr at
+    most, which a frozen Windows build does not have. Logging it here is the
+    difference between a crash report and nothing at all.
     """
     previous = sys.excepthook
     if getattr(previous, "_dicomviewer_hook", False):
