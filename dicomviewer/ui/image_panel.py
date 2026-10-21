@@ -15,6 +15,9 @@ from dicomviewer.compat import (
     _DECODER_CONVERTS_YBR, apply_modality_lut, convert_color_space,
 )
 from dicomviewer.diagnostics import get_logger
+from dicomviewer.render.limits import (
+    MAX_DECODED_BYTES, declared_pixel_bytes, pixel_size_refusal,
+)
 from dicomviewer.render.pdf import _is_encapsulated_pdf, render_pdf_frames
 from dicomviewer.render.pixmap import (
     _FramePixmaps, _palette_to_rgb8, _window_value,
@@ -151,6 +154,15 @@ class DicomImagePanel(QWidget):
             return
 
         # ── Decode pixel data ──
+        # Checked from the header first: pydicom allocates whatever size the
+        # header declares, so a crafted file could otherwise exhaust memory.
+        refusal = pixel_size_refusal(ds)
+        if refusal:
+            log.warning("Pixel data not decoded: declared size %d bytes is over "
+                        "the %d-byte limit", declared_pixel_bytes(ds),
+                        MAX_DECODED_BYTES)
+            self._image_label.setText(refusal)
+            return
         try:
             arr = ds.pixel_array
         except Exception as e:
