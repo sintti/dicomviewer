@@ -1,0 +1,44 @@
+"""The open file, as one object every view can follow.
+
+Each edit path used to refresh only the views it knew about: a sector edit
+left the tag tree showing the old payload, and an edit in the tree left the
+wheels showing old values -- and, when it moved the sector item within its
+sequence, pointing at the item that had taken its place. Every edit now goes
+through :meth:`Document.mark_edited`, and the window brings every other view
+up to date from the one signal it emits.
+"""
+
+from PyQt6.QtCore import QObject, pyqtSignal
+
+
+class Document(QObject):
+    """The dataset on screen, where it lives, and whether it has unsaved edits."""
+
+    #: After any edit: (the view that made it, or None; the element it changed,
+    #: or None). The view that made the edit has already shown it.
+    edited = pyqtSignal(object, object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.dataset = None
+        self.path: str | None = None
+        self.modified = False
+        #: The file's technical identity, for the diagnostics report. Empty
+        #: until a file is opened, which a report has to describe too.
+        self.context: dict[str, str] = {}
+
+    def open(self, dataset, path: str, context: dict[str, str]):
+        self.dataset = dataset
+        self.path = path
+        self.modified = False
+        self.context = context
+
+    def close(self):
+        self.dataset = None
+        self.path = None
+        self.modified = False
+        self.context = {}
+
+    def mark_edited(self, source=None, element=None):
+        self.modified = True
+        self.edited.emit(source, element)
