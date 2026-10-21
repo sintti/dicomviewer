@@ -18,8 +18,8 @@ from __future__ import annotations
 import math
 
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent, QPainter
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QPainter
 
 from dicomviewer.sectors.detection import detect_macula, detect_rnfl
 from dicomviewer.sectors.widgets import Macula6Widget, RNFL12Widget

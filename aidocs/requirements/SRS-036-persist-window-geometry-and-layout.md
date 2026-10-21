@@ -42,7 +42,7 @@ splitter position, contrary to AC-036-1.
 This deviation is derived from the source, not observed: whether Qt closes
 top-level windows during application shutdown, and therefore whether the close
 handler runs, is runtime behaviour that has varied across Qt 6 releases, and
-`requirements.txt` pins only `PyQt6>=6.5.0`. Verify it against the Qt version
+`requirements.txt` pins only `PySide6-Essentials>=6.5` (PyQt6 until the move to PySide6). Verify it against the Qt version
 actually shipped before acting on it. No code review finding covers this; the
 review's D1 concerns unsaved edits on quit, not settings persistence.
 

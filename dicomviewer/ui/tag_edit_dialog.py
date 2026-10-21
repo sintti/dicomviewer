@@ -4,7 +4,7 @@ import json
 
 import pydicom
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
     QMessageBox, QPlainTextEdit, QVBoxLayout,
 )

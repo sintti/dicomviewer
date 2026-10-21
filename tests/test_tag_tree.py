@@ -15,9 +15,9 @@ import sys
 import pytest
 from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFontDatabase, QFontInfo
-from PyQt6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFontDatabase, QFontInfo
+from PySide6.QtWidgets import QHeaderView, QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem
 
 from dicomviewer.core.values import format_value, tag_str
 from dicomviewer.ui.tag_tree import ROW_TEXT_ROLE, DicomTagTree

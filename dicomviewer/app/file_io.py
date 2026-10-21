@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pydicom
 
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import (
     QDialog, QFileDialog, QMessageBox, QTreeWidgetItem,
 )
 

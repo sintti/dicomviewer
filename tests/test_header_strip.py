@@ -11,10 +11,11 @@ from __future__ import annotations
 import pytest
 from pydicom.dataelem import DataElement
 from pydicom.tag import Tag
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QTextDocument
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
 
 from dicomviewer.app.window import DicomViewerApp
+from dicomviewer.ui.plain_text import might_be_rich_text
 from dicomviewer.core.header import (
     ABSENT, EMPTY, UNREADABLE, SummaryField, header_summary,
 )
@@ -257,7 +258,7 @@ def test_TC_HDR_15_markup_in_a_value_is_shown_as_text(qtbot):
     assert value.text() == name
     for tooltip in (caption.toolTip(), value.toolTip()):
         doc = QTextDocument()
-        if Qt.mightBeRichText(tooltip):
+        if might_be_rich_text(tooltip):
             doc.setHtml(tooltip)
         else:
             doc.setPlainText(tooltip)

@@ -3,9 +3,9 @@
 import os
 import sys
 
-from PyQt6.QtCore import QSettings
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtCore import QSettings
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QMessageBox
 
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
@@ -135,7 +135,7 @@ def _selftest_emit(line):
 
 
 def _install_selftest_hooks(app, window):
-    from PyQt6.QtCore import QTimer
+    from PySide6.QtCore import QTimer
 
     def _shim(*args, **kwargs):
         title = args[1] if len(args) > 1 else kwargs.get("title", "")

@@ -23,7 +23,7 @@ DATA_FILES = ["icon.svg"]
 def _read_version():
     """The release version, read from ``dicomviewer/version.py`` as text.
 
-    Parsed rather than imported: importing the package would pull in PyQt6 and
+    Parsed rather than imported: importing the package would pull in Qt and
     pydicom, which a build machine need not have available at the moment
     setup.py is evaluated.
     """
@@ -77,10 +77,10 @@ PLIST = {
 }
 
 OPTIONS = {
-    "argv_emulation": False,   # Must be False for PyQt6
+    "argv_emulation": False,   # Must be False for a Qt application
     "plist": PLIST,
     # "dicomviewer" is the application package that main.py launches.
-    "packages": ["dicomviewer", "pydicom", "PyQt6", "pypdfium2", "pypdfium2_raw"],
+    "packages": ["dicomviewer", "pydicom", "PySide6", "shiboken6", "pypdfium2", "pypdfium2_raw"],
     "iconfile": "icon.icns",
     "optimize": 1,
 }

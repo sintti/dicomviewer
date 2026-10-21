@@ -26,9 +26,9 @@ from pathlib import Path
 
 import pydicom
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QAction, QKeySequence, QMouseEvent
-from PyQt6.QtWidgets import QDialog, QInputDialog, QMessageBox
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QAction, QKeySequence, QMouseEvent
+from PySide6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app import window as appmod

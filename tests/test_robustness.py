@@ -13,7 +13,7 @@ import pydicom
 import pytest
 from pydicom.dataelem import DataElement
 from pydicom.dataset import Dataset
-from PyQt6.QtGui import QColor
+from PySide6.QtGui import QColor
 
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.core import header

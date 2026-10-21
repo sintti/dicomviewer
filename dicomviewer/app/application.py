@@ -1,7 +1,7 @@
 """QApplication subclass handling the macOS FileOpen event."""
 
-from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication
 
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.diagnostics import get_logger, path_for_log

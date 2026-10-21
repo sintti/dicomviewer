@@ -2,9 +2,9 @@
 
 import math
 
-from PyQt6.QtCore import Qt, QRectF, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
-from PyQt6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
 
 class SectorWheel(QWidget):
@@ -15,7 +15,7 @@ class SectorWheel(QWidget):
     SECTOR_COLOR = QColor(62, 98, 132)
     SECTOR_EMPTY_COLOR = QColor(45, 45, 45)
 
-    sector_clicked = pyqtSignal(int)   # emits sector index on left-click
+    sector_clicked = Signal(int)   # emits sector index on left-click
 
     def __init__(self, parent=None):
         super().__init__(parent)

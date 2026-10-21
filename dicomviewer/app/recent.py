@@ -2,7 +2,7 @@
 
 import os
 
-from PyQt6.QtGui import QAction
+from PySide6.QtGui import QAction
 
 from dicomviewer.ui.plain_text import plain_tooltip
 

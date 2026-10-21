@@ -11,8 +11,8 @@ wait cannot start a second operation in the middle of the first. A busy
 dialog appears if the wait outlasts a short delay.
 """
 
-from PyQt6.QtCore import QEventLoop, QThread, Qt
-from PyQt6.QtWidgets import QProgressDialog
+from PySide6.QtCore import QEventLoop, QThread, Qt
+from PySide6.QtWidgets import QProgressDialog
 
 #: How long the work may run before the busy dialog appears, in milliseconds.
 #: Most files open well within it, and a dialog that flashes is worse than none.

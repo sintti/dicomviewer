@@ -41,10 +41,11 @@ all_hidden   = pydicom_hidden   + pdfium_hidden + pdfraw_hidden + [
     "pydicom.pixel_data_handlers.numpy_handler",
     "pydicom.pixel_data_handlers.pillow_handler",
     "pydicom.pixel_data_handlers.util",
-    # PyQt6 extras that PyInstaller may miss
-    "PyQt6.QtPrintSupport",
-    "PyQt6.QtSvg",
-    "PyQt6.sip",
+    # Qt modules PyInstaller may miss: SVG for the icon, print support for
+    # the dialogs, and shiboken6, which PySide6 is bound through.
+    "PySide6.QtPrintSupport",
+    "PySide6.QtSvg",
+    "shiboken6",
 ]
 
 # ── Analysis ──────────────────────────────────────────────────────────────────
@@ -58,8 +59,8 @@ a = Analysis(
     hiddenimports=all_hidden,
     hookspath=[],
     hooksconfig={
-        # Tell the PyQt6 hook to include the platform + style plugins
-        "PyQt6": {
+        # Tell the PySide6 hook to include the platform + style plugins
+        "PySide6": {
             "qt_plugins": [
                 "platforms",
                 "styles",

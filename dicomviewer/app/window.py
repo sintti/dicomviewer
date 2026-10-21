@@ -5,9 +5,9 @@ package -- file IO, export, folder navigation, the recent-files list and
 session state -- so that what is left here is construction and wiring.
 """
 
-from PyQt6.QtCore import Qt, QSettings, QSize, QTimer
-from PyQt6.QtGui import QAction, QDragEnterEvent, QDropEvent, QKeySequence
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QSettings, QSize, QTimer
+from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QKeySequence
+from PySide6.QtWidgets import (
     QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
     QTabWidget, QToolBar, QTreeWidgetItem, QVBoxLayout, QWidget,
 )

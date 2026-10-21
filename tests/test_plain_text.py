@@ -14,13 +14,13 @@ import os
 
 import pytest
 from pydicom.dataelem import DataElement
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QTextDocument
-from PyQt6.QtWidgets import QFormLayout
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
+from PySide6.QtWidgets import QFormLayout
 
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.sectors.panel import SectorPanel
-from dicomviewer.ui.plain_text import plain_label, plain_tooltip
+from dicomviewer.ui.plain_text import might_be_rich_text, plain_label, plain_tooltip
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
@@ -38,7 +38,7 @@ MARKUP = [
 def _as_displayed(tooltip: str) -> str:
     """The text a tooltip shows, decided the way Qt decides it."""
     doc = QTextDocument()
-    if Qt.mightBeRichText(tooltip):
+    if might_be_rich_text(tooltip):
         doc.setHtml(tooltip)
     else:
         doc.setPlainText(tooltip)
@@ -62,7 +62,7 @@ def test_TC_TXT_01_tooltip_qt_shows_as_plain_is_unchanged(text):
 
 @pytest.mark.parametrize("text", MARKUP)
 def test_TC_TXT_02_markup_in_a_tooltip_is_displayed_literally(text):
-    assert Qt.mightBeRichText(text)  # the case under test: Qt would render it
+    assert might_be_rich_text(text)  # the case under test: Qt would render it
     assert _as_displayed(plain_tooltip(text)) == text
 
 

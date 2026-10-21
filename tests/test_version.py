@@ -14,8 +14,8 @@ import importlib
 import re
 
 import pytest
-from PyQt6.QtGui import QAction, QGuiApplication
-from PyQt6.QtWidgets import QMenu
+from PySide6.QtGui import QAction, QGuiApplication
+from PySide6.QtWidgets import QMenu
 
 import dicomviewer
 from dicomviewer.app.main import _requests_version
@@ -62,7 +62,7 @@ def test_TC_VER_04_version_string_names_product_and_release():
 def test_TC_VER_05_build_environment_reports_every_field():
     """AC-039-3 — the diagnostics record names the build and its dependencies."""
     environment = build_environment()
-    for key in ("Application", "Packaging", "Python", "OS", "Qt", "PyQt6",
+    for key in ("Application", "Packaging", "Python", "OS", "Qt", "PySide6",
                 "pydicom", "numpy", "pypdfium2", "PDFium"):
         assert environment[key]
     assert environment["Application"] == version_string()

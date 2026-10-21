@@ -22,8 +22,8 @@ import pydicom
 import pytest
 from pydicom import Dataset, Sequence
 from pydicom.dataelem import DataElement
-from PyQt6.QtGui import QCloseEvent
-from PyQt6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QDialog, QMessageBox
 
 from dicomviewer.app import file_io as fileiomod
 from dicomviewer.app.window import DicomViewerApp
@@ -91,7 +91,7 @@ def _write_comma_ds(path):
 
 def _img_hash(panel):
     img = panel._image_label.pixmap().toImage()
-    return hashlib.md5(img.bits().asstring(img.sizeInBytes())).hexdigest()
+    return hashlib.md5(bytes(img.constBits())[:img.sizeInBytes()]).hexdigest()
 
 
 def _run_selftest(*args):

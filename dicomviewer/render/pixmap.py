@@ -6,7 +6,7 @@ from collections import OrderedDict
 import numpy as np
 from pydicom.multival import MultiValue
 
-from PyQt6.QtGui import QPixmap, QImage
+from PySide6.QtGui import QPixmap, QImage
 
 from dicomviewer.compat import apply_color_lut, apply_modality_lut
 
