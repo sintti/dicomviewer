@@ -34,6 +34,7 @@ file. Without per-frame navigation only the first would ever be seen.
 | AC-025-9 | Activating previous or next displays the adjacent frame and updates the indicator. |
 | AC-025-10 | A frame index outside the valid range is clamped to the nearest valid frame rather than raising. |
 | AC-025-11 | The first frame is displayed automatically once the dataset is loaded. |
+| AC-025-12 | Rendered frames are kept so that returning to one is immediate, up to 256 MB for the open image; past that the least recently shown frame is dropped and rendered again if it is shown again. The frame on screen is always kept. |
 
 ## Known deviation
 
@@ -47,3 +48,4 @@ one frame is declared. See SRS-023 and code review finding S1.
 
 - Implemented by the frame-splitting block of `DicomImagePanel.load_dataset`, and by `_show_frame`, `_prev_frame`, `_next_frame`.
 - The same frame mechanism carries the pages of an encapsulated PDF, per SRS-029.
+- AC-025-12 (audit P2 item 15) is implemented by `render.pixmap._FramePixmaps` and `MAX_CACHED_PIXMAP_BYTES`, and verified by TC-IMG-65 and TC-IMG-66.

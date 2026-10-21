@@ -11,7 +11,7 @@ real pydicom Dataset will not round-trip (rank-pathology, a bare-``str``
 WindowCenter) are driven with a lightweight ``_FakeDS`` exposing exactly the
 attributes ``load_dataset`` reads — the code path under test is unchanged.
 
-TC-IMG-01 .. TC-IMG-64.
+TC-IMG-01 .. TC-IMG-66.
 """
 
 from __future__ import annotations
@@ -964,3 +964,35 @@ def test_TC_IMG_64b_mono1_full_range_int16_does_not_wrap(qtbot):
     assert _lum(p._pixmaps[0], 0, 0) >= 250        # lowest stored value: bright
     assert _lum(p._pixmaps[0], 2, 0) <= 5          # highest: dark
 
+
+# ── TC-IMG-65 .. 66 : the frame cache is bounded (audit P2 item 15) ──────────
+
+def _long_series(n=40, size=32):
+    arr = np.arange(n * size * size, dtype=np.uint16).reshape(n, size, size)
+    return _FakeDS(arr, NumberOfFrames=n)
+
+
+def test_TC_IMG_65_stepping_a_long_series_keeps_the_cache_within_budget(qtbot, monkeypatch):
+    p = _panel(qtbot)
+    p.load_dataset(_long_series())
+    one = pixmapmod._pixmap_bytes(p._pixmaps[0])
+    monkeypatch.setattr(pixmapmod, "MAX_CACHED_PIXMAP_BYTES", 5 * one)
+    for _ in range(39):
+        p._next_frame()
+    cache = p._pixmaps._cache
+    assert len(cache) == 5
+    assert list(cache) == [35, 36, 37, 38, 39]        # the most recently shown
+    assert p._pixmaps._cached_bytes == 5 * one
+    assert p._current_frame == 39 and not p._image_label.pixmap().isNull()
+
+
+def test_TC_IMG_66_an_evicted_frame_renders_again_the_same(qtbot, monkeypatch):
+    p = _panel(qtbot)
+    p.load_dataset(_long_series(n=4))
+    first = p._pixmaps[0].toImage()
+    monkeypatch.setattr(pixmapmod, "MAX_CACHED_PIXMAP_BYTES", 1)
+    p._show_frame(3)
+    assert list(p._pixmaps._cache) == [3]             # always keeps the one shown
+    p._show_frame(0)
+    assert list(p._pixmaps._cache) == [0]
+    assert p._pixmaps[0].toImage() == first

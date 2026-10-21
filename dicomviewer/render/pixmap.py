@@ -1,6 +1,7 @@
 """Frame windowing and numpy-to-QPixmap conversion."""
 
 import math
+from collections import OrderedDict
 
 import numpy as np
 from pydicom.multival import MultiValue
@@ -44,6 +45,16 @@ def _palette_to_rgb8(arr: np.ndarray, ds) -> np.ndarray:
     return rgb.astype(np.uint8)
 
 
+#: Most memory the rendered frames of one image may hold. Stepping through a
+#: long multi-frame series keeps the frames it has shown, so going back is
+#: instant, but only up to this; the least recently shown go first.
+MAX_CACHED_PIXMAP_BYTES = 256 * 1024 * 1024
+
+
+def _pixmap_bytes(pixmap: QPixmap) -> int:
+    return pixmap.width() * pixmap.height() * max(pixmap.depth(), 8) // 8
+
+
 class _FramePixmaps:
     """Lazily windowed, per-frame pixmap cache.
 
@@ -51,6 +62,9 @@ class _FramePixmaps:
     frames are rendered on first access and kept. A window/level change replaces
     the whole cache, which means only the frame actually on screen is re-rendered
     rather than every frame in the series on every slider tick.
+
+    The cache holds at most ``MAX_CACHED_PIXMAP_BYTES``, dropping the least
+    recently shown frames first, and always keeps the one just rendered.
 
     Behaves as a read-only sequence of QPixmap so callers can index it directly.
     """
@@ -62,7 +76,8 @@ class _FramePixmaps:
         self._ww = ww
         self._is_color = is_color
         self._invert_pivot = invert_pivot
-        self._cache: dict[int, QPixmap] = {}
+        self._cache: OrderedDict[int, QPixmap] = OrderedDict()
+        self._cached_bytes = 0
 
     def __len__(self) -> int:
         return len(self._frames)
@@ -73,11 +88,17 @@ class _FramePixmaps:
         if not 0 <= index < len(self._frames):
             raise IndexError(index)
         pixmap = self._cache.get(index)
-        if pixmap is None:
-            pixmap = array_to_qpixmap(
-                self._frames[index], self._wc, self._ww, self._is_color,
-                self._invert_pivot)
-            self._cache[index] = pixmap
+        if pixmap is not None:
+            self._cache.move_to_end(index)
+            return pixmap
+        pixmap = array_to_qpixmap(
+            self._frames[index], self._wc, self._ww, self._is_color,
+            self._invert_pivot)
+        self._cache[index] = pixmap
+        self._cached_bytes += _pixmap_bytes(pixmap)
+        while self._cached_bytes > MAX_CACHED_PIXMAP_BYTES and len(self._cache) > 1:
+            _, evicted = self._cache.popitem(last=False)
+            self._cached_bytes -= _pixmap_bytes(evicted)
         return pixmap
 
 
