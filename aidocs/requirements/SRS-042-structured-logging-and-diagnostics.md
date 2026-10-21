@@ -85,6 +85,7 @@ sees it.
 | AC-042-21 | No element value reaches the log: an open, an edit and a failed open of a dataset carrying known text record none of that text, and an edit is recorded as its tag and VR. An exception's text is recorded with the values it quotes, and the value of any element it renders, replaced by `<value>`. |
 | AC-042-22 | A failure the application reports in place — an unreadable file, an undecodable element, an unexpandable sequence, a frame or document that will not render, a folder that will not list, a sector write-back or a save that fails — is also recorded as a problem. |
 | AC-042-23 | Recent Problems shows the first line of each message in its table, so a traceback takes one row; the whole message is in the row's tooltip. A non-ASCII digit in `DICOMVIEWER_LOG_LEVEL` (for example `²`) is reported as unrecognised instead of stopping start-up. (Audit P3 item 24; TC-ROB-01, TC-ROB-08.) |
+| AC-042-24 | Path tokens are keyed with a random secret this installation keeps in its settings, never in the log directory, so a token cannot be checked against a guessed path without it; tokens stay stable across sessions on one installation. The log directory is created owner-only (0700) and every log file, rotated ones included, is owner-only (0600). (Audit P3 item 25; TC-LOG-35 .. 37.) |
 
 ## Traceability
 
@@ -118,11 +119,15 @@ moving it there changes one function. The mechanism matches the one feature
 idea 2 specifies for the editing gate, including its treatment of an
 unrecognised value: fall back, and say so.
 
-**The digest is a correlation handle, not a secret.** It is unsalted, so that it
-is stable across runs and across the two ends of a bug report — the user can
-confirm which file a line refers to by hashing the path themselves. A party
-who already knows a candidate path can confirm it; a party who does not learns
-nothing. That is the right trade for a log whose purpose is to be sent.
+**The digest is a correlation handle, keyed per installation.** It was first
+unsalted, so the user could confirm which file a line refers to by hashing the
+path themselves. But that let anyone holding a log and a list of likely patient
+names confirm which of them had been opened (code audit P3 item 25). Tokens
+are now an HMAC under a random key kept in the application's settings: stable
+across sessions on one installation, which is what correlating the lines of a
+report needs, and not checkable against a guess without that key. The key is
+deliberately not in the log directory, so sending the log folder does not send
+it. What is given up is the user's own hash-the-path check.
 
 **One path is shown in full: the log file's own.** It appears in the report and
 in the dialog because the user reading it is being asked to find and attach that

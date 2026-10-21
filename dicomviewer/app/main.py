@@ -3,6 +3,7 @@
 import os
 import sys
 
+from PyQt6.QtCore import QSettings
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QMessageBox
 
@@ -10,6 +11,7 @@ from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.diagnostics import (
     configure_logging, environment_line, get_logger, install_excepthook,
+    set_token_key,
 )
 from dicomviewer.editing import EDITING_ENV, editing_mode
 from dicomviewer.platform import resource_path
@@ -57,6 +59,10 @@ def main():
     if sys.platform == "darwin":
         app.setQuitOnLastWindowClosed(False)
 
+    # Before anything logs a path: the tokens in this session's log are keyed
+    # with this installation's own secret.
+    set_token_key(_install_token_key())
+
     window = DicomViewerApp()
     app.set_window(window)
 
@@ -76,6 +82,11 @@ def main():
     # title / tree state once the event loop is running, then quit. Lets a
     # subprocess exercise the command-line argument path without a hung loop.
     if os.environ.get("DICOMVIEWER_SELFTEST"):
+        # Said in the log, because in this mode every message box is answered
+        # without being shown: a session that ran it by accident must say so.
+        # Info, not a warning: the packaged smoke test (TC-E2E-09) runs in this
+        # mode and fails on any warning.
+        log.info("Self-test mode: message boxes are answered automatically")
         _install_selftest_hooks(app, window)
 
     # Platforms pass option tokens of their own here (macOS' -psn_0_... among
@@ -86,6 +97,26 @@ def main():
         window.load_file(sys.argv[1])
 
     sys.exit(app.exec())
+
+
+#: Where the path-token key is kept, in the application's settings.
+TOKEN_KEY_SETTING = "diagnostics/token_key"
+
+
+def _install_token_key(settings=None) -> bytes:
+    """This installation's path-token key, made on first use and kept."""
+    import secrets
+
+    settings = settings or QSettings("DicomViewer", "DicomViewer")
+    stored = settings.value(TOKEN_KEY_SETTING, "", type=str)
+    try:
+        key = bytes.fromhex(stored)
+    except ValueError:
+        key = b""
+    if len(key) != 32:
+        key = secrets.token_bytes(32)
+        settings.setValue(TOKEN_KEY_SETTING, key.hex())
+    return key
 
 
 def _selftest_emit(line):

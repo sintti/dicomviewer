@@ -5,7 +5,7 @@ redaction rule that makes a log safe to send, the recent-problems record, the
 per-file context, the report the dialog copies, and the application call sites
 that feed all of it.
 
-TC-LOG-01 .. TC-LOG-34.
+TC-LOG-01 .. TC-LOG-37.
 """
 
 from __future__ import annotations
@@ -687,3 +687,59 @@ def test_TC_LOG_34_failed_save_and_spaced_folder_leave_no_identifiers(
     # The user, who can see the file, is told the whole of it.
     crit = [c for c in calls if c[0] == "critical"]
     assert crit and "SENTINEL^VALUE" in crit[-1][1][2]
+
+
+
+# ── TC-LOG-35 .. 37 : hardening (audit P3 item 25) ───────────────────────────
+
+def test_TC_LOG_35_path_tokens_are_keyed_with_the_installation_secret(monkeypatch):
+    """An unkeyed digest let a log plus a list of guessed names confirm which
+    files had been opened; without the key, a guess cannot be checked."""
+    import hashlib
+
+    path = "/Patients/Doe John 1957/scan.dcm"
+    unkeyed = hashlib.sha256(path.encode()).hexdigest()[:8]
+    monkeypatch.setattr(diagnostics, "_token_key", diagnostics._token_key)
+    diagnostics.set_token_key(b"\x01" * 32)
+    first = path_token(path)
+    assert first == path_token(path)                    # stable for one key
+    assert first != f"<path:{unkeyed}>"
+    diagnostics.set_token_key(b"\x02" * 32)
+    assert path_token(path) != first                    # another install's key
+
+
+def test_TC_LOG_36_the_key_is_made_once_and_kept_in_the_settings(tmp_path):
+    from PyQt6.QtCore import QSettings
+    from dicomviewer.app.main import TOKEN_KEY_SETTING, _install_token_key
+
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    key = _install_token_key(settings)
+    assert len(key) == 32
+    assert _install_token_key(settings) == key          # the same next session
+    assert settings.value(TOKEN_KEY_SETTING) == key.hex()
+    settings.setValue(TOKEN_KEY_SETTING, "not hex")      # damaged: made afresh
+    assert len(_install_token_key(settings)) == 32
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_TC_LOG_37_the_log_is_readable_by_its_owner_only(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    for name in (LOG_LEVEL_ENV, LOG_PATHS_ENV, LOG_DIR_ENV):
+        monkeypatch.delenv(name, raising=False)
+    directory = tmp_path / "logs"
+    directory.mkdir(mode=0o755)
+    old = directory / diagnostics.LOG_FILENAME
+    old.write_text("from an earlier version\n")
+    os.chmod(old, 0o644)
+    try:
+        state = configure_logging(directory=directory, force=True)
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert stat.S_IMODE(state.log_path.stat().st_mode) == 0o600
+        handler = next(h for h in state.handlers
+                       if isinstance(h, diagnostics._PrivateRotatingFileHandler))
+        handler.doRollover()                            # a fresh file after rotation
+        assert stat.S_IMODE(state.log_path.stat().st_mode) == 0o600
+    finally:
+        reset_logging()
