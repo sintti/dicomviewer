@@ -1,8 +1,9 @@
 # The test suite, on every platform the viewer ships for.
 #
-# Reusable: build-installers.yml calls it first on every push and pull
-# request, so no installer is built from a commit whose tests fail and the
-# suite does not run twice per push. Run it on its own from the Actions tab.
+# Manual only, like build-installers.yml, which calls it first so no
+# installer is built from a commit whose tests fail. Run it on its own from
+# the Actions tab; day to day the suite is run locally (README, "Running the
+# tests").
 name: Tests
 
 on:
