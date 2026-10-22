@@ -33,6 +33,7 @@ from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.file_strip import FileStrip
+from dicomviewer.ui.tags_panel import TAGS_PANEL_MIN_WIDTH, TagsPanel
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.image_panel import DicomImagePanel
@@ -244,17 +245,12 @@ class DicomViewerApp(
         self.header_strip = HeaderSummaryStrip()
         layout.addWidget(self.header_strip)
 
-        # Horizontal splitter: tag tree (left) | image panel (right)
+        # Horizontal splitter: image (left) | tags panel (right), the tags
+        # beside the pixels they describe (redesign step 7).
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._splitter.setChildrenCollapsible(False)
 
-        self.tag_tree = DicomTagTree(editable=self.editing_enabled)
-        # Connected in either mode: a read-only tree does not emit, and
-        # _on_edit_requested refuses for itself, so the mode can be switched
-        # without rewiring.
-        self.tag_tree.edit_requested.connect(self._on_edit_requested)
-        self._splitter.addWidget(self.tag_tree)
-
-        # Right side: tabbed view (Image / Sector Analysis)
+        # Tabbed view (Image / Sector Analysis)
         self._right_tabs = QTabWidget()
 
         self.image_panel = DicomImagePanel()
@@ -267,9 +263,18 @@ class DicomViewerApp(
 
         self._splitter.addWidget(self._right_tabs)
 
-        # Default ratio 40 / 60
-        self._splitter.setStretchFactor(0, 2)
-        self._splitter.setStretchFactor(1, 3)
+        self.tag_tree = DicomTagTree(editable=self.editing_enabled)
+        # Connected in either mode: a read-only tree does not emit, and
+        # _on_edit_requested refuses for itself, so the mode can be switched
+        # without rewiring.
+        self.tag_tree.edit_requested.connect(self._on_edit_requested)
+        self.tags_panel = TagsPanel(self.tag_tree)
+        self.tags_panel.setMinimumWidth(TAGS_PANEL_MIN_WIDTH)
+        self._splitter.addWidget(self.tags_panel)
+
+        # A wider window widens the image; the panel keeps its width.
+        self._splitter.setStretchFactor(0, 1)
+        self._splitter.setStretchFactor(1, 0)
 
         layout.addWidget(self._splitter)
 

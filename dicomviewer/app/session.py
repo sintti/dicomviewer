@@ -2,6 +2,14 @@
 
 from PySide6.QtWidgets import QApplication
 
+from dicomviewer.ui.tags_panel import TAGS_PANEL_WIDTH
+from dicomviewer.ui.theme import ACTIVITY_RAIL_WIDTH
+
+#: Where the image | tags split is kept. The tag tree used to sit on the left
+#: under "splitter_state"; that state would now size the panels the wrong way
+#: round, so the new layout starts from its default under a new key.
+SPLITTER_KEY = "splitter_state_tags_right"
+
 
 class SessionMixin:
     """Restores and saves the session layout, and guards the exit paths."""
@@ -13,17 +21,18 @@ class SessionMixin:
         else:
             self.resize(1400, 800)
 
-        splitter_state = self.settings.value("splitter_state")
+        splitter_state = self.settings.value(SPLITTER_KEY)
         if splitter_state:
             self._splitter.restoreState(splitter_state)
         else:
-            # Initial 40 / 60 split
-            total = self.width()
-            self._splitter.setSizes([int(total * 0.4), int(total * 0.6)])
+            # The tags panel at its design width, the image taking the rest.
+            # Sized before the first layout, so from the window, less the rail.
+            total = self.width() - ACTIVITY_RAIL_WIDTH
+            self._splitter.setSizes([total - TAGS_PANEL_WIDTH, TAGS_PANEL_WIDTH])
 
     def _save_session_layout(self):
         self.settings.setValue("geometry", self.saveGeometry())
-        self.settings.setValue("splitter_state", self._splitter.saveState())
+        self.settings.setValue(SPLITTER_KEY, self._splitter.saveState())
 
     def _quit(self):
         """File -> Quit: end the event loop, but not before saving the session.

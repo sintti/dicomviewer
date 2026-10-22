@@ -7,6 +7,7 @@ TC-SAVE-01 .. TC-SAVE-21.
 """
 
 from __future__ import annotations
+from dicomviewer.ui.tag_tree import element_rows
 
 import hashlib
 import json
@@ -60,10 +61,9 @@ def _fake_dialog(monkeypatch, value, accepted=True):
 
 
 def _row(app, tag_text):
-    root = app.tag_tree.invisibleRootItem()
-    for i in range(root.childCount()):
-        if root.child(i).text(0) == tag_text:
-            return root.child(i)
+    for row in element_rows(app.tag_tree):
+        if row.text(0) == tag_text:
+            return row
     raise AssertionError(f"no row {tag_text}")
 
 

@@ -9,6 +9,8 @@ TC-TREE-01 .. TC-TREE-28.
 """
 
 from __future__ import annotations
+from dicomviewer.core.tag_groups import GROUPS, group_of
+from dicomviewer.ui.tag_tree import TagRowDelegate, element_rows, is_group
 
 import sys
 
@@ -39,8 +41,7 @@ USER_ROLE = Qt.ItemDataRole.UserRole
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 def _top_rows(tree):
-    r = tree.invisibleRootItem()
-    return [r.child(i) for i in range(r.childCount())]
+    return element_rows(tree)
 
 
 def _cols(item):
@@ -54,9 +55,10 @@ def _walk(item):
 
 
 def _all_rows(tree):
+    """Every row but the group headings (SRS-052)."""
     r = tree.invisibleRootItem()
     for i in range(r.childCount()):
-        yield from _walk(r.child(i))
+        yield from (row for row in _walk(r.child(i)) if not is_group(row))
 
 
 def _row_by_desc(tree, desc):
@@ -90,9 +92,11 @@ def test_TC_TREE_01_one_row_per_element_columns_and_order():
     # AC-010-6: exactly one top-level row per element.
     assert len(rows) == len(keys)
 
-    # Row order == dataset iteration order, not sorted-tag order.
+    # Row order == dataset iteration order within each group, the groups in
+    # the panel's order (SRS-052), not sorted-tag order.
     got_tags = [r.text(0) for r in rows]
-    assert got_tags == [tag_str(ds[k].tag) for k in keys]
+    by_group = sorted(keys, key=lambda k: GROUPS.index(group_of(k)))   # stable
+    assert got_tags == [tag_str(ds[k].tag) for k in by_group]
     assert got_tags != sorted(got_tags)
 
     by_tag = {r.text(0): r for r in rows}
@@ -108,36 +112,39 @@ def test_TC_TREE_01_one_row_per_element_columns_and_order():
 # ── TC-TREE-02 ───────────────────────────────────────────────────────────────
 
 def test_TC_TREE_02_header_labels_and_column_sizing():
+    """AC-010-1, AC-010-7: four columns of data, one drawn across the panel."""
     tree = DicomTagTree()
     hdr = tree.headerItem()
     assert [hdr.text(i) for i in range(4)] == ["Tag", "VR", "Description", "Value"]
+    assert tree.isHeaderHidden()
 
     h = tree.header()
-    assert h.sectionResizeMode(0) == RM.ResizeToContents
-    assert h.sectionResizeMode(1) == RM.ResizeToContents
-    assert h.sectionResizeMode(2) == RM.Interactive
-    assert h.sectionResizeMode(3) == RM.Stretch
-    assert tree.columnWidth(2) == 240
+    assert h.sectionResizeMode(0) == RM.Stretch
+    assert [tree.isColumnHidden(c) for c in range(4)] == [False, True, True, True]
+    assert isinstance(tree.itemDelegate(), TagRowDelegate)
 
 
 # ── TC-TREE-03 ───────────────────────────────────────────────────────────────
 
 def test_TC_TREE_03_alternating_rows_and_single_selection():
+    """AC-010-8: ruled rather than striped, one row selected at a time."""
     tree = DicomTagTree()
-    assert tree.alternatingRowColors() is True
+    assert tree.alternatingRowColors() is False
     assert tree.selectionMode() == QTreeWidget.SelectionMode.SingleSelection
 
 
 # ── TC-TREE-04 ───────────────────────────────────────────────────────────────
 
 def test_TC_TREE_04_rows_drawn_in_fixed_width_font(qtbot):
+    """AC-010-11: numbers and values in a fixed-width face."""
     # QFontDatabase must not be touched before a QGuiApplication exists, so this
     # cannot be a collection-time skipif: requesting qtbot builds the app first.
     if not QFontDatabase.families():
         pytest.skip("this environment ships no fonts, so QFontInfo resolves to an "
                     "empty family and reports fixedPitch False for every font")
-    tree = DicomTagTree()
-    assert QFontInfo(tree.font()).fixedPitch() is True
+    delegate = DicomTagTree().itemDelegate()
+    assert QFontInfo(delegate.number_font).fixedPitch() is True
+    assert QFontInfo(delegate.value_font).fixedPitch() is True
 
 
 # ── TC-TREE-05 ───────────────────────────────────────────────────────────────
@@ -449,8 +456,10 @@ def test_TC_TREE_21_expand_all_collapse_all_wiring():
     assert sum(1 for r in _all_rows(tree) if _effectively_visible(r)) == total
 
     tree.collapseAll()
-    top = _top_rows(tree)
-    assert sum(1 for r in _all_rows(tree) if _effectively_visible(r)) == len(top)
+    # Only the group headings remain in sight.
+    assert sum(1 for r in _all_rows(tree) if _effectively_visible(r)) == 0
+    assert all(_effectively_visible(tree.topLevelItem(i))
+               for i in range(tree.topLevelItemCount()))
 
 
 # ── TC-TREE-22 (Integration) ─────────────────────────────────────────────────

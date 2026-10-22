@@ -15,6 +15,7 @@ TC-GATE-01 .. TC-GATE-25.
 """
 
 from __future__ import annotations
+from dicomviewer.ui.tag_tree import element_rows
 
 import dataclasses
 import json
@@ -68,10 +69,9 @@ def _actions(app):
 
 
 def _row(app, tag_text):
-    root = app.tag_tree.invisibleRootItem()
-    for i in range(root.childCount()):
-        if root.child(i).text(0) == tag_text:
-            return root.child(i)
+    for row in element_rows(app.tag_tree):
+        if row.text(0) == tag_text:
+            return row
     raise AssertionError(f"no row {tag_text}")
 
 
@@ -231,7 +231,7 @@ def test_TC_GATE_08_read_only_session_still_reads(qtbot, editing_env, tmp_path):
 
     app.load_file(path)
 
-    assert app.tag_tree.invisibleRootItem().childCount() == expected
+    assert len(element_rows(app.tag_tree)) == expected
     assert path in app.status_label.text()
     assert _strip_values(app)["Patient"] == "Multi^VR"
     app.tag_tree.filter("Patient")

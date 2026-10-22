@@ -24,7 +24,7 @@ from dicomviewer.core.search import (
     DECODE_LIMIT, MIN_PRINTABLE_RUN, printable_runs, search_text,
 )
 from dicomviewer.core.values import MAX_VALUE_LENGTH, format_value
-from dicomviewer.ui.tag_tree import SEARCH_ROLE, DicomTagTree
+from dicomviewer.ui.tag_tree import SEARCH_ROLE, DicomTagTree, is_group
 from factory import bad_element, ds_min, ds_nested_sq, ds_topcon, rnfl_payload
 
 pytestmark = pytest.mark.usefixtures("qapp")
@@ -39,9 +39,10 @@ def _walk(item):
 
 
 def _all_rows(tree):
+    """Every row but the group headings, which are never matches."""
     root = tree.invisibleRootItem()
     for i in range(root.childCount()):
-        yield from _walk(root.child(i))
+        yield from (row for row in _walk(root.child(i)) if not is_group(row))
 
 
 def _visible_rows(tree):
@@ -247,7 +248,9 @@ def test_TC_SEARCH_14_matches_are_collected_in_document_order():
 
     tree.filter(NEEDLE)
 
-    assert [r.text(0) for r in tree._matches] == _NEEDLE_TAGS
+    # As shown: the Study group's description, then the two Equipment rows.
+    assert [r.text(0) for r in tree._matches] == [
+        "(0008,1030)", "(0008,0070)", "(0008,1090)"]
 
 
 # ── TC-SEARCH-15 ─────────────────────────────────────────────────────────────

@@ -25,7 +25,7 @@ a single command to open or close the whole structure makes them tractable.
 | AC-015-1 | The **View** menu contains an **Expand All** item bound to Ctrl+Right. |
 | AC-015-2 | The **View** menu contains a **Collapse All** item bound to Ctrl+Left. |
 | AC-015-3 | Expand All makes every descendant row of every sequence visible. |
-| AC-015-4 | Collapse All leaves only top-level rows visible. |
+| AC-015-4 | Collapse All leaves only top-level rows visible: since step 7, the group headings (SRS-052). |
 | AC-015-5 | Both commands operate on the tree regardless of which row is currently selected. |
 
 ## Traceability

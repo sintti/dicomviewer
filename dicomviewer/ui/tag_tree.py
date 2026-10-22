@@ -1,15 +1,26 @@
-"""The DICOM tag tree widget."""
+"""The DICOM tag tree widget.
 
-from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QColor
+Drawn as the design's tags panel (redesign step 7): the elements are listed
+under group headings (Patient, Study, Series, ...), and each element row shows
+its name and ``(gggg,eeee)`` number above its value, the value cut short with
+the whole of it on hover. The four columns are still the rows' data, which the
+filter, the editor and the tests read; only the first is drawn.
+"""
+
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPen
 from PySide6.QtWidgets import (
-    QHeaderView, QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator,
+    QHeaderView, QStyle, QStyledItemDelegate, QToolTip, QTreeWidget,
+    QTreeWidgetItem, QTreeWidgetItemIterator,
 )
 
 from dicomviewer.core.search import search_text
+from dicomviewer.core.tag_groups import GROUPS, group_of
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.platform import monospace_font
+from dicomviewer.ui import theme as themes
+from dicomviewer.ui.plain_text import plain_tooltip
 
 log = get_logger(__name__)
 
@@ -23,6 +34,129 @@ SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
 #: substring test per row instead of reading and lower-casing four columns on
 #: every pass, which on a 13,000-row tree was most of each keystroke.
 ROW_TEXT_ROLE = Qt.ItemDataRole.UserRole + 2
+#: Set on a group's header row (Patient, Study, ...): the row is a heading, not
+#: an element, and matches no filter of its own (redesign step 7).
+GROUP_ROLE = Qt.ItemDataRole.UserRole + 3
+
+
+#: Row heights: an element's two lines (``ui-small`` over ``tag-value``, 6px
+#: padding and a 1px rule), a group heading, and a one-line row such as
+#: ``Item 0`` or the placeholder.
+ELEMENT_ROW_HEIGHT = 46
+GROUP_ROW_HEIGHT = 26
+LINE_ROW_HEIGHT = 24
+#: ``space-md``: the rows' side padding.
+ROW_PADDING = 12
+
+
+def _px_font(base: QFont, pixels: int, weight=QFont.Weight.Normal) -> QFont:
+    font = QFont(base)
+    font.setPixelSize(pixels)
+    font.setWeight(weight)
+    return font
+
+
+class TagRowDelegate(QStyledItemDelegate):
+    """Draws a row of the tag tree the way the design's tags panel does."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        ui = QFont()
+        mono = monospace_font(12)
+        self.name_font = _px_font(ui, 12)
+        self.number_font = _px_font(mono, 11)
+        self.value_font = _px_font(mono, 12)
+        self.group_font = _px_font(ui, 11, QFont.Weight.DemiBold)
+        self.group_font.setCapitalization(QFont.Capitalization.AllUppercase)
+        self.group_font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 106)
+
+    def sizeHint(self, option, index) -> QSize:
+        item_kind = _kind(index)
+        height = {"element": ELEMENT_ROW_HEIGHT, "group": GROUP_ROW_HEIGHT}.get(
+            item_kind, LINE_ROW_HEIGHT)
+        return QSize(option.rect.width(), height)
+
+    def paint(self, p, option, index):
+        color = themes.color
+        kind = _kind(index)
+        rect = option.rect
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        p.save()
+        if kind != "group":
+            if selected:
+                p.fillRect(rect, color("selection"))
+            elif hovered:
+                p.fillRect(rect, color("hover"))
+        # On a hover or selected row muted grey is too faint (the design's rule).
+        muted = color("fg-strong") if (selected or hovered) else color("fg-muted")
+        text = rect.adjusted(ROW_PADDING if kind == "group" else 4, 0, -ROW_PADDING, 0)
+
+        if kind == "group":
+            p.setFont(self.group_font)
+            p.setPen(color("fg-muted"))
+            count = str(index.model().rowCount(index))
+            p.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                       count)
+            p.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       index.data())
+        elif kind == "element":
+            element = index.data(Qt.ItemDataRole.UserRole)
+            name = getattr(element, "name", "") or index.siblingAtColumn(2).data()
+            # The VR beside the number: an editor needs to know what it may type.
+            vr = index.siblingAtColumn(1).data() or ""
+            number = f"{vr}  {index.data()}" if vr else index.data()
+            value = index.siblingAtColumn(3).data() or ""
+            top = QRect(text.left(), rect.top() + 6, text.width(), 17)
+            bottom = QRect(text.left(), top.bottom() + 1, text.width(), 16)
+
+            p.setFont(self.number_font)
+            number_width = QFontMetrics(self.number_font).horizontalAdvance(number)
+            p.setPen(muted)
+            p.drawText(top, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                       number)
+            p.setFont(self.name_font)
+            name_rect = top.adjusted(0, 0, -(number_width + 8), 0)
+            p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       QFontMetrics(self.name_font).elidedText(
+                           name, Qt.TextElideMode.ElideRight, name_rect.width()))
+
+            brush = index.siblingAtColumn(3).data(Qt.ItemDataRole.ForegroundRole)
+            p.setPen(brush.color() if brush is not None else color("fg-strong"))
+            p.setFont(self.value_font)
+            p.drawText(bottom, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       QFontMetrics(self.value_font).elidedText(
+                           value, Qt.TextElideMode.ElideRight, bottom.width()))
+        else:
+            brush = index.data(Qt.ItemDataRole.ForegroundRole)
+            p.setPen(brush.color() if brush is not None else color("fg"))
+            p.setFont(self.name_font)
+            p.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       QFontMetrics(self.name_font).elidedText(
+                           index.data() or "", Qt.TextElideMode.ElideRight, text.width()))
+
+        p.setPen(QPen(color("border"), 1))
+        p.drawLine(rect.left(), rect.bottom(), rect.right(), rect.bottom())
+        p.restore()
+
+    def helpEvent(self, event, view, option, index):
+        """The whole value on hover, shown as written."""
+        if event.type() == QEvent.Type.ToolTip and _kind(index) == "element":
+            value = index.siblingAtColumn(3).data() or ""
+            QToolTip.showText(event.globalPos(), plain_tooltip(value), view)
+            return True
+        return super().helpEvent(event, view, option, index)
+
+
+def _kind(index) -> str:
+    """``group``, ``element`` or ``line`` (Item N, placeholder, error notes)."""
+    if index.data(GROUP_ROLE):
+        return "group"
+    if index.data(Qt.ItemDataRole.UserRole) is not None:
+        return "element"
+    if index.siblingAtColumn(1).data():          # an unreadable element: has a VR
+        return "element"
+    return "line"
 
 
 def _row_text(item: QTreeWidgetItem) -> str:
@@ -37,6 +171,28 @@ def _store_row_text(item: QTreeWidgetItem) -> None:
 
 def _descendant_count(item: QTreeWidgetItem) -> int:
     return sum(1 + _descendant_count(item.child(i)) for i in range(item.childCount()))
+
+
+def is_group(item: QTreeWidgetItem) -> bool:
+    """Whether *item* is a group's header row rather than an element's."""
+    return bool(item.data(0, GROUP_ROLE))
+
+
+def element_rows(tree: QTreeWidget) -> list[QTreeWidgetItem]:
+    """The top-level element rows, group by group, in the order shown.
+
+    The rows that sat at the top of the tree before it was grouped; a
+    placeholder or error row, which has no group, is one of them.
+    """
+    rows = []
+    root = tree.invisibleRootItem()
+    for i in range(root.childCount()):
+        item = root.child(i)
+        if is_group(item):
+            rows.extend(item.child(j) for j in range(item.childCount()))
+        else:
+            rows.append(item)
+    return rows
 
 
 class DicomTagTree(QTreeWidget):
@@ -62,9 +218,14 @@ class DicomTagTree(QTreeWidget):
         self.row_count = 0
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
-        self.setAlternatingRowColors(True)
+        self.setObjectName(themes.TAG_TREE)
         self.setRootIsDecorated(True)
-        self.setUniformRowHeights(True)
+        # Element rows are two lines and headings one, so heights vary.
+        self.setUniformRowHeights(False)
+        self.setIndentation(12)
+        self.setMouseTracking(True)         # for the hover wash
+        self.setHeaderHidden(True)
+        self.setItemDelegate(TagRowDelegate(self))
         self.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
         self._filter_text = ""      # the filter currently applied to the rows
         # Rows matching the filter in their own right, in document order, and
@@ -76,15 +237,20 @@ class DicomTagTree(QTreeWidget):
         # can find them: a row's brush is fixed when the row is made.
         self._dimmed = self.palette().mid().color()
 
+        # One drawn column, as wide as the panel; the rest are data.
         header = self.header()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        self.setColumnWidth(2, 240)
-
-        self.setFont(monospace_font(12))
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column in range(1, len(self.COLUMNS)):
+            self.setColumnHidden(column, True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.itemDoubleClicked.connect(self._on_double_click)
+
+    def drawRow(self, painter, option, index):
+        # A group heading's band runs the whole width, under its fold arrow too.
+        if index.data(GROUP_ROLE):
+            painter.fillRect(option.rect, themes.color("editor-bg"))
+        super().drawRow(painter, option, index)
 
     def changeEvent(self, event):
         if event.type() == QEvent.Type.PaletteChange:
@@ -112,9 +278,18 @@ class DicomTagTree(QTreeWidget):
             # with them rather than be left holding freed items.
             self._reset_matches()
             self.row_count = 0
-            root = self.invisibleRootItem()
+            # Top-level elements are listed under their group's heading, made
+            # as the first element of each group turns up.
+            groups: dict[str, QTreeWidgetItem] = {}
+
+            def root_for(tag) -> QTreeWidgetItem:
+                name = group_of(tag)
+                if name not in groups:
+                    groups[name] = self._group_item(name)
+                return groups[name]
         else:
-            root = parent_item
+            def root_for(_tag) -> QTreeWidgetItem:
+                return parent_item
 
         # Iterate via raw tag keys so a single malformed element (e.g. a DS
         # value containing ',' instead of '.') doesn't abort the whole tree.
@@ -128,7 +303,7 @@ class DicomTagTree(QTreeWidget):
                 item = QTreeWidgetItem([tag_text, "??", "<decode error>", f"<unreadable: {e}>"])
                 item.setForeground(3, QColor("red"))
                 _store_row_text(item)
-                root.addChild(item)
+                root_for(tag_key).addChild(item)
                 self.row_count += 1
                 continue
 
@@ -152,17 +327,29 @@ class DicomTagTree(QTreeWidget):
             # ...and the text the Value column does not show.
             self._store_search_text(item, element, value)
             _store_row_text(item)
-            root.addChild(item)
+            root_for(element.tag).addChild(item)
             self.row_count += 1
 
             self._add_sequence_items(item, element)
 
         if parent_item is None:
-            self.expandToDepth(0)
+            # Filled before they are added, so the view lays out each group once.
+            self.addTopLevelItems([groups[name] for name in GROUPS if name in groups])
+            # The groups and their elements open, sequences showing their items.
+            self.expandToDepth(1)
             # A fresh tree carries no filter, so it has no matches. Said out
             # loud, because the filter field is cleared with its signals
             # blocked on load and would otherwise leave a stale count behind.
             self._emit_matches()
+
+    @staticmethod
+    def _group_item(name: str) -> QTreeWidgetItem:
+        item = QTreeWidgetItem([name, "", "", ""])
+        item.setData(0, GROUP_ROLE, True)
+        # A heading matches nothing itself; it shows while one of its rows does.
+        item.setData(0, ROW_TEXT_ROLE, "")
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        return item
 
     def _add_sequence_items(self, item: QTreeWidgetItem, element):
         """Add an "Item N" node, and its elements, for each item of an SQ."""
