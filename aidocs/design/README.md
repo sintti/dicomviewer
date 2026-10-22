@@ -18,3 +18,8 @@ are read as their desktop equivalents.
 is checked against it (TC-THEME-05), so a change to the design's colours
 arrives as a change to this file, and the test says which code values to
 follow.
+
+`PACS_ACCESS.md` is step 17's record: what PACS access the viewer is built
+against (DICOMweb first, direct from the app, passwords in the operating
+system's credential store) and the questions for the product owner that
+steps 18 to 22 wait on.
