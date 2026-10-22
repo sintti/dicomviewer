@@ -29,8 +29,9 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
   toolbar's sun and moon button and remembered; the image stays on black in both
 - **File strip** — the folder's files as a row of square previews above the viewer,
   the open file ringed; click or press Space on one to open it, or step with the
-  Left and Right arrow keys. Pictures are made in the background, nearest the
-  open file first
+  Left and Right arrow keys. A counter shows `n / N`. Pictures are made in the
+  background for the squares in view, nearest the open file first, and kept, so
+  folders of thousands scroll freely
 - **App shell** — a 36px title bar holding the menus and controls, a 48px activity
   rail and a 24px status bar that stay put while files open; the status bar also
   shows the modality

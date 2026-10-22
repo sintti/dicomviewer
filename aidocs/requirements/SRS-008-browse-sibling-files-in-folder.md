@@ -30,7 +30,7 @@ reviewing a series.
 | AC-008-4 | Directories are excluded; only regular files are listed. |
 | AC-008-5 | The currently open file is always present in the list, even when its extension would otherwise exclude it. |
 | AC-008-6 | The list is sorted by a number-aware natural ordering of base names, so `file2` precedes `file10`. |
-| AC-008-7 | The toolbar displays the 1-based position of the open file and the list length as `n / N`. |
+| AC-008-7 | The file strip's right end (SRS-051; the toolbar before step 6) displays the 1-based position of the open file and the list length as `n / N`. |
 | AC-008-8 | The previous control is enabled only when the open file is not the first in the list; the next control only when it is not the last. |
 | AC-008-9 | Activating previous or next loads the adjacent file and updates the position indicator. |
 | AC-008-10 | The shortcuts Alt+Left and Alt+Right invoke previous and next respectively. |

@@ -35,6 +35,7 @@ TITLE_BAR = "titleBar"
 ACTIVITY_RAIL = "activityRail"
 FILE_STRIP = "fileStrip"
 FILE_STRIP_BODY = "fileStripBody"
+FILE_STRIP_COUNTER = "fileStripCounter"   # the strip's n / N
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -241,6 +242,10 @@ QScrollArea#{FILE_STRIP} {{
     background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
 }}
 QWidget#{FILE_STRIP_BODY} {{ background: {t['chrome-bg']}; }}
+QLabel#{FILE_STRIP_COUNTER} {{
+    background: {t['chrome-bg']}; color: {t['caption-fg']}; font-size: 11px;
+    border-left: 1px solid {t['border']};
+}}
 QScrollArea#{FILE_STRIP} QScrollBar:horizontal {{ height: 8px; background: transparent; }}
 QScrollArea#{FILE_STRIP} QScrollBar::handle:horizontal {{
     background: {t['border-strong']}; border-radius: 4px; min-width: 24px;

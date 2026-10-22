@@ -4,18 +4,25 @@ Previews are real buttons, so they take focus and name themselves to a screen
 reader. Each is a picture of the file's first frame with its name under it; the
 open file wears an accent ring. The pictures are made on a worker thread, nearest
 the open file first, so a folder of hundreds fills in without freezing the window.
+
+Only the squares in view, and a few either side, have a picture (step 6). A
+picture made once is kept in a cache, so scrolling back, or coming back to the
+folder, shows it at once rather than reading the file again. A counter at the
+strip's right end gives the open file's place in the folder, n / N.
 """
 
 from __future__ import annotations
 
 import os
+from collections import OrderedDict
 
 from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QFrame, QHBoxLayout, QScrollArea, QSizePolicy, QWidget,
+    QAbstractButton, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
+    QWidget,
 )
 
 from dicomviewer.diagnostics import get_logger
@@ -38,20 +45,70 @@ SCROLL_BAR_HEIGHT = 8
 RADIUS_SM = 3
 RADIUS_MD = 4
 CAPTION_GAP = 5
+#: The row's side margins and the gap between previews.
+ROW_MARGIN = 6
+ROW_SPACING = 4
+#: Previews either side of the visible ones that also get a picture, so a short
+#: scroll finds them ready.
+LOOKAHEAD = 6
+#: Pictures kept for the session. Each is about 74 KB, so this is about 30 MB.
+CACHE_SIZE = 400
+#: Wait after the last scroll step before asking for pictures, so dragging the
+#: scroll bar across a long folder does not start a read for every position.
+SCROLL_SETTLE_MS = 40
+#: The width set aside at the strip's right end for the n / N counter.
+COUNTER_WIDTH = 72
+
+
+class ThumbnailCache:
+    """The pictures made so far, by path; the least recently used go first.
+
+    ``None`` is kept too: a file found to have no picture is not read again.
+    """
+
+    MISSING = object()
+
+    def __init__(self, capacity: int = CACHE_SIZE):
+        self.capacity = capacity
+        self._items: OrderedDict[str, QImage | None] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __contains__(self, path: str) -> bool:
+        return path in self._items
+
+    def get(self, path: str):
+        """The picture for *path*, ``None`` for no picture, or :attr:`MISSING`."""
+        if path not in self._items:
+            return self.MISSING
+        self._items.move_to_end(path)
+        return self._items[path]
+
+    def put(self, path: str, image: QImage | None):
+        self._items[path] = image
+        self._items.move_to_end(path)
+        while len(self._items) > self.capacity:
+            self._items.popitem(last=False)
 
 
 class ThumbnailWorker(QThread):
-    """Makes the previews for a list of files, nearest the open one first."""
+    """Makes the previews for a list of files, nearest the open one first.
+
+    *indices* limits the work to those files; by default it is all of them.
+    """
 
     #: (generation, index, picture or None when the file shows no image)
     made = Signal(int, int, object)
 
-    def __init__(self, generation: int, paths: list[str], centre: int, size: int):
+    def __init__(self, generation: int, paths: list[str], centre: int, size: int,
+                 indices=None):
         super().__init__()
         self._generation = generation
         self._paths = paths
         self._size = size
-        self._order = sorted(range(len(paths)), key=lambda i: (abs(i - centre), i))
+        wanted = range(len(paths)) if indices is None else indices
+        self._order = sorted(wanted, key=lambda i: (abs(i - centre), i))
         self._cancelled = False
 
     def cancel(self):
@@ -98,6 +155,11 @@ class FilePreview(QAbstractButton):
     def has_image(self) -> bool:
         return self._image is not None
 
+    @property
+    def made(self) -> bool:
+        """Whether the preview shows its picture or its warning mark."""
+        return self._image is not None or self._failed
+
     def set_active(self, active: bool):
         if active != self._active:
             self._active = active
@@ -109,6 +171,13 @@ class FilePreview(QAbstractButton):
         self._image = image
         self._failed = image is None
         self.update()
+
+    def clear_image(self):
+        """Back to the quiet square: scrolled far out of view."""
+        if self.made:
+            self._image = None
+            self._failed = False
+            self.update()
 
     def sizeHint(self) -> QSize:
         return QSize(PREVIEW_WIDTH, STRIP_HEIGHT)
@@ -223,13 +292,7 @@ class FileStrip(QScrollArea):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
-        body = QWidget()
-        body.setObjectName(themes.FILE_STRIP_BODY)
-        body.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._row = QHBoxLayout(body)
-        self._row.setContentsMargins(6, 0, 6, 0)
-        self._row.setSpacing(4)
-        self._row.addStretch(1)
+        body, self._row = self._new_row()
         self.setWidget(body)
 
         self._previews: list[FilePreview] = []
@@ -237,6 +300,23 @@ class FileStrip(QScrollArea):
         self._current = -1
         self._generation = 0
         self._workers: list[ThumbnailWorker] = []
+        self._cache = ThumbnailCache()
+        #: The indices the newest worker was asked for, while it runs.
+        self._asked: tuple[int, ...] = ()
+
+        # The open file's place, n / N, in a margin kept at the right end; the
+        # window writes it (FolderNavMixin._update_nav_state).
+        self.counter = QLabel("", self)
+        self.counter.setObjectName(themes.FILE_STRIP_COUNTER)
+        self.counter.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.counter.setToolTip("Position of the open file within its folder")
+        self.counter.hide()
+
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.timeout.connect(self._refresh_pictures)
+        self.horizontalScrollBar().valueChanged.connect(
+            lambda _value: self._refresh_timer.start(SCROLL_SETTLE_MS))
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -247,6 +327,25 @@ class FileStrip(QScrollArea):
     @property
     def current_index(self) -> int:
         return self._current
+
+    @property
+    def cache(self) -> ThumbnailCache:
+        return self._cache
+
+    def visible_range(self) -> tuple[int, int]:
+        """The first and last index that should have a picture now.
+
+        The squares in the viewport and :data:`LOOKAHEAD` either side; worked
+        out from the fixed preview width, so it needs no widget geometry.
+        """
+        if not self._previews:
+            return 0, -1
+        step = PREVIEW_WIDTH + ROW_SPACING
+        left = self.horizontalScrollBar().value() - ROW_MARGIN
+        right = left + self.viewport().width()
+        first = max(0, left // step - LOOKAHEAD)
+        last = min(len(self._previews) - 1, right // step + LOOKAHEAD)
+        return first, last
 
     def set_files(self, paths: list[str], current: int):
         """Show *paths*, the open file at index *current* wearing the ring.
@@ -277,8 +376,8 @@ class FileStrip(QScrollArea):
     def stop(self):
         """Stop making previews and wait for the worker: the window is closing."""
         self._generation += 1
-        for worker in self._workers:
-            worker.cancel()
+        self._refresh_timer.stop()
+        self._cancel_workers()
         for worker in self._workers:
             worker.wait(5000)
         self._workers.clear()
@@ -287,28 +386,81 @@ class FileStrip(QScrollArea):
 
     def _rebuild(self, paths: list[str], current: int):
         self._generation += 1
-        for worker in self._workers:
-            worker.cancel()
-        for preview in self._previews:
-            self._row.removeWidget(preview)
-            preview.deleteLater()
-        self._previews = []
+        self._cancel_workers()
         self._paths = list(paths)
         self._current = -1
+        # The previews go into a new row, built before it is shown: shown one by
+        # one, a folder of two thousand took seconds to lay out. The old row,
+        # and its previews, go with it.
+        body, self._row = self._new_row()
+        self._previews = []
         for path in self._paths:
             preview = FilePreview(path)
             preview.clicked.connect(
                 lambda _checked=False, p=path: self.file_requested.emit(p))
             self._row.insertWidget(self._row.count() - 1, preview)
-            # Shown now rather than on the layout's next pass, so the open
-            # file's preview can take focus as soon as the list is built.
-            preview.show()
             self._previews.append(preview)
-        if self._paths:
-            self._start_worker(max(current, 0))
+        old = self.takeWidget()
+        self.setWidget(body)
+        if old is not None:
+            old.deleteLater()
+        # Laid out now rather than on the next pass, so the open file's preview
+        # can take focus as soon as the list is built.
+        body.layout().activate()
+        self.counter.setVisible(bool(self._paths))
+        self.setViewportMargins(0, 0, COUNTER_WIDTH if self._paths else 0, 0)
+        self._place_counter()
+        # Pictures once the strip has scrolled to the open file.
+        QTimer.singleShot(0, self._reveal_current)
 
-    def _start_worker(self, centre: int):
-        worker = ThumbnailWorker(self._generation, self._paths, centre, PREVIEW_SIZE)
+    @staticmethod
+    def _new_row() -> tuple[QWidget, QHBoxLayout]:
+        body = QWidget()
+        body.setObjectName(themes.FILE_STRIP_BODY)
+        body.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        row = QHBoxLayout(body)
+        row.setContentsMargins(ROW_MARGIN, 0, ROW_MARGIN, 0)
+        row.setSpacing(ROW_SPACING)
+        row.addStretch(1)
+        return body, row
+
+    def _cancel_workers(self):
+        for worker in self._workers:
+            worker.cancel()
+        self._asked = ()
+
+    def _refresh_pictures(self):
+        """Give the previews in range their pictures, and drop the rest.
+
+        A picture in the cache is shown at once; the others are asked of a new
+        worker, nearest the open file (or the middle of the view) first. A
+        worker already making exactly those is left to finish.
+        """
+        if not self._previews:
+            return
+        first, last = self.visible_range()
+        centre = self._current if first <= self._current <= last else (first + last) // 2
+        wanted = []
+        for index, preview in enumerate(self._previews):
+            if not first <= index <= last:
+                # Out of range the picture is let go; the cache may keep it.
+                preview.clear_image()
+            elif not preview.made:
+                cached = self._cache.get(preview.path)
+                if cached is ThumbnailCache.MISSING:
+                    wanted.append(index)
+                else:
+                    preview.set_image(cached)
+        if tuple(wanted) == self._asked and self._workers:
+            return
+        self._cancel_workers()
+        if wanted:
+            self._start_worker(centre, wanted)
+
+    def _start_worker(self, centre: int, indices: list[int]):
+        worker = ThumbnailWorker(self._generation, self._paths, centre, PREVIEW_SIZE,
+                                 indices)
+        self._asked = tuple(indices)
         worker.made.connect(self._on_made)
         worker.finished.connect(lambda w=worker: self._worker_done(w))
         # A strip destroyed without stop() (a test, an abandoned window) must
@@ -320,12 +472,17 @@ class FileStrip(QScrollArea):
     def _worker_done(self, worker: ThumbnailWorker):
         if worker in self._workers:
             self._workers.remove(worker)
+        if not self._workers:
+            self._asked = ()
         worker.deleteLater()
 
     def _on_made(self, generation: int, index: int, image):
         if generation != self._generation or not 0 <= index < len(self._previews):
             return
-        self._previews[index].set_image(image)
+        self._cache.put(self._paths[index], image)
+        first, last = self.visible_range()
+        if first <= index <= last:
+            self._previews[index].set_image(image)
 
     def _set_current(self, current: int):
         if current == self._current:
@@ -341,8 +498,16 @@ class FileStrip(QScrollArea):
         if 0 <= self._current < len(self._previews):
             self.widget().layout().activate()
             self.ensureWidgetVisible(self._previews[self._current], 40, 0)
+        self._refresh_pictures()
+
+    def _place_counter(self):
+        viewport = self.viewport().geometry()
+        self.counter.setGeometry(viewport.right() + 1, viewport.top(),
+                                 COUNTER_WIDTH, viewport.height())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # Narrowing the window can push the open file's preview out of sight.
+        self._place_counter()
+        # Narrowing the window can push the open file's preview out of sight,
+        # and widening it shows squares that have no picture yet.
         QTimer.singleShot(0, self._reveal_current)
