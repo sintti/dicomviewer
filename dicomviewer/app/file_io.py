@@ -261,6 +261,7 @@ class FileIoMixin:
         # patient name on screen is exactly the error the strip exists to catch.
         self.header_strip.load_dataset(self._dataset)
         self._show_title()
+        self.modality_label.setText(_modality(self._dataset))
         if source is not self.tag_tree and element is not None:
             self.tag_tree.refresh_element(element)
         # An edit can add or remove what an export would write (the encapsulated
@@ -285,7 +286,9 @@ class FileIoMixin:
         """Describe the open file in the status bar: path, size, top-level tags."""
         if not self.current_file or self._dataset is None:
             self.status_label.setText("")
+            self.modality_label.setText("")
             return
+        self.modality_label.setText(_modality(self._dataset))
         file_size = os.path.getsize(self.current_file)
         self.status_label.setText(
             f"{self.current_file}   |   {file_size:,} bytes   |   "
@@ -383,3 +386,13 @@ class FileIoMixin:
         # Into another folder or as a new file beside the old one, the sibling
         # list has changed; _scan_folder reads it again only if it has.
         self._scan_folder(path)
+
+
+def _modality(ds) -> str:
+    """The dataset's Modality, or nothing if it has none it can give."""
+    try:
+        return str(ds.get("Modality", "") or "").strip()
+    except Exception:
+        # Lenient reading lets an undecodable value through; the status bar
+        # says nothing rather than fail the load over it.
+        return ""

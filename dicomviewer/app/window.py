@@ -5,13 +5,16 @@ package -- file IO, export, folder navigation, the recent-files list and
 session state -- so that what is left here is construction and wiring.
 """
 
+import sys
+
 from PySide6.QtCore import Qt, QSettings, QSize, QTimer
 from PySide6.QtGui import (
     QAction, QActionGroup, QDragEnterEvent, QDropEvent, QKeySequence,
 )
 from PySide6.QtWidgets import (
-    QApplication, QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
-    QTabWidget, QToolBar, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
+    QSizePolicy, QSplitter, QStatusBar, QTabWidget, QToolBar, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
 from dicomviewer.app.document import Document
@@ -190,6 +193,44 @@ class DicomViewerApp(
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        # The shell: the title bar across the top, the activity rail down the
+        # left and the status bar along the bottom stay where they are whatever
+        # is open, so opening a file never moves the screen (redesign step 2).
+        self.title_bar = QToolBar("Title bar")
+        self.title_bar.setObjectName(themes.TITLE_BAR)
+        self.title_bar.setMovable(False)
+        self.title_bar.setFloatable(False)
+        self.title_bar.setIconSize(QSize(16, 16))
+        self.title_bar.setFixedHeight(themes.TITLE_BAR_HEIGHT)
+        layout.addWidget(self.title_bar)
+
+        # macOS keeps its menus in the screen's menu bar, where its users look
+        # for them; elsewhere they open the title bar, as the design draws it.
+        self._menubar = QMenuBar()
+        if sys.platform == "darwin":
+            self.setMenuBar(self._menubar)
+        else:
+            self.title_bar.addWidget(self._menubar)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        layout.addLayout(body, stretch=1)
+
+        # Empty until the panels it switches between exist: Explorer (step 16)
+        # and PACS (step 18) each add their button with their panel.
+        self.activity_rail = QWidget()
+        self.activity_rail.setObjectName(themes.ACTIVITY_RAIL)
+        self.activity_rail.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.activity_rail.setFixedWidth(themes.ACTIVITY_RAIL_WIDTH)
+        body.addWidget(self.activity_rail)
+
+        workspace = QVBoxLayout()
+        workspace.setContentsMargins(0, 0, 0, 0)
+        workspace.setSpacing(0)
+        body.addLayout(workspace, stretch=1)
+        layout = workspace
+
         # Orients the reader before they face three thousand elements, so it
         # sits above both panels rather than inside either.
         self.header_strip = HeaderSummaryStrip()
@@ -225,9 +266,15 @@ class DicomViewerApp(
         layout.addWidget(self._splitter)
 
         self.status_bar = QStatusBar()
+        self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
+        self.status_bar.setSizeGripEnabled(False)
         self.setStatusBar(self.status_bar)
         self.status_label = plain_label()
         self.status_bar.addWidget(self.status_label)
+        # The modality, read from the file, beside the file it belongs to.
+        self.modality_label = plain_label()
+        self.modality_label.setToolTip("Modality (0008,0060)")
+        self.status_bar.addWidget(self.modality_label)
 
         # Both modes say which one they are, at the quiet end of the status bar:
         # a session that is silent about it is a session in which "why is there
@@ -254,6 +301,15 @@ class DicomViewerApp(
         placeholder = QTreeWidgetItem(["Open a DICOM file to view its tags", "", "", ""])
         placeholder.setForeground(0, self.tag_tree.palette().mid())
         self.tag_tree.invisibleRootItem().addChild(placeholder)
+
+    def menuBar(self):
+        """The window's menus, wherever the platform shows them.
+
+        Overridden because outside macOS the menu bar lives in the title bar,
+        not in the slot QMainWindow keeps for it, and the base class would
+        make a second, empty one there if asked.
+        """
+        return self._menubar
 
     def _setup_menus(self):
         menubar = self.menuBar()
@@ -394,10 +450,10 @@ class DicomViewerApp(
         ProblemsDialog(self, dataset_context=self._dataset_context).exec()
 
     def _setup_toolbar(self):
-        toolbar = QToolBar("Main Toolbar")
-        toolbar.setMovable(False)
-        toolbar.setIconSize(QSize(18, 18))
-        self.addToolBar(toolbar)
+        # The file and filter controls sit in the title bar until the regions
+        # that take them over are built: the file strip (steps 4-5) and the
+        # tags panel (steps 7-9).
+        toolbar = self.title_bar
 
         open_btn = QAction("Open…", self)
         open_btn.setToolTip(

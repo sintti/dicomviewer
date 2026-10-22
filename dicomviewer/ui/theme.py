@@ -25,7 +25,14 @@ THEME_SETTING = "theme"
 #: Dark 2026 first, as the design system asks.
 DEFAULT_THEME = "dark"
 
+#: Region sizes from the design system's ``size`` tokens, in pixels.
+TITLE_BAR_HEIGHT = 36       # size-title-bar
+ACTIVITY_RAIL_WIDTH = 48    # size-rail
+STATUS_BAR_HEIGHT = 24      # size-status-bar
+
 #: Object names the style sheet gives a meaning to.
+TITLE_BAR = "titleBar"
+ACTIVITY_RAIL = "activityRail"
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -49,6 +56,7 @@ class Theme:
 DARK = Theme("dark", "Dark 2026", {
     "title-bg": "#191a1b",
     "title-fg": "#bfbfbf",
+    "rail-bg": "#191a1b",
     "chrome-bg": "#191a1b",      # panels, toolbar, tabs
     "editor-bg": "#121314",      # workspace: the tag tree
     "field-bg": "#1e1f20",
@@ -72,6 +80,7 @@ DARK = Theme("dark", "Dark 2026", {
 LIGHT = Theme("light", "Quiet Light", {
     "title-bg": "#c4b7d7",
     "title-fg": "#333333",
+    "rail-bg": "#ededf5",
     "chrome-bg": "#f2f2f2",
     "editor-bg": "#f5f5f5",
     "field-bg": "#ffffff",
@@ -190,8 +199,24 @@ QToolTip {{
     border: 1px solid {t['border-strong']};
 }}
 
-QStatusBar {{ background: {t['status-bg']}; color: {t['status-fg']}; }}
-QStatusBar QLabel {{ color: {t['status-fg']}; }}
+QToolBar#{TITLE_BAR} {{
+    background: {t['title-bg']}; border-bottom: 1px solid {t['border']};
+    padding: 0 8px;
+}}
+QToolBar#{TITLE_BAR} QLabel, QToolBar#{TITLE_BAR} QToolButton {{ color: {t['title-fg']}; }}
+QToolBar#{TITLE_BAR} QToolButton:disabled {{ color: {t['fg-muted']}; }}
+QToolBar#{TITLE_BAR} QMenuBar {{ background: transparent; color: {t['title-fg']}; }}
+QMenuBar::item {{ background: transparent; padding: 0 8px; border-radius: 4px; }}
+
+QWidget#{ACTIVITY_RAIL} {{
+    background: {t['rail-bg']}; border-right: 1px solid {t['border']};
+}}
+
+QStatusBar {{
+    background: {t['status-bg']}; color: {t['status-fg']};
+    border-top: 1px solid {t['border']}; font-size: 12px;
+}}
+QStatusBar QLabel {{ color: {t['status-fg']}; padding: 0 6px; }}
 QStatusBar::item {{ border: none; }}
 
 QSplitter::handle {{ background: {t['border']}; }}
