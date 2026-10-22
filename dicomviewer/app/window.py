@@ -5,6 +5,7 @@ package -- file IO, export, folder navigation, the recent-files list and
 session state -- so that what is left here is construction and wiring.
 """
 
+import os
 import sys
 
 from PySide6.QtCore import QEvent, Qt, QSettings, QSize, QTimer
@@ -12,7 +13,7 @@ from PySide6.QtGui import (
     QAction, QActionGroup, QDragEnterEvent, QDropEvent, QKeySequence,
 )
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
+    QApplication, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
     QSizePolicy, QStatusBar, QToolBar, QToolButton,
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -40,6 +41,7 @@ from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
+from dicomviewer.ui.explorer import ExplorerPanel
 from dicomviewer.ui.tool_rail import ToolRail
 from dicomviewer.version import APP_NAME as _APP_NAME
 
@@ -67,6 +69,9 @@ TOOLS_SIDES = (LEFT, RIGHT)
 TOOLS_SIDE_NAMES = {LEFT: "&Left", RIGHT: "&Right"}
 TOOLS_SIDE_SETTING = "tools_side"
 TOOLS_SHOWN_SETTING = "tools_shown"
+#: The folder chosen in the explorer, and whether the explorer is open.
+EXPLORER_ROOT_SETTING = "explorer_root"
+EXPLORER_SHOWN_SETTING = "explorer_shown"
 
 
 class DicomViewerApp(
@@ -131,6 +136,7 @@ class DicomViewerApp(
         self._restore_geometry()
         self._restore_layout()
         self._restore_tools()
+        self._restore_explorer()
         self.setAcceptDrops(True)
 
     # ── Session mode ──────────────────────────────────────────────────────────
@@ -214,6 +220,9 @@ class DicomViewerApp(
             self.tool_rail.paint_icons()
         if hasattr(self, "tools_toggle_action"):
             self._show_tools_toggle()
+        if hasattr(self, "explorer_toggle_action"):
+            self.explorer_toggle_action.setIcon(icon("panel-explorer", self._theme["fg"]))
+            self._paint_activity_icons()
         for count, action in getattr(self, "layout_actions", {}).items():
             action.setIcon(icon(LAYOUT_ICONS[count], self._theme["fg"]))
 
@@ -253,13 +262,33 @@ class DicomViewerApp(
         body.setSpacing(0)
         layout.addLayout(body, stretch=1)
 
-        # Empty until the panels it switches between exist: Explorer (step 16)
-        # and PACS (step 18) each add their button with their panel.
+        # Switches the side panel: Explorer (step 16), and PACS (step 18)
+        # adds its button with its panel.
         self.activity_rail = QWidget()
         self.activity_rail.setObjectName(themes.ACTIVITY_RAIL)
         self.activity_rail.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.activity_rail.setFixedWidth(themes.ACTIVITY_RAIL_WIDTH)
+        rail = QVBoxLayout(self.activity_rail)
+        rail.setContentsMargins(0, 4, 0, 4)
+        rail.setSpacing(0)
+        self.explorer_button = QToolButton()
+        self.explorer_button.setObjectName(themes.ACTIVITY_BUTTON)
+        self.explorer_button.setCheckable(True)
+        self.explorer_button.setFixedSize(themes.ACTIVITY_RAIL_WIDTH, 44)
+        self.explorer_button.setIconSize(QSize(22, 22))
+        self.explorer_button.setToolTip("Explorer")
+        self.explorer_button.setAccessibleName("Explorer")
+        self.explorer_button.clicked.connect(self.set_explorer_shown)
+        rail.addWidget(self.explorer_button)
+        rail.addStretch(1)
         body.addWidget(self.activity_rail)
+
+        # The folder tree, closed at first (step 16).
+        self.explorer = ExplorerPanel()
+        self.explorer.file_requested.connect(self.load_file)
+        self.explorer.open_folder_requested.connect(self.choose_explorer_folder)
+        self.explorer.hide()
+        body.addWidget(self.explorer)
 
         workspace = QVBoxLayout()
         workspace.setContentsMargins(0, 0, 0, 0)
@@ -527,6 +556,53 @@ class DicomViewerApp(
         self.set_tools_shown(
             self.settings.value(TOOLS_SHOWN_SETTING, True, type=bool), remember=False)
 
+    # ── The explorer (step 16) ───────────────────────────────────────────────
+
+    @property
+    def explorer_shown(self) -> bool:
+        return not self.explorer.isHidden()
+
+    def set_explorer_shown(self, shown: bool, remember: bool = True):
+        """Open or close the explorer, from the activity rail or the title bar."""
+        shown = bool(shown)
+        self.explorer.setVisible(shown)
+        self.explorer_button.setChecked(shown)
+        self.explorer_toggle_action.setChecked(shown)
+        if shown:
+            self._show_in_explorer()
+        if remember:
+            self.settings.setValue(EXPLORER_SHOWN_SETTING, shown)
+
+    def choose_explorer_folder(self):
+        """Ask for the folder to explore: the one the user gives access to."""
+        start = self.explorer.root or (
+            os.path.dirname(self.current_file) if self.current_file else "")
+        folder = QFileDialog.getExistingDirectory(self, "Open Folder", start)
+        if folder:
+            self.explorer.set_root(folder)
+            self.settings.setValue(EXPLORER_ROOT_SETTING, self.explorer.root)
+
+    def _show_in_explorer(self):
+        """Highlight the active slot's file; only while the explorer is open."""
+        if hasattr(self, "explorer") and self.explorer_shown:
+            self.explorer.show_file(self.active_slot.document.path)
+
+    def _paint_activity_icons(self):
+        """The rail's icons: rail-fg, and rail-fg-on for the open panel."""
+        drawn = icon("files", self._theme["rail-fg"], 22)
+        on = icon("files", self._theme["rail-fg-on"], 22)
+        for size in on.availableSizes():
+            for mode in (drawn.Mode.Normal, drawn.Mode.Active):
+                drawn.addPixmap(on.pixmap(size), mode, drawn.State.On)
+        self.explorer_button.setIcon(drawn)
+
+    def _restore_explorer(self):
+        root = self.settings.value(EXPLORER_ROOT_SETTING, "", type=str)
+        if root and os.path.isdir(root):
+            self.explorer.set_root(root)
+        self.set_explorer_shown(
+            self.settings.value(EXPLORER_SHOWN_SETTING, False, type=bool), remember=False)
+
     def _on_tool_chosen(self, tool: str):
         """One mouse tool for every slot: what a drag on any image does."""
         for slot in self.slots:
@@ -673,7 +749,13 @@ class DicomViewerApp(
         view_menu.addAction(collapse_all)
 
         view_menu.addSeparator()
-        # The title bar's toggle, also here for anyone who looks for it by name.
+        # The title bar's toggles, also here for anyone who looks for them.
+        self.explorer_toggle_action = QAction("&Explorer", self)
+        self.explorer_toggle_action.setCheckable(True)
+        self.explorer_toggle_action.setShortcut("Ctrl+Shift+E")
+        self.explorer_toggle_action.setToolTip("Hide or show the explorer")
+        self.explorer_toggle_action.triggered.connect(self.set_explorer_shown)
+        view_menu.addAction(self.explorer_toggle_action)
         self.tags_toggle_action = QAction("&Tags Panel", self)
         self.tags_toggle_action.setCheckable(True)
         self.tags_toggle_action.setChecked(True)
@@ -886,6 +968,7 @@ class DicomViewerApp(
 
         # Hides or shows the tags (step 8), beside the theme toggle as the
         # design's title bar has its panel toggles.
+        toolbar.addAction(self.explorer_toggle_action)
         toolbar.addAction(self.tags_toggle_action)
         toolbar.addAction(self.tools_toggle_action)
 

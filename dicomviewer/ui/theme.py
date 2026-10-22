@@ -28,11 +28,17 @@ DEFAULT_THEME = "dark"
 #: Region sizes from the design system's ``size`` tokens, in pixels.
 TITLE_BAR_HEIGHT = 36       # size-title-bar
 ACTIVITY_RAIL_WIDTH = 48    # size-rail
+SIDE_PANEL_WIDTH = 248      # size-side-panel
 STATUS_BAR_HEIGHT = 24      # size-status-bar
 
 #: Object names the style sheet gives a meaning to.
 TITLE_BAR = "titleBar"
 ACTIVITY_RAIL = "activityRail"
+ACTIVITY_BUTTON = "activityButton"
+EXPLORER = "explorer"
+EXPLORER_HEAD = "explorerHead"
+EXPLORER_LABEL = "explorerLabel"
+EXPLORER_TREE = "explorerTree"
 FILE_STRIP = "fileStrip"
 FILE_STRIP_BODY = "fileStripBody"
 FILE_STRIP_COUNTER = "fileStripCounter"   # the strip's n / N
@@ -70,6 +76,8 @@ DARK = Theme("dark", "Dark 2026", {
     "title-bg": "#191a1b",
     "title-fg": "#bfbfbf",
     "rail-bg": "#191a1b",
+    "rail-fg": "#8c8c8c",        # activity rail icons
+    "rail-fg-on": "#e6e6e6",     # the open panel's icon
     "chrome-bg": "#191a1b",      # panels, toolbar, tabs
     "editor-bg": "#121314",      # workspace: the tag tree
     "field-bg": "#1e1f20",
@@ -95,6 +103,8 @@ LIGHT = Theme("light", "Quiet Light", {
     "title-bg": "#c4b7d7",
     "title-fg": "#333333",
     "rail-bg": "#ededf5",
+    "rail-fg": "#6b6b6b",
+    "rail-fg-on": "#705697",
     "chrome-bg": "#f2f2f2",
     "editor-bg": "#f5f5f5",
     "field-bg": "#ffffff",
@@ -300,6 +310,31 @@ QWidget#{TOOL_RAIL}[side="left"] QToolButton#{TOOL_BUTTON}:checked {{
     border-right: none; border-left: 2px solid {t['accent']};
 }}
 QFrame#{TOOL_SEPARATOR} {{ background: {t['border']}; border: none; }}
+QToolButton#{ACTIVITY_BUTTON} {{
+    background: transparent; border: none; border-radius: 0; padding: 0;
+}}
+QToolButton#{ACTIVITY_BUTTON}:hover {{ background: {t['hover']}; }}
+QToolButton#{ACTIVITY_BUTTON}:checked {{
+    background: transparent; border-left: 2px solid {t['accent']};
+}}
+QToolButton#{ACTIVITY_BUTTON}:focus {{ border: 1px solid {t['accent']}; }}
+QWidget#{EXPLORER} {{
+    background: {t['chrome-bg']}; border: none; border-right: 1px solid {t['border']};
+}}
+QFrame#{EXPLORER_HEAD} {{ background: {t['chrome-bg']}; border: none; }}
+QLabel#{EXPLORER_LABEL} {{
+    color: {t['fg-muted']}; font-size: 11px;
+}}
+QTreeWidget#{EXPLORER_TREE} {{
+    background: {t['chrome-bg']}; color: {t['fg']}; border: none;
+    selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
+}}
+QTreeWidget#{EXPLORER_TREE}::item {{ height: 24px; border: none; }}
+QTreeWidget#{EXPLORER_TREE}::branch {{ image: none; border-image: none; }}
+QTreeWidget#{EXPLORER_TREE}::item:hover {{ background: {t['hover']}; }}
+QTreeWidget#{EXPLORER_TREE}::item:selected {{
+    background: {t['selection']}; color: {t['fg-strong']};
+}}
 QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
     background: {t['chrome-bg']};
 }}
