@@ -1,0 +1,130 @@
+"""The tool rail: the image tools in a narrow column beside the slots.
+
+Redesign step 14. The first group holds the mouse tools, window/level, zoom,
+pan and scroll, of which one is in force at a time and shown pressed. The
+second holds what is done at once to the active slot's image: rotate, flip,
+invert and reset. Each button names itself to a screen reader and says on
+hover what it does.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtWidgets import QFrame, QToolButton, QVBoxLayout, QWidget
+
+from dicomviewer.ui import theme as themes
+from dicomviewer.ui.icons import icon
+from dicomviewer.ui.image_panel import PAN, SCROLL, WINDOW, ZOOM
+
+#: Design system sizes: ``size-tool-rail``, and a ``dv-tool`` button's height.
+TOOL_RAIL_WIDTH = 44
+TOOL_HEIGHT = 34
+
+#: (tool, icon, name, what a drag does) for each mouse tool, in rail order.
+MOUSE_TOOLS = (
+    (WINDOW, "window-level", "Window/Level",
+     "Drag right to widen the window, down to raise the level"),
+    (ZOOM, "zoom", "Zoom", "Drag up to zoom in, down to zoom out; or use the wheel"),
+    (PAN, "pan", "Pan", "Drag to move a zoomed image"),
+    (SCROLL, "stack", "Scroll", "Drag up or down to step through the frames"),
+)
+#: (command, icon, name, what it does) for each one-off command.
+COMMANDS = (
+    ("rotate", "rotate", "Rotate", "Turn the image a quarter turn clockwise"),
+    ("flip", "flip", "Flip", "Mirror the image left to right"),
+    ("invert", "invert", "Invert", "Show the greys the other way round"),
+    ("reset", "reset", "Reset", "Back to the image as opened"),
+)
+
+
+class ToolRail(QWidget):
+    """A column of tool buttons; says which tool is chosen and what to do."""
+
+    #: The mouse tool now in force: one of the image panel's tools.
+    tool_chosen = Signal(str)
+    #: A command for the active slot's image: rotate, flip, invert or reset.
+    command = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName(themes.TOOL_RAIL)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setFixedWidth(TOOL_RAIL_WIDTH)
+        self.setAccessibleName("Tools")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 6, 0, 6)
+        layout.setSpacing(2)                        # space-2xs
+
+        self.tool_actions: dict[str, QAction] = {}
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        for tool, icon_name, name, hint in MOUSE_TOOLS:
+            action = QAction(name, self)
+            action.setCheckable(True)
+            action.setToolTip(f"{name}: {hint}")
+            action.setData(icon_name)
+            action.triggered.connect(lambda _checked, t=tool: self.tool_chosen.emit(t))
+            group.addAction(action)
+            self.tool_actions[tool] = action
+            layout.addWidget(self._button(action), alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.tool_actions[WINDOW].setChecked(True)
+
+        self.separator = QFrame()
+        self.separator.setObjectName(themes.TOOL_SEPARATOR)
+        self.separator.setFixedSize(24, 1)
+        layout.addSpacing(4)
+        layout.addWidget(self.separator, alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.addSpacing(4)
+
+        self.command_actions: dict[str, QAction] = {}
+        for name_id, icon_name, name, hint in COMMANDS:
+            action = QAction(name, self)
+            action.setToolTip(f"{name}: {hint}")
+            action.setData(icon_name)
+            action.triggered.connect(lambda _checked, c=name_id: self.command.emit(c))
+            self.command_actions[name_id] = action
+            layout.addWidget(self._button(action), alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1)
+        self.paint_icons()
+
+    @property
+    def tool(self) -> str:
+        """The mouse tool shown pressed."""
+        return next(t for t, a in self.tool_actions.items() if a.isChecked())
+
+    def set_tool(self, tool: str):
+        """Press *tool*'s button, as choosing it would, and say so."""
+        self.tool_actions[tool].setChecked(True)
+        self.tool_chosen.emit(tool)
+
+    @property
+    def buttons(self) -> list[QToolButton]:
+        return self.findChildren(QToolButton, themes.TOOL_BUTTON)
+
+    def _button(self, action: QAction) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName(themes.TOOL_BUTTON)
+        button.setDefaultAction(action)
+        button.setFixedSize(TOOL_RAIL_WIDTH, TOOL_HEIGHT)
+        button.setIconSize(QSize(16, 16))
+        button.setAccessibleName(action.text())
+        button.setAccessibleDescription(action.toolTip())
+        return button
+
+    def paint_icons(self):
+        """Draw the icons in the theme in force: muted, and strong when on."""
+        theme = themes.active_theme()
+        for action in [*self.tool_actions.values(), *self.command_actions.values()]:
+            drawn = icon(action.data(), theme["fg-muted"])
+            pressed = icon(action.data(), theme["fg-strong"])
+            for size in pressed.availableSizes():
+                for mode in (drawn.Mode.Normal, drawn.Mode.Active):
+                    drawn.addPixmap(pressed.pixmap(size), mode, drawn.State.On)
+            action.setIcon(drawn)
+
+    def changeEvent(self, event):
+        if event.type() == event.Type.PaletteChange:
+            self.paint_icons()
+        super().changeEvent(event)

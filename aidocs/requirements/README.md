@@ -105,6 +105,7 @@ a session may not be one.
 | [SRS-026](SRS-026-window-centre-and-width-controls.md) | Provide window centre and width controls | Implemented |
 | [SRS-027](SRS-027-derive-default-window-settings.md) | Derive default window settings | Deviation |
 | [SRS-028](SRS-028-fit-image-to-viewport.md) | Fit the displayed image to the viewport | Implemented |
+| [SRS-059](SRS-059-tool-rail.md) | Reach the image tools from a tool rail | Implemented |
 | [SRS-029](SRS-029-render-encapsulated-pdf.md) | Render encapsulated PDF documents | Deviation |
 
 ### Sector analysis
@@ -227,6 +228,8 @@ SRS-057 is step 12, the slot letters on the strip's previews; it is filed
 under *Folder navigation* with the strip it marks.
 SRS-058 is step 13, the four-slot and one-large-two-small layouts, filed
 beside SRS-056.
+SRS-059 is step 14, the tool rail; it is filed under *Image viewing*, since
+its tools change how the image is shown.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
