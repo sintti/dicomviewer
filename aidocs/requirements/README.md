@@ -142,6 +142,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-042](SRS-042-structured-logging-and-diagnostics.md) | Record what happened, and make it sendable | Implemented |
 | [SRS-043](SRS-043-viewing-and-editing-modes.md) | Separate viewing from editing | Implemented |
 | [SRS-044](SRS-044-check-for-and-install-updates.md) | Check for and install updates | Specified |
+| [SRS-047](SRS-047-colour-themes.md) | Draw the application in a dark or a light theme | Implemented |
 
 ## Unreachable code
 
@@ -189,6 +190,12 @@ from it: the PDF and PNG half of feature idea 10. It is filed under its own
 category because it is the first requirement whose output leaves the
 application, and it is deliberately outside SRS-043's gate — an export writes
 another file and never the open one, which is the rule it holds to instead.
+
+SRS-047 is the first requirement from the UI redesign plan (step 1, theme
+tokens and switch; the design sources are listed in
+[`../design/README.md`](../design/README.md)). It is filed under *Application
+behaviour* because a theme is a property of the whole application, not of any
+one panel.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

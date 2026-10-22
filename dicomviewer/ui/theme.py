@@ -1,0 +1,245 @@
+"""The two colour themes, Dark 2026 and Quiet Light, and how they are applied.
+
+The colours are the design system's tokens (``tokens.json`` in the DICOM
+Viewer design system), copied here by name so that a value checked against
+the design can be found by the same name in the code. They approximate VS
+Code's Dark 2026 and Quiet Light by eye; the design system records that, and a
+changed value needs its contrast checked again (4.5:1 for text, 3:1 for
+control borders and the focus ring).
+
+A theme is applied to the whole application at once: a palette, for what Qt
+draws itself, and one style sheet, for the regions the design names. Widgets
+take part by object name rather than by styling themselves, so a theme switch
+reaches every one of them in the same step and none keeps a colour of its own.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtGui import QColor, QPalette
+
+#: Where the chosen theme is remembered, in the application's settings.
+THEME_SETTING = "theme"
+
+#: Dark 2026 first, as the design system asks.
+DEFAULT_THEME = "dark"
+
+#: Object names the style sheet gives a meaning to.
+VIEWPORT = "viewport"            # pixel data surface: black in both themes
+VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
+HEADER_STRIP = "headerStrip"
+HEADER_CAPTION = "headerCaption"
+SECTOR_NOTE = "sectorNote"       # the note under a sector wheel
+MUTED_TEXT = "mutedText"         # secondary text on a panel or dialog
+
+
+@dataclass(frozen=True)
+class Theme:
+    id: str
+    name: str
+    colors: dict[str, str]
+
+    def __getitem__(self, token: str) -> str:
+        return self.colors[token]
+
+
+# Each token's use is in the design system; the short notes here are only
+# what the style sheet below relies on.
+DARK = Theme("dark", "Dark 2026", {
+    "title-bg": "#191a1b",
+    "title-fg": "#bfbfbf",
+    "chrome-bg": "#191a1b",      # panels, toolbar, tabs
+    "editor-bg": "#121314",      # workspace: the tag tree
+    "field-bg": "#1e1f20",
+    "border": "#2a2b2c",         # decorative dividers only
+    "border-strong": "#6e6e6e",  # control borders, 3:1
+    "fg": "#bfbfbf",
+    "fg-strong": "#e6e6e6",
+    "fg-muted": "#8c8c8c",
+    "selection": "#1f3a47",      # text on it is fg-strong
+    "accent": "#3994bc",         # focus ring and active markers, never small text
+    "btn-bg": "#26708f",
+    "btn-fg": "#ffffff",
+    "status-bg": "#191a1b",
+    "status-fg": "#bfbfbf",
+    "viewport": "#000000",
+    "overlay-fg": "#d6d6d6",
+    "hover": "rgba(127, 127, 127, 0.16)",
+    "pressed": "rgba(127, 127, 127, 0.28)",
+})
+
+LIGHT = Theme("light", "Quiet Light", {
+    "title-bg": "#c4b7d7",
+    "title-fg": "#333333",
+    "chrome-bg": "#f2f2f2",
+    "editor-bg": "#f5f5f5",
+    "field-bg": "#ffffff",
+    "border": "#d8d8e0",
+    "border-strong": "#8a8a96",
+    "fg": "#333333",
+    "fg-strong": "#1f1f1f",
+    "fg-muted": "#6b6b6b",
+    "selection": "#c4d9b1",
+    "accent": "#705697",
+    "btn-bg": "#705697",
+    "btn-fg": "#ffffff",
+    "status-bg": "#705697",
+    "status-fg": "#ffffff",
+    "viewport": "#000000",
+    "overlay-fg": "#d6d6d6",
+    "hover": "rgba(127, 127, 127, 0.16)",
+    "pressed": "rgba(127, 127, 127, 0.28)",
+})
+
+THEMES: dict[str, Theme] = {theme.id: theme for theme in (DARK, LIGHT)}
+
+
+def theme_named(theme_id) -> Theme:
+    """The theme *theme_id* names; the default for anything it does not."""
+    return THEMES.get(theme_id, THEMES[DEFAULT_THEME])
+
+
+def palette_for(theme: Theme) -> QPalette:
+    """The palette Qt draws its own parts with: scroll bars, sliders, checks."""
+    c = {name: QColor(value) for name, value in theme.colors.items()
+         if value.startswith("#")}
+    palette = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: c["chrome-bg"],
+        QPalette.ColorRole.WindowText: c["fg"],
+        QPalette.ColorRole.Base: c["editor-bg"],
+        QPalette.ColorRole.AlternateBase: c["chrome-bg"],
+        QPalette.ColorRole.Text: c["fg"],
+        QPalette.ColorRole.BrightText: c["fg-strong"],
+        QPalette.ColorRole.Button: c["chrome-bg"],
+        QPalette.ColorRole.ButtonText: c["fg"],
+        QPalette.ColorRole.Highlight: c["selection"],
+        QPalette.ColorRole.HighlightedText: c["fg-strong"],
+        QPalette.ColorRole.ToolTipBase: c["field-bg"],
+        QPalette.ColorRole.ToolTipText: c["fg-strong"],
+        QPalette.ColorRole.PlaceholderText: c["fg-muted"],
+        QPalette.ColorRole.Link: c["accent"],
+        # The bevel roles: the Fusion style draws frames and grooves with these.
+        # Mid doubles as the dimmed text colour (the tree's "Item i" rows), so
+        # it is the muted text token, which passes as text.
+        QPalette.ColorRole.Light: c["field-bg"],
+        QPalette.ColorRole.Midlight: c["border"],
+        QPalette.ColorRole.Mid: c["fg-muted"],
+        QPalette.ColorRole.Dark: c["border-strong"],
+        QPalette.ColorRole.Shadow: c["border-strong"],
+    }
+    for role, color in roles.items():
+        palette.setColor(role, color)
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text,
+                 QPalette.ColorRole.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, c["fg-muted"])
+    return palette
+
+
+def stylesheet_for(theme: Theme) -> str:
+    """The application style sheet: the regions and controls the design draws."""
+    t = theme
+    return f"""
+QToolBar {{
+    background: {t['chrome-bg']}; border: none;
+    border-bottom: 1px solid {t['border']}; spacing: 8px; padding: 2px 8px;
+}}
+QToolBar QLabel {{ color: {t['fg']}; }}
+QToolButton {{
+    color: {t['fg']}; background: transparent; border: none;
+    border-radius: 4px; padding: 3px 6px;
+}}
+QToolButton:hover {{ background: {t['hover']}; }}
+QToolButton:pressed, QToolButton:checked {{ background: {t['pressed']}; }}
+QToolButton:disabled {{ color: {t['fg-muted']}; }}
+QToolButton:focus {{ outline: none; border: 1px solid {t['accent']}; }}
+
+QLineEdit {{
+    background: {t['field-bg']}; color: {t['fg-strong']};
+    border: 1px solid {t['border-strong']}; border-radius: 4px; padding: 3px 6px;
+    selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
+}}
+QLineEdit:focus {{ border-color: {t['accent']}; }}
+
+QPushButton {{
+    background: transparent; color: {t['fg']};
+    border: 1px solid {t['border-strong']}; border-radius: 4px; padding: 4px 16px;
+}}
+QPushButton:hover {{ background: {t['hover']}; }}
+QPushButton:pressed {{ background: {t['pressed']}; }}
+QPushButton:default {{
+    background: {t['btn-bg']}; color: {t['btn-fg']}; border-color: {t['btn-bg']};
+}}
+QPushButton:focus {{ border: 2px solid {t['accent']}; padding: 3px 15px; }}
+QPushButton:disabled {{ color: {t['fg-muted']}; border-color: {t['border']}; }}
+
+QMenuBar {{ background: {t['title-bg']}; color: {t['title-fg']}; }}
+QMenuBar::item:selected {{ background: {t['hover']}; }}
+QMenu {{
+    background: {t['chrome-bg']}; color: {t['fg']};
+    border: 1px solid {t['border-strong']}; padding: 4px 0;
+}}
+QMenu::item {{ padding: 4px 24px 4px 20px; }}
+QMenu::item:selected {{ background: {t['selection']}; color: {t['fg-strong']}; }}
+QMenu::item:disabled {{ color: {t['fg-muted']}; }}
+QMenu::separator {{ height: 1px; background: {t['border']}; margin: 4px 8px; }}
+
+QToolTip {{
+    background: {t['field-bg']}; color: {t['fg-strong']};
+    border: 1px solid {t['border-strong']};
+}}
+
+QStatusBar {{ background: {t['status-bg']}; color: {t['status-fg']}; }}
+QStatusBar QLabel {{ color: {t['status-fg']}; }}
+QStatusBar::item {{ border: none; }}
+
+QSplitter::handle {{ background: {t['border']}; }}
+QSplitter::handle:horizontal {{ width: 1px; }}
+QSplitter::handle:vertical {{ height: 1px; }}
+
+QTreeView {{
+    background: {t['editor-bg']}; alternate-background-color: {t['chrome-bg']};
+    color: {t['fg']}; border: none;
+    selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
+}}
+QHeaderView::section {{
+    background: {t['chrome-bg']}; color: {t['fg-muted']}; padding: 4px 8px;
+    border: none; border-right: 1px solid {t['border']};
+    border-bottom: 1px solid {t['border']};
+}}
+
+QTabWidget::pane {{ border: none; border-top: 1px solid {t['border']}; }}
+QTabBar::tab {{
+    background: {t['chrome-bg']}; color: {t['fg-muted']}; padding: 6px 14px;
+    border: none; border-bottom: 2px solid transparent;
+}}
+QTabBar::tab:hover {{ background: {t['hover']}; }}
+QTabBar::tab:selected {{ color: {t['fg-strong']}; border-bottom-color: {t['accent']}; }}
+
+QFrame#{HEADER_STRIP} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{HEADER_CAPTION}, QLabel#{MUTED_TEXT} {{ color: {t['fg-muted']}; }}
+
+#{VIEWPORT}, #{VIEWPORT} > #qt_scrollarea_viewport {{ background: {t['viewport']}; }}
+QLabel#{VIEWPORT_TEXT} {{
+    background: transparent; color: {t['overlay-fg']}; font-size: 13px;
+}}
+QLabel#{SECTOR_NOTE} {{
+    background: transparent; color: {t['overlay-fg']}; font-size: 11px;
+}}
+"""
+
+
+def apply_theme(app, theme: Theme) -> None:
+    """Draw the whole of *app* in *theme*.
+
+    Fusion, because it is the style that draws from the palette on every
+    platform: the native macOS and Windows styles ignore much of it, and the
+    two themes would look like neither the design nor each other there.
+    """
+    if app.style().name().lower() != "fusion":
+        app.setStyle("Fusion")
+    app.setPalette(palette_for(theme))
+    app.setStyleSheet(stylesheet_for(theme))

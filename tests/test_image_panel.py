@@ -21,11 +21,13 @@ import numpy as np
 import pydicom
 import pytest
 from pydicom.dataelem import DataElement
+from PySide6.QtGui import QColor
 
 import main
 from dicomviewer.render import pdf as pdfmod
 from dicomviewer.render import pixmap as pixmapmod
 from dicomviewer.ui.image_panel import DicomImagePanel
+from dicomviewer.ui.theme import THEMES, VIEWPORT_TEXT
 from factory import (
     _apply_pixels,
     ds_encap_pdf,
@@ -164,7 +166,12 @@ def test_TC_IMG_06_no_pixel_data_cannot_render(qtbot):
 def test_TC_IMG_07_placeholder_before_any_load(qtbot):
     p = _panel(qtbot)
     assert p._image_label.text() == "Open a DICOM file\nto view its image"
-    assert "gray" in p._image_label.styleSheet()
+    # Grey from the theme (SRS-047): drawn as viewport text, whose colour is
+    # the neutral overlay grey in both themes.
+    assert p._image_label.objectName() == VIEWPORT_TEXT
+    for theme in THEMES.values():
+        grey = QColor(theme["overlay-fg"])
+        assert grey.red() == grey.green() == grey.blue()
 
 
 # ── TC-IMG-08 ─────────────────────────────────────────────
@@ -724,7 +731,12 @@ def test_TC_IMG_49_resize_with_no_frame_no_raise(qtbot):
 
 def test_TC_IMG_50_placeholder_styling_removed_after_frame(qtbot):
     p = _panel(qtbot)
-    assert "gray" in p._image_label.styleSheet()
+    # Grey from the theme (SRS-047): drawn as viewport text, whose colour is
+    # the neutral overlay grey in both themes.
+    assert p._image_label.objectName() == VIEWPORT_TEXT
+    for theme in THEMES.values():
+        grey = QColor(theme["overlay-fg"])
+        assert grey.red() == grey.green() == grey.blue()
     p.load_dataset(ds_monochrome2())
     assert p._image_label.styleSheet() == ""
 

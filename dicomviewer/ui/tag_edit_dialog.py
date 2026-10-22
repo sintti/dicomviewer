@@ -14,6 +14,7 @@ from dicomviewer.core.values import (
 )
 from dicomviewer.platform import monospace_font
 from dicomviewer.ui.plain_text import plain_label
+from dicomviewer.ui.theme import MUTED_TEXT
 
 
 class TagEditDialog(QDialog):
@@ -49,7 +50,7 @@ class TagEditDialog(QDialog):
             except Exception:
                 size = 0
             lbl = QLabel(f"Binary data ({size:,} bytes) — not editable")
-            lbl.setStyleSheet("color: gray;")
+            lbl.setObjectName(MUTED_TEXT)
             layout.addWidget(lbl)
 
         elif vr == "SQ":

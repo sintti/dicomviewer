@@ -25,6 +25,7 @@ from dicomviewer.render.pixmap import (
     window_value,
 )
 from dicomviewer.ui.plain_text import plain_label
+from dicomviewer.ui.theme import VIEWPORT, VIEWPORT_TEXT
 
 log = get_logger(__name__)
 
@@ -60,7 +61,9 @@ class DicomImagePanel(QWidget):
 
         self._image_label = plain_label("Open a DICOM file\nto view its image")
         self._image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._image_label.setStyleSheet("color: gray; font-size: 13px;")
+        # Drawn on the pixel area, which is black in either theme.
+        self._image_label.setObjectName(VIEWPORT_TEXT)
+        self._scroll.setObjectName(VIEWPORT)
         self._scroll.setWidget(self._image_label)
         root.addWidget(self._scroll, stretch=1)
 
@@ -136,7 +139,6 @@ class DicomImagePanel(QWidget):
         self._wl_widget.setVisible(False)
         self._image_label.setPixmap(QPixmap())
         self._image_label.setText(message)
-        self._image_label.setStyleSheet("color: gray; font-size: 13px;")
 
     def clear(self):
         self._raw_frames = []
@@ -146,7 +148,6 @@ class DicomImagePanel(QWidget):
         self._is_color = False
         self._image_label.setPixmap(QPixmap())
         self._image_label.setText("No image data")
-        self._image_label.setStyleSheet("color: gray; font-size: 13px;")
         self._nav_widget.setVisible(False)
         self._wl_widget.setVisible(False)
 
@@ -272,7 +273,6 @@ class DicomImagePanel(QWidget):
             self._image_label.setPixmap(QPixmap())
             self._image_label.setText(
                 f"Frame {self._current_frame + 1} could not be rendered:\n{e}")
-            self._image_label.setStyleSheet("color: gray; font-size: 13px;")
             self._image_label.adjustSize()
             return
         avail = self._scroll.viewport().size()
@@ -282,7 +282,6 @@ class DicomImagePanel(QWidget):
             Qt.TransformationMode.SmoothTransformation,
         )
         self._image_label.setText("")
-        self._image_label.setStyleSheet("")
         self._image_label.setPixmap(scaled)
         self._image_label.resize(scaled.size())
 
