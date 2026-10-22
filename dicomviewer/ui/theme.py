@@ -33,6 +33,8 @@ STATUS_BAR_HEIGHT = 24      # size-status-bar
 #: Object names the style sheet gives a meaning to.
 TITLE_BAR = "titleBar"
 ACTIVITY_RAIL = "activityRail"
+FILE_STRIP = "fileStrip"
+FILE_STRIP_BODY = "fileStripBody"
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -65,6 +67,7 @@ DARK = Theme("dark", "Dark 2026", {
     "fg": "#bfbfbf",
     "fg-strong": "#e6e6e6",
     "fg-muted": "#8c8c8c",
+    "caption-fg": "#a0a0a0",     # captions under inactive file previews
     "selection": "#1f3a47",      # text on it is fg-strong
     "accent": "#3994bc",         # focus ring and active markers, never small text
     "btn-bg": "#26708f",
@@ -89,6 +92,7 @@ LIGHT = Theme("light", "Quiet Light", {
     "fg": "#333333",
     "fg-strong": "#1f1f1f",
     "fg-muted": "#6b6b6b",
+    "caption-fg": "#4a4a4a",
     "selection": "#c4d9b1",
     "accent": "#705697",
     "btn-bg": "#705697",
@@ -102,6 +106,27 @@ LIGHT = Theme("light", "Quiet Light", {
 })
 
 THEMES: dict[str, Theme] = {theme.id: theme for theme in (DARK, LIGHT)}
+
+
+_active: Theme = THEMES[DEFAULT_THEME]
+
+
+def active_theme() -> Theme:
+    """The theme the application is drawn in now, for widgets that paint themselves."""
+    return _active
+
+
+def color(token: str, theme: Theme | None = None) -> QColor:
+    """The colour of *token* in *theme* (the active one by default).
+
+    Handles the ``rgba(r, g, b, a)`` washes (``hover``, ``pressed``) as well as
+    hex, since a custom-painted widget cannot hand those to the style sheet.
+    """
+    value = (theme or _active)[token]
+    if value.startswith("rgba"):
+        r, g, b, a = (float(part) for part in value[5:-1].split(","))
+        return QColor(int(r), int(g), int(b), round(a * 255))
+    return QColor(value)
 
 
 def theme_named(theme_id) -> Theme:
@@ -212,6 +237,18 @@ QWidget#{ACTIVITY_RAIL} {{
     background: {t['rail-bg']}; border-right: 1px solid {t['border']};
 }}
 
+QScrollArea#{FILE_STRIP} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QWidget#{FILE_STRIP_BODY} {{ background: {t['chrome-bg']}; }}
+QScrollArea#{FILE_STRIP} QScrollBar:horizontal {{ height: 8px; background: transparent; }}
+QScrollArea#{FILE_STRIP} QScrollBar::handle:horizontal {{
+    background: {t['border-strong']}; border-radius: 4px; min-width: 24px;
+}}
+QScrollArea#{FILE_STRIP} QScrollBar::add-line, QScrollArea#{FILE_STRIP} QScrollBar::sub-line {{
+    width: 0; height: 0;
+}}
+
 QStatusBar {{
     background: {t['status-bg']}; color: {t['status-fg']};
     border-top: 1px solid {t['border']}; font-size: 12px;
@@ -264,6 +301,8 @@ def apply_theme(app, theme: Theme) -> None:
     platform: the native macOS and Windows styles ignore much of it, and the
     two themes would look like neither the design nor each other there.
     """
+    global _active
+    _active = theme
     if app.style().name().lower() != "fusion":
         app.setStyle("Fusion")
     app.setPalette(palette_for(theme))

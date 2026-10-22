@@ -27,6 +27,9 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 - **Save** — in an editing session, Cmd/Ctrl+S writes edits back to the original file
 - **Themes** — Dark 2026 and Quiet Light, switched from View → Theme or the
   toolbar's sun and moon button and remembered; the image stays on black in both
+- **File strip** — the folder's files as a row of square previews above the viewer,
+  the open file ringed; click or press Space on one to open it. Pictures are made
+  in the background, nearest the open file first
 - **App shell** — a 36px title bar holding the menus and controls, a 48px activity
   rail and a 24px status bar that stay put while files open; the status bar also
   shows the modality
@@ -304,10 +307,10 @@ script prints Apple's log, which lists each offending file.
 pip install -r requirements-windows.txt
 
 :: Folder distribution  (recommended — fast startup, easy to zip & share)
-pyinstaller dicomviewer.spec --distpath dist\windows --noconfirm
+python -m PyInstaller dicomviewer.spec --distpath dist\windows --noconfirm
 
 :: Single-file .exe  (slower startup — self-extracts to a temp folder)
-pyinstaller dicomviewer.spec --onefile --windowed --name "DICOM Viewer" --distpath dist\windows --noconfirm
+python -m PyInstaller dicomviewer.spec --onefile --windowed --name "DICOM Viewer" --distpath dist\windows --noconfirm
 ```
 
 ### Using the build script

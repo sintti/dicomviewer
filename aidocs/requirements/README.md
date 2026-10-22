@@ -55,6 +55,7 @@ acceptance criteria are the definition of done.
 |---|---|---|
 | [SRS-008](SRS-008-browse-sibling-files-in-folder.md) | Browse sibling DICOM files in the containing folder | Implemented |
 | [SRS-009](SRS-009-protect-unsaved-edits-on-switch.md) | Protect unsaved edits when switching files | Deviation |
+| [SRS-049](SRS-049-file-strip.md) | Show the folder's files as a strip of square previews | Implemented |
 
 ### Tag browsing
 
@@ -199,6 +200,9 @@ behaviour* because a theme is a property of the whole application, not of any
 one panel.
 
 SRS-048 is step 2 of the same plan, the frame the later steps build inside.
+Step 3 (read the folder) needed no new requirement: SRS-008 already lists the
+folder, and gained AC-008-14 for scale. SRS-049 is step 4, the file strip, filed
+under *Folder navigation* because it is a second view of SRS-008's list.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

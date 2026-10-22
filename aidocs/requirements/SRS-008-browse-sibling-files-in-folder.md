@@ -37,6 +37,7 @@ reviewing a series.
 | AC-008-11 | If the containing folder cannot be listed, the list degrades to the open file alone and the navigation controls are disabled. |
 | AC-008-12 | The folder is read with one directory listing that carries each entry's type, with no per-file check. The listing is reused while the folder's modified time is unchanged and it is under 10 seconds old, so stepping through a folder moves the position without reading it again; a file added to the folder appears on the next step after its modified time changes, or at most 10 seconds later. |
 | AC-008-13 | Previous or next steps past a file that cannot be read: it is reported per SRS-007 and the next file in the same direction is opened. File names are sorted by their ASCII digit runs only, so a name containing a character such as `²` sorts as text instead of stopping the listing. (Audit P3 item 24; TC-ROB-01, TC-ROB-02.) |
+| AC-008-14 | A folder of thousands of files is listed from the one directory read: no file in it is opened to be listed, and the listing of 2,000 files takes well under two seconds. (UI redesign step 3; TC-FOLDER-20.) |
 
 ## Traceability
 

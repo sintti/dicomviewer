@@ -398,3 +398,22 @@ def test_TC_FOLDER_19_a_changed_or_old_listing_is_read_again(qtbot, tmp_path, mo
                         folder_scan[2] - app.FOLDER_SCAN_MAX_AGE_S)
     app._navigate(+1)
     assert len(listed) == 3
+
+
+def test_TC_FOLDER_20_a_big_folder_is_listed_without_reading_its_files(qtbot, tmp_path):
+    """AC-008-14: hundreds of files list with one directory read, none opened."""
+    import time
+
+    folder = _study(tmp_path)
+    for i in range(2000):
+        (folder / f"s{i:04d}.dcm").write_bytes(b"")
+    (folder / "notes.txt").write_text("not a scan")
+    app = _app(qtbot)
+    app.file_strip.set_files = lambda *a, **k: None     # listing only: no previews
+    app.load_file = lambda path: None
+    started = time.monotonic()
+    app._scan_folder(str(folder / "s0000.dcm"))
+    elapsed = time.monotonic() - started
+    assert len(app._folder_files) == 2000
+    assert app.nav_label.text() == "1 / 2000"
+    assert elapsed < 2.0

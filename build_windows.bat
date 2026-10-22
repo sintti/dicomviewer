@@ -43,9 +43,13 @@ if exist build        rmdir /s /q build
 :: ── Build ────────────────────────────────────────────────────────────────────
 echo [3/4] Building with PyInstaller...
 
+:: Run through Python, not as a bare "pyinstaller": pip puts that command in a
+:: Scripts folder that is often not on PATH, and the build then fails with
+:: "'pyinstaller' is not recognized" after everything else has succeeded.
+
 if %ONEFILE%==1 (
     echo        Mode: single-file executable
-    pyinstaller dicomviewer.spec ^
+    python -m PyInstaller dicomviewer.spec ^
         --onefile ^
         --windowed ^
         --name "DICOM Viewer" ^
@@ -55,7 +59,7 @@ if %ONEFILE%==1 (
     echo        Mode: folder distribution  (recommended - faster startup)
     :: No --windowed here: the spec already sets console=False, and since
     :: PyInstaller 6 a spec file refuses command-line options of its own.
-    pyinstaller dicomviewer.spec ^
+    python -m PyInstaller dicomviewer.spec ^
         --distpath dist\windows ^
         --noconfirm
 )

@@ -32,6 +32,7 @@ from dicomviewer.platform import key_hint
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui import theme as themes
+from dicomviewer.ui.file_strip import FileStrip
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.image_panel import DicomImagePanel
@@ -230,6 +231,13 @@ class DicomViewerApp(
         workspace.setSpacing(0)
         body.addLayout(workspace, stretch=1)
         layout = workspace
+
+        # The folder's files as square previews, above the viewer (step 4).
+        # Always there, empty until a file is open, so opening one does not
+        # push the viewer down.
+        self.file_strip = FileStrip()
+        self.file_strip.file_requested.connect(self.load_file)
+        layout.addWidget(self.file_strip)
 
         # Orients the reader before they face three thousand elements, so it
         # sits above both panels rather than inside either.
