@@ -21,19 +21,24 @@ class SessionMixin:
         else:
             self.resize(1400, 800)
 
-        # Each slot's image | tags split is its own, slot A's under the key it
-        # always had.
-        for index, slot in enumerate(self.slots):
-            splitter_state = self.settings.value(slot.setting(SPLITTER_KEY))
-            if splitter_state:
-                slot.splitter.restoreState(splitter_state)
-            else:
-                # The tags panel at its design width, the image taking the
-                # rest. Sized before the first layout, so from the window,
-                # less the rail; a second slot shares the width with the first.
-                total = (self.width() - ACTIVITY_RAIL_WIDTH) // (1 if index == 0 else 2)
-                slot.splitter.setSizes([total - TAGS_PANEL_WIDTH, TAGS_PANEL_WIDTH])
-        self._restore_tags_state()
+        for slot in self.slots:
+            self._restore_slot(slot)
+
+    def _restore_slot(self, slot):
+        """Put *slot*'s image | tags split and tags as a previous session left them.
+
+        Each slot's are its own, slot A's under the keys they always had.
+        """
+        splitter_state = self.settings.value(slot.setting(SPLITTER_KEY))
+        if splitter_state:
+            slot.splitter.restoreState(splitter_state)
+        else:
+            # The tags panel at its design width, the image taking the rest.
+            # Sized before the first layout, so from the window, less the
+            # rail; every slot but the first shares the width with another.
+            total = (self.width() - ACTIVITY_RAIL_WIDTH) // (1 if slot is self.slots[0] else 2)
+            slot.splitter.setSizes([total - TAGS_PANEL_WIDTH, TAGS_PANEL_WIDTH])
+        self._restore_tags_state(slot)
 
     def _save_session_layout(self):
         self.settings.setValue("geometry", self.saveGeometry())

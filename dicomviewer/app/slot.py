@@ -5,7 +5,9 @@ document (the dataset, where it lives, whether it has unsaved edits), the
 image with its frame and window/level, the sector analysis, and the tags with
 their panel and its open, rail or hidden state. Step 11 puts two of them side
 by side. Each then wears a header naming its letter and file; the active one,
-which the file strip loads into, carries the accent line along its top.
+which the file strip loads into, carries the accent line along its top. Step
+13 adds four in a 2 by 2 grid, and one large beside two small; a window too
+narrow for two columns stacks them in one.
 
 What is not a slot's stays the window's: the title bar, the file strip, the
 header strip, the status bar, and the tag filter, which applies to every slot
@@ -19,8 +21,8 @@ import os
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import (
-    QAbstractButton, QHBoxLayout, QSizePolicy, QSplitter, QTabWidget,
-    QVBoxLayout, QWidget,
+    QAbstractButton, QFrame, QGridLayout, QHBoxLayout, QScrollArea, QSizePolicy,
+    QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from dicomviewer.app.document import Document
@@ -37,6 +39,35 @@ SLOT_LETTERS = ("A", "B", "C", "D")
 
 #: Design system size ``size-slot-header``.
 SLOT_HEADER_HEIGHT = 32
+
+#: Each layout, by how many slots it shows: where each slot goes, as (row,
+#: column, rows spanned), and how the columns share the width. 3 is one
+#: large slot beside two small ones, the large one three fifths wide: near
+#: the ``layout-1-2`` icon's 7 to 4, and leaving the small ones room for an
+#: image beside their tags.
+GRIDS = {
+    1: ([(0, 0, 1)], (1,)),
+    2: ([(0, 0, 1), (0, 1, 1)], (1, 1)),
+    4: ([(0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1)], (1, 1)),
+    3: ([(0, 0, 2), (0, 1, 1), (1, 1, 1)], (3, 2)),
+}
+#: A column narrower than this leaves too little beside the tags to see, so
+#: the slots stack in one column instead.
+SLOT_MIN_WIDTH = 560
+#: Stacked, each slot is at least this tall, room for its header, tabs, an
+#: image worth looking at and the window/level sliders; the column scrolls.
+STACKED_MIN_HEIGHT = 360
+
+
+class KeyPassingScrollArea(QScrollArea):
+    """A scroll area that leaves the keys to the window.
+
+    A scroll area spends the arrow keys on scrolling whenever a child passes
+    them up, and Left and Right are the window's, to switch files (step 5).
+    """
+
+    def keyPressEvent(self, event):
+        event.ignore()
 
 
 class SlotHeader(QAbstractButton):
@@ -159,7 +190,14 @@ class Slot(QWidget):
         self.image_panel = DicomImagePanel()
         self.tabs.addTab(self.image_panel, "Image")
         self.sector_panel = SectorPanel(editable=editable)
-        self.tabs.addTab(self.sector_panel, "Sector Analysis")
+        # The wheels need more height than a small slot has (step 13): they
+        # scroll there rather than make every slot as tall as they are.
+        sectors = KeyPassingScrollArea()
+        sectors.setObjectName(themes.VIEWPORT)
+        sectors.setFrameShape(QFrame.Shape.NoFrame)
+        sectors.setWidgetResizable(True)
+        sectors.setWidget(self.sector_panel)
+        self.tabs.addTab(sectors, "Sector Analysis")
         self.splitter.addWidget(self.tabs)
 
         self.tag_tree = DicomTagTree(editable=editable)
@@ -217,3 +255,81 @@ class Slot(QWidget):
             except Exception:
                 series = ""     # a value lenient reading let through undecoded
         self.header.show_file(name, series)
+
+
+class SlotGrid(KeyPassingScrollArea):
+    """The slots on screen, arranged as the layout says, a border between them.
+
+    A scroll area, so that slots stacked in one column on a short window
+    scroll rather than make the window taller than the screen.
+    """
+
+    def __init__(self, slots: list[Slot], parent=None):
+        super().__init__(parent)
+        self.slots = slots
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        body.setObjectName(themes.SLOT_GRID)
+        body.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._grid = QGridLayout(body)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(1)
+        self.setWidget(body)
+        self.layout_count = 1
+        #: Whether the slots are in one column because the window is narrow.
+        self.stacked = False
+        for slot in slots:
+            self.adopt(slot)
+
+    def adopt(self, slot: Slot):
+        """Make *slot* the grid's, hidden until a layout shows it.
+
+        Owned by the grid whether or not a layout has placed it, so that a
+        slot no layout has shown yet goes with the window rather than outlive
+        it as a window of its own.
+        """
+        slot.setParent(self.widget())
+        slot.hide()
+
+    def arrange(self, count: int):
+        """Show the first *count* slots in the grid for that many."""
+        self.layout_count = count
+        self._place()
+
+    def _would_stack(self) -> bool:
+        columns = len(GRIDS[self.layout_count][1])
+        return columns > 1 and self.width() < columns * SLOT_MIN_WIDTH
+
+    def _place(self):
+        cells, stretches = GRIDS[self.layout_count]
+        self.stacked = self._would_stack()
+        for slot in self.slots:
+            self._grid.removeWidget(slot)
+        for i in range(len(self.slots)):
+            self._grid.setRowStretch(i, 0)
+            self._grid.setColumnStretch(i, 0)
+        for index, slot in enumerate(self.slots):
+            if index >= len(cells):
+                slot.hide()
+                continue
+            row, column, span = (index, 0, 1) if self.stacked else cells[index]
+            # Stacked, the slots would share the height until none was of
+            # use: they keep a useful height and the column scrolls instead.
+            slot.setMinimumHeight(STACKED_MIN_HEIGHT if self.stacked else 0)
+            self._grid.addWidget(slot, row, column, span, 1)
+            self._grid.setRowStretch(row, 1)
+            self._grid.setColumnStretch(column, 1 if self.stacked else stretches[column])
+            slot.show()
+
+    def reveal(self, slot: Slot):
+        """Scroll *slot* into view, if the column has scrolled it out."""
+        if self.stacked and slot.isVisible():
+            self.widget().layout().activate()
+            self.ensureWidgetVisible(slot, 0, 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._would_stack() != self.stacked:
+            self._place()

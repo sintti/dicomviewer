@@ -153,6 +153,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-048](SRS-048-app-shell.md) | Keep the title bar, activity rail and status bar in place | Implemented |
 | [SRS-055](SRS-055-slot-model.md) | Hold a file and its views in one slot | Implemented |
 | [SRS-056](SRS-056-two-slots.md) | Show two files side by side | Implemented |
+| [SRS-058](SRS-058-four-slots-and-one-large.md) | Show four files, or one large beside two small | Implemented |
 
 ## Unreachable code
 
@@ -224,6 +225,8 @@ SRS-056 is step 11, the second slot beside the first, with the layout
 switcher and the slot headers; it is filed beside SRS-055.
 SRS-057 is step 12, the slot letters on the strip's previews; it is filed
 under *Folder navigation* with the strip it marks.
+SRS-058 is step 13, the four-slot and one-large-two-small layouts, filed
+beside SRS-056.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

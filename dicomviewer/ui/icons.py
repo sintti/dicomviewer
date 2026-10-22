@@ -22,6 +22,8 @@ PATHS = {
     "panel-tags": "M2 2.5h12v11H2zM9.5 2.5v11",
     "layout-1": "M2.5 2.5h11v11h-11z",
     "layout-2": "M2.5 2.5h11v11h-11zM8 2.5v11",
+    "layout-4": "M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11",
+    "layout-1-2": "M2.5 2.5h11v11h-11zM9.5 2.5v11M9.5 8h4",
 }
 
 

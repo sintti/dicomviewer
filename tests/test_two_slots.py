@@ -71,7 +71,7 @@ def test_TC_TWO_01_layout_switcher_offers_one_and_two(qtbot):
         assert action in layout_menu.actions()
         assert action.isCheckable() and not action.icon().isNull()
     assert one.isChecked() and not two.isChecked()
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     assert a_slot.isVisible() and not b_slot.isVisible()
     assert not a_slot.header.isVisible()
 
@@ -89,7 +89,7 @@ def test_TC_TWO_01_layout_switcher_offers_one_and_two(qtbot):
     assert again.slot_layout == 2 and again.layout_actions[2].isChecked()
     assert again.slots[1].isVisible()
     with pytest.raises(ValueError):
-        again.set_slot_layout(3)
+        again.set_slot_layout(5)
 
 
 def test_TC_TWO_01b_unknown_saved_layout_is_ignored(qtbot):
@@ -107,7 +107,7 @@ def test_TC_TWO_02_header_click_makes_a_slot_active(qtbot):
     """AC-056-2: the active slot's header carries the accent line."""
     a = _app(qtbot, layout=2)
     _settle(qtbot)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     assert a.active_slot is a_slot
 
     def accent_on_top(slot):
@@ -152,7 +152,7 @@ def test_TC_TWO_03_strip_loads_into_the_active_slot(qtbot, tmp_path):
     """AC-056-3: each slot shows its own file; the window describes the active one."""
     paths = _folder(tmp_path)
     a = _app(qtbot, layout=2)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[0])
     assert a_slot.document.path == paths[0] and b_slot.document.path is None
     assert b_slot.header.name == ""
@@ -184,7 +184,7 @@ def test_TC_TWO_03_strip_loads_into_the_active_slot(qtbot, tmp_path):
 def test_TC_TWO_04_each_slot_keeps_its_own_tags_state(qtbot):
     """AC-056-4: folded in one slot, open in the other, and so after a restart."""
     a = _app(qtbot, layout=2)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     a.activate_slot(b_slot)
     a.tags_toggle_action.trigger()          # acts on the active slot
     assert b_slot.tags_dock.state == HIDDEN and a_slot.tags_dock.state == OPEN
@@ -210,7 +210,7 @@ def test_TC_TWO_05_an_edit_belongs_to_the_slot_it_was_made_in(qtbot, tmp_path, m
     a = _app(qtbot, layout=2)
     if not a.editing_enabled:
         assert a.set_editing_enabled(True)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[0])
     a.activate_slot(b_slot)
     _load(a, qtbot, paths[1])
@@ -253,7 +253,7 @@ def test_TC_TWO_06_the_filter_follows_the_active_slot(qtbot, tmp_path):
     """AC-056-6: in the active slot's panel, applied to both."""
     paths = _folder(tmp_path)
     a = _app(qtbot, layout=2)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[0])
     a.activate_slot(b_slot)
     _load(a, qtbot, paths[1])
@@ -290,7 +290,7 @@ def test_TC_TWO_07_closing_asks_about_edits_in_every_slot(qtbot, tmp_path, monke
     a = _app(qtbot, layout=2)
     if not a.editing_enabled:
         assert a.set_editing_enabled(True)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[0])
     a.activate_slot(b_slot)
     _load(a, qtbot, paths[1])
@@ -320,7 +320,7 @@ def test_TC_TWO_07b_asking_does_not_change_the_saved_layout(qtbot, tmp_path, mon
     a = _app(qtbot, layout=2)
     if not a.editing_enabled:
         assert a.set_editing_enabled(True)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[0])
     a.activate_slot(b_slot)
     _load(a, qtbot, paths[1])
@@ -346,7 +346,7 @@ def test_TC_TWO_08_one_slot_again_keeps_the_second_file(qtbot, tmp_path):
     """AC-056-8: back to one slot, A is active and B keeps its file."""
     paths = _folder(tmp_path)
     a = _app(qtbot, layout=2)
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[0])
     a.activate_slot(b_slot)
     _load(a, qtbot, paths[2])

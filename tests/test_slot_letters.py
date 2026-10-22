@@ -49,7 +49,7 @@ def _letters(a):
 
 
 def _both_open(a, qtbot, paths, first=0, second=2):
-    a_slot, b_slot = a.slots
+    a_slot, b_slot = a.slots[:2]
     _load(a, qtbot, paths[first])
     a.activate_slot(b_slot)
     _load(a, qtbot, paths[second])

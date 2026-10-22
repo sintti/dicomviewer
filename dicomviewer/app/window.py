@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from dicomviewer.app.slot import SLOT_LETTERS, Slot
+from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
@@ -52,9 +52,13 @@ EDITING_SETTING = "editing_enabled"
 FILTER_DEBOUNCE_ROWS = 5000
 FILTER_DEBOUNCE_MS = 150
 
-#: How many slots the layout switcher offers (redesign step 11), and where the
-#: chosen layout is remembered.
-LAYOUTS = (1, 2)
+#: The layouts the switcher offers, by how many slots each shows, in the
+#: switcher's order (redesign steps 11 and 13): one, two, a 2 by 2 grid, and
+#: one large beside two small. Where the chosen layout is remembered.
+LAYOUTS = (1, 2, 4, 3)
+LAYOUT_NAMES = {1: "&One Slot", 2: "&Two Slots", 4: "&Four Slots",
+                3: "One &Large, Two Small"}
+LAYOUT_ICONS = {1: "layout-1", 2: "layout-2", 4: "layout-4", 3: "layout-1-2"}
 LAYOUT_SETTING = "slot_layout"
 
 
@@ -199,7 +203,7 @@ class DicomViewerApp(
         if hasattr(self, "tags_toggle_action"):
             self.tags_toggle_action.setIcon(icon("panel-tags", self._theme["fg"]))
         for count, action in getattr(self, "layout_actions", {}).items():
-            action.setIcon(icon(f"layout-{count}", self._theme["fg"]))
+            action.setIcon(icon(LAYOUT_ICONS[count], self._theme["fg"]))
 
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
@@ -263,24 +267,20 @@ class DicomViewerApp(
         self.header_strip = HeaderSummaryStrip()
         layout.addWidget(self.header_strip)
 
-        # The files on screen and every view of each (steps 10 and 11), side
-        # by side with a border between them. All are built at once; the
-        # layout decides how many show, and a hidden one keeps its file.
-        self.slot_grid = QWidget()
-        self.slot_grid.setObjectName(themes.SLOT_GRID)
-        self.slot_grid.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        grid = QHBoxLayout(self.slot_grid)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(1)
+        # The files on screen and every view of each (steps 10, 11 and 13),
+        # with a border between them. The layout decides how many show and
+        # where, and a hidden one keeps its file. Two are built at once, and
+        # the third and fourth when a layout first shows them: every slot is
+        # restyled with each change of theme, shown or not.
         self.slots: list[Slot] = [Slot(letter, self.editing_enabled)
-                                  for letter in SLOT_LETTERS[:max(LAYOUTS)]]
+                                  for letter in SLOT_LETTERS[:2]]
+        self.slot_grid = SlotGrid(self.slots)
         self.active_slot = self.slots[0]
         self.slot_layout = 1
         for slot in self.slots:
             self._wire_slot(slot)
-            grid.addWidget(slot, stretch=1)
-            slot.setVisible(slot is self.active_slot)
         self.active_slot.set_active(True)
+        self.slot_grid.arrange(self.slot_layout)
         layout.addWidget(self.slot_grid, stretch=1)
 
         self.status_bar = QStatusBar()
@@ -334,7 +334,8 @@ class DicomViewerApp(
     # ── Slots ─────────────────────────────────────────────────────────────────
 
     def set_slot_layout(self, count: int, remember: bool = True):
-        """Show *count* slots side by side: the title bar's layout switcher.
+        """Show *count* slots, as :data:`LAYOUTS` lays out that many: the
+        title bar's layout switcher. Each file stays in its slot.
 
         Not *remember*ed, the change lasts this session only: the next one
         opens in the layout the user last chose.
@@ -342,8 +343,9 @@ class DicomViewerApp(
         if count not in LAYOUTS:
             raise ValueError(f"not a slot layout: {count!r}")
         self.slot_layout = count
-        for index, slot in enumerate(self.slots):
-            slot.setVisible(index < count)
+        self._build_slots(count)
+        self.slot_grid.arrange(count)
+        for slot in self.slots:
             # One slot needs no telling apart, and looks as it did before.
             slot.show_header(count > 1)
         if self.slots.index(self.active_slot) >= count:
@@ -356,6 +358,17 @@ class DicomViewerApp(
         self.layout_actions[count].setChecked(True)
         if remember:
             self.settings.setValue(LAYOUT_SETTING, count)
+
+    def _build_slots(self, count: int):
+        """Build the slots up to *count*, as the first two were built."""
+        while len(self.slots) < count:
+            slot = Slot(SLOT_LETTERS[len(self.slots)], self.editing_enabled)
+            self.slots.append(slot)         # the grid's list too
+            self.slot_grid.adopt(slot)
+            self._wire_slot(slot)
+            self._show_placeholder(slot.tag_tree)
+            slot.tags_panel.filter_bar.hide()
+            self._restore_slot(slot)
 
     def _restore_layout(self):
         count = self.settings.value(LAYOUT_SETTING, 1)
@@ -373,6 +386,7 @@ class DicomViewerApp(
         old.set_active(False)
         self.active_slot = slot
         slot.set_active(True)
+        self.slot_grid.reveal(slot)
 
         # The filter goes with the active slot, and stays in force in both.
         old.tags_panel.filter_bar.hide()
@@ -455,7 +469,10 @@ class DicomViewerApp(
             if not slot.document.modified:
                 continue
             if not slot.isVisible():
-                self.set_slot_layout(max(LAYOUTS), remember=False)
+                # The smallest layout that shows it.
+                index = self.slots.index(slot)
+                self.set_slot_layout(min(c for c in LAYOUTS if c > index),
+                                     remember=False)
             self.activate_slot(slot)
             confirmed = (self._confirm_discard_if_modified(reload=True) if reload
                          else self._confirm_discard_if_modified())
@@ -586,7 +603,8 @@ class DicomViewerApp(
         layout_group = QActionGroup(self)
         layout_group.setExclusive(True)
         self.layout_actions: dict[int, QAction] = {}
-        for count, name in zip(LAYOUTS, ("&One Slot", "&Two Slots")):
+        for count in LAYOUTS:
+            name = LAYOUT_NAMES[count]
             action = QAction(name, self)
             action.setCheckable(True)
             action.setToolTip(name.replace("&", ""))
@@ -757,8 +775,8 @@ class DicomViewerApp(
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
 
-        # One file or two side by side (step 11): one button each, the one
-        # in force pressed.
+        # How many files side by side (steps 11 and 13): one button each, the
+        # one in force pressed.
         for action in self.layout_actions.values():
             toolbar.addAction(action)
         toolbar.addSeparator()
@@ -870,13 +888,12 @@ class DicomViewerApp(
                 self.settings.setValue(slot.setting(TAGS_WIDTH_SETTING),
                                        slot.tags_dock.panel_width)
 
-    def _restore_tags_state(self):
-        for slot in self.slots:
-            state = self.settings.value(slot.setting(TAGS_STATE_SETTING))
-            if state in STATES:
-                slot.tags_dock.restore(
-                    state, self.settings.value(slot.setting(TAGS_SHOWN_SETTING)),
-                    self.settings.value(slot.setting(TAGS_WIDTH_SETTING)))
+    def _restore_tags_state(self, slot: Slot):
+        state = self.settings.value(slot.setting(TAGS_STATE_SETTING))
+        if state in STATES:
+            slot.tags_dock.restore(
+                state, self.settings.value(slot.setting(TAGS_SHOWN_SETTING)),
+                self.settings.value(slot.setting(TAGS_WIDTH_SETTING)))
 
     # ── Drag & Drop ───────────────────────────────────────────────────────────
 
