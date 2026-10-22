@@ -480,11 +480,8 @@ class DicomViewerApp(
         self.prev_action.triggered.connect(lambda: self._navigate(-1))
         toolbar.addAction(self.prev_action)
 
-        self.nav_label = QLabel("")
-        self.nav_label.setMinimumWidth(64)
-        self.nav_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.nav_label.setToolTip("Position of the open file within its folder")
-        toolbar.addWidget(self.nav_label)
+        # The n / N counter lives at the file strip's right end (step 6).
+        self.nav_label = self.file_strip.counter
 
         self.next_action = QAction("▶", self)
         self.next_action.setToolTip(

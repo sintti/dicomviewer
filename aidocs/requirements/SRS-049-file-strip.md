@@ -30,7 +30,7 @@ mouse as with one. Arrow-key navigation arrives with step 5.
 must be read and decoded to be drawn. The pictures are made one at a time on a
 worker thread, nearest the open file first, and appear as they are ready, so
 opening a file never waits for the strip. Making only the previews in view, and
-keeping them between folders, is step 6.
+keeping them between folders, is step 6 ([SRS-051](SRS-051-long-folders-preview-cache.md)).
 
 **Failure shown in place.** A file that cannot be read, or has no image, shows a
 warning mark in its square rather than an empty one, because a blank square reads
@@ -69,7 +69,9 @@ what counts as a DICOM file. Images and PDFs in the folder arrive with step 24.
 
 **Thumbnails of the current file.** The strip decodes the open file a second time
 for its picture. It is one extra decode of a file already open and, being near
-the open file, it is the first one made; step 6's cache will remove it.
+the open file, it is the first one made. Step 6's cache
+([SRS-051](SRS-051-long-folders-preview-cache.md)) keeps it, so it is made once
+per session rather than once per visit to the folder.
 
 **Edits are not in the picture.** The preview is of the file on disk; it is not
 redrawn after an edit or a save. Neither changes the pixel data the picture shows.

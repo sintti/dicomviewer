@@ -57,6 +57,7 @@ acceptance criteria are the definition of done.
 | [SRS-009](SRS-009-protect-unsaved-edits-on-switch.md) | Protect unsaved edits when switching files | Deviation |
 | [SRS-049](SRS-049-file-strip.md) | Show the folder's files as a strip of square previews | Implemented |
 | [SRS-050](SRS-050-arrow-keys-switch-files.md) | Switch files with the Left and Right arrow keys | Implemented |
+| [SRS-051](SRS-051-long-folders-preview-cache.md) | Make previews only in view, keep them, and count n / N on the strip | Implemented |
 
 ### Tag browsing
 
@@ -204,7 +205,8 @@ SRS-048 is step 2 of the same plan, the frame the later steps build inside.
 Step 3 (read the folder) needed no new requirement: SRS-008 already lists the
 folder, and gained AC-008-14 for scale. SRS-049 is step 4, the file strip, filed
 under *Folder navigation* because it is a second view of SRS-008's list.
-SRS-050 is step 5, the arrow keys over the same list.
+SRS-050 is step 5, the arrow keys over the same list. SRS-051 is step 6, which
+makes the strip's pictures only in view, keeps them, and moves `n / N` onto it.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
