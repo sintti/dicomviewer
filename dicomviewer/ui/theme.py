@@ -293,6 +293,12 @@ QToolButton#{TOOL_BUTTON}:checked {{
     background: {t['selection']}; border-right: 2px solid {t['accent']};
 }}
 QToolButton#{TOOL_BUTTON}:focus {{ border: 1px solid {t['accent']}; }}
+QWidget#{TOOL_RAIL}[side="left"] {{
+    border-left: none; border-right: 1px solid {t['border']};
+}}
+QWidget#{TOOL_RAIL}[side="left"] QToolButton#{TOOL_BUTTON}:checked {{
+    border-right: none; border-left: 2px solid {t['accent']};
+}}
 QFrame#{TOOL_SEPARATOR} {{ background: {t['border']}; border: none; }}
 QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
     background: {t['chrome-bg']};

@@ -26,7 +26,7 @@ from the header strip to the status bar. Buttons are 44 × 34 px with the
 design's icons (`window-level`, `zoom`, `pan`, `stack`; `rotate`, `flip`,
 `invert`, `reset`) in `fg-muted`; the pressed tool has a `selection`
 background, a 2 px `accent` line on its right and `fg-strong` ink. A 24 px
-line separates the two groups. Step 15 lets it dock on the left.
+line separates the two groups. Step 15 lets it dock on the left (SRS-060).
 
 **The mouse tools.** One for every slot; a drag on any image does what it
 says, and that slot becomes active as any click in it does (SRS-056).
