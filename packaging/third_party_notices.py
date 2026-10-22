@@ -11,6 +11,9 @@ package's licence expression, its project page and the full text of every
 licence file it ships. PySide6 and shiboken6 ship none, so the GNU LGPL v3
 (and the GPL v3 it builds on) are added from packaging/licenses/, with the
 LGPL's statement that Qt may be replaced and where its source is.
+
+The file opens with the application's own NOTICE (Apache-2.0 asks that it
+travel with every copy); LICENSE and NOTICE are bundled beside it as well.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
 REQUIREMENTS = REPO_ROOT / "requirements.txt"
+NOTICE = REPO_ROOT / "NOTICE"
 
 #: Distributions under the LGPL that ship no licence file of their own.
 _QT_DISTRIBUTIONS = {"pyside6-essentials", "pyside6", "shiboken6"}
@@ -106,6 +110,8 @@ def _project_url(dist: metadata.Distribution) -> str:
 def notices_text(requirements: Path = REQUIREMENTS) -> str:
     rule = "=" * 78
     parts = [
+        NOTICE.read_text(encoding="utf-8").rstrip(),
+        "",
         "THIRD-PARTY NOTICES",
         "",
         "DICOM Viewer bundles the libraries below. Each is distributed under its",

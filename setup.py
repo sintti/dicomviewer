@@ -18,7 +18,7 @@ from pathlib import Path
 from setuptools import setup
 
 APP = ["main.py"]
-DATA_FILES = ["icon.svg"]
+DATA_FILES = ["icon.svg", "LICENSE", "NOTICE"]
 if "py2app" in sys.argv:
     # The licences of everything bundled, written from the versions installed
     # for this build. Only when building: the tests run this file for its
@@ -54,7 +54,7 @@ PLIST = {
     "CFBundleIdentifier": "com.dicomviewer.app",
     "CFBundleVersion": VERSION,
     "CFBundleShortVersionString": VERSION,
-    "NSHumanReadableCopyright": "DICOM Viewer",
+    "NSHumanReadableCopyright": "Copyright 2026 Erkka Karjalainen",
     "NSHighResolutionCapable": True,
     # File association: .dcm files
     "CFBundleDocumentTypes": [

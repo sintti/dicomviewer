@@ -86,6 +86,8 @@ def test_TC_REL_03_the_notices_cover_every_bundled_library(tmp_path):
     assert "GNU GENERAL PUBLIC LICENSE" in text
     # Each package's own licence file is reproduced, not only named.
     assert "--- pydicom-" in text and "--- numpy-" in text
+    # The application's own notice comes first.
+    assert text.startswith((REPO_ROOT / "NOTICE").read_text().rstrip())
 
 
 # ── TC-REL-04 ────────────────────────────────────────────────────────────────
@@ -95,6 +97,12 @@ def test_TC_REL_04_both_bundles_carry_the_notices():
     assert "third_party_notices.py" in spec and "(str(_notices), \".\")" in spec
     setup = (REPO_ROOT / "setup.py").read_text()
     assert "third_party_notices.py" in setup and 'if "py2app" in sys.argv' in setup
+    # And the application's own licence and notice, which Apache-2.0 asks
+    # every copy to carry.
+    assert '("LICENSE", "."), ("NOTICE", ".")' in spec
+    assert 'DATA_FILES = ["icon.svg", "LICENSE", "NOTICE"]' in setup
+    assert "Apache License" in (REPO_ROOT / "LICENSE").read_text()
+    assert "Erkka Karjalainen" in (REPO_ROOT / "NOTICE").read_text()
 
 
 # ── TC-REL-05 ────────────────────────────────────────────────────────────────

@@ -27,7 +27,7 @@ _notices = runpy.run_path("packaging/third_party_notices.py")["write_notices"](
     "build/THIRD_PARTY_NOTICES.txt")
 
 all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + [
-    ("icon.svg", "."), (str(_notices), "."),
+    ("icon.svg", "."), (str(_notices), "."), ("LICENSE", "."), ("NOTICE", "."),
 ]
 all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins
 # Hand-maintained additions to what collect_all() finds. Every name here must be
