@@ -87,6 +87,7 @@ class FolderNavMixin:
         n = len(self._folder_files)
         self.file_strip.set_files(self._folder_files, self._folder_index)
         self._show_slot_letters()
+        self._show_in_explorer()
         self.prev_action.setEnabled(self._folder_index > 0)
         self.next_action.setEnabled(0 <= self._folder_index < n - 1)
         if n and self._folder_index >= 0:

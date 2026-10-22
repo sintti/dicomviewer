@@ -59,6 +59,7 @@ acceptance criteria are the definition of done.
 | [SRS-050](SRS-050-arrow-keys-switch-files.md) | Switch files with the Left and Right arrow keys | Implemented |
 | [SRS-051](SRS-051-long-folders-preview-cache.md) | Make previews only in view, keep them, and count n / N on the strip | Implemented |
 | [SRS-057](SRS-057-slot-letters-on-previews.md) | Show on the file strip which file is in which slot | Implemented |
+| [SRS-061](SRS-061-explorer-panel.md) | Browse folders in an explorer panel | Implemented |
 
 ### Tag browsing
 
@@ -233,6 +234,8 @@ SRS-059 is step 14, the tool rail; it is filed under *Image viewing*, since
 its tools change how the image is shown.
 SRS-060 is step 15, the rail docked left or right and hidden from the
 title bar; it is filed beside SRS-059.
+SRS-061 is step 16, the explorer panel; it is filed under *Folder
+navigation* with the strip it fills.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
