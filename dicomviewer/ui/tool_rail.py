@@ -4,7 +4,8 @@ Redesign step 14. The first group holds the mouse tools, window/level, zoom,
 pan and scroll, of which one is in force at a time and shown pressed. The
 second holds what is done at once to the active slot's image: rotate, flip,
 invert and reset. Each button names itself to a screen reader and says on
-hover what it does.
+hover what it does. Step 15 docks it on either side of the slots; its edge
+line and the pressed tool's accent line follow it, mirrored.
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ class ToolRail(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedWidth(TOOL_RAIL_WIDTH)
         self.setAccessibleName("Tools")
+        self.setProperty("side", "right")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 6, 0, 6)
@@ -98,6 +100,18 @@ class ToolRail(QWidget):
         """Press *tool*'s button, as choosing it would, and say so."""
         self.tool_actions[tool].setChecked(True)
         self.tool_chosen.emit(tool)
+
+    @property
+    def side(self) -> str:
+        """The side of the slots the rail is docked on, "left" or "right"."""
+        return self.property("side")
+
+    def set_side(self, side: str):
+        """Draw the rail for *side*: its line by the slots, the accent outside."""
+        self.setProperty("side", side)
+        for widget in (self, *self.buttons):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
 
     @property
     def buttons(self) -> list[QToolButton]:

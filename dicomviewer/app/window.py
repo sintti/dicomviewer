@@ -61,6 +61,12 @@ LAYOUT_NAMES = {1: "&One Slot", 2: "&Two Slots", 4: "&Four Slots",
                 3: "One &Large, Two Small"}
 LAYOUT_ICONS = {1: "layout-1", 2: "layout-2", 4: "layout-4", 3: "layout-1-2"}
 LAYOUT_SETTING = "slot_layout"
+#: Which side of the slots the tool rail docks on, and whether it is shown.
+LEFT, RIGHT = "left", "right"
+TOOLS_SIDES = (LEFT, RIGHT)
+TOOLS_SIDE_NAMES = {LEFT: "&Left", RIGHT: "&Right"}
+TOOLS_SIDE_SETTING = "tools_side"
+TOOLS_SHOWN_SETTING = "tools_shown"
 
 
 class DicomViewerApp(
@@ -124,6 +130,7 @@ class DicomViewerApp(
         self._setup_toolbar()
         self._restore_geometry()
         self._restore_layout()
+        self._restore_tools()
         self.setAcceptDrops(True)
 
     # ── Session mode ──────────────────────────────────────────────────────────
@@ -205,6 +212,8 @@ class DicomViewerApp(
             self.tags_toggle_action.setIcon(icon("panel-tags", self._theme["fg"]))
         if hasattr(self, "tool_rail"):
             self.tool_rail.paint_icons()
+        if hasattr(self, "tools_toggle_action"):
+            self._show_tools_toggle()
         for count, action in getattr(self, "layout_actions", {}).items():
             action.setIcon(icon(LAYOUT_ICONS[count], self._theme["fg"]))
 
@@ -290,12 +299,13 @@ class DicomViewerApp(
         self.tool_rail = ToolRail()
         self.tool_rail.tool_chosen.connect(self._on_tool_chosen)
         self.tool_rail.command.connect(self._on_tool_command)
-        viewer = QHBoxLayout()
-        viewer.setContentsMargins(0, 0, 0, 0)
-        viewer.setSpacing(0)
-        viewer.addWidget(self.slot_grid, stretch=1)
-        viewer.addWidget(self.tool_rail)
-        layout.addLayout(viewer, stretch=1)
+        # On the right at first; step 15 lets it dock on the left or hide.
+        self._viewer_row = QHBoxLayout()
+        self._viewer_row.setContentsMargins(0, 0, 0, 0)
+        self._viewer_row.setSpacing(0)
+        self._viewer_row.addWidget(self.slot_grid, stretch=1)
+        self._viewer_row.addWidget(self.tool_rail)
+        layout.addLayout(self._viewer_row, stretch=1)
 
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
@@ -477,6 +487,46 @@ class DicomViewerApp(
 
     # ── Tools ─────────────────────────────────────────────────────────────────
 
+    # ── The tool rail's place (step 15) ──────────────────────────────────────
+
+    @property
+    def tools_side(self) -> str:
+        return self.tool_rail.side
+
+    @property
+    def tools_shown(self) -> bool:
+        return not self.tool_rail.isHidden()
+
+    def set_tools_side(self, side: str, remember: bool = True):
+        """Dock the tool rail on *side* of the slots, LEFT or RIGHT."""
+        if side not in TOOLS_SIDES:
+            raise ValueError(f"not a side: {side!r}")
+        self._viewer_row.removeWidget(self.tool_rail)
+        self._viewer_row.insertWidget(0 if side == LEFT else 1, self.tool_rail)
+        self.tool_rail.set_side(side)
+        self.tools_side_actions[side].setChecked(True)
+        self._show_tools_toggle()
+        if remember:
+            self.settings.setValue(TOOLS_SIDE_SETTING, side)
+
+    def set_tools_shown(self, shown: bool, remember: bool = True):
+        """Show or hide the tool rail. Hidden, the mouse tool stays in force."""
+        self.tool_rail.setVisible(bool(shown))
+        self.tools_toggle_action.setChecked(bool(shown))
+        if remember:
+            self.settings.setValue(TOOLS_SHOWN_SETTING, bool(shown))
+
+    def _show_tools_toggle(self):
+        """The toggle's icon draws the rail on the side it docks on."""
+        name = "panel-tools-left" if self.tool_rail.side == LEFT else "panel-tools"
+        self.tools_toggle_action.setIcon(icon(name, self._theme["fg"]))
+
+    def _restore_tools(self):
+        side = self.settings.value(TOOLS_SIDE_SETTING, RIGHT, type=str)
+        self.set_tools_side(side if side in TOOLS_SIDES else RIGHT, remember=False)
+        self.set_tools_shown(
+            self.settings.value(TOOLS_SHOWN_SETTING, True, type=bool), remember=False)
+
     def _on_tool_chosen(self, tool: str):
         """One mouse tool for every slot: what a drag on any image does."""
         for slot in self.slots:
@@ -630,6 +680,26 @@ class DicomViewerApp(
         self.tags_toggle_action.setToolTip("Hide or show the tags")
         self.tags_toggle_action.triggered.connect(lambda _checked: self.tags_dock.toggle())
         view_menu.addAction(self.tags_toggle_action)
+
+        # The title bar's other toggle, and which side the rail docks on.
+        self.tools_toggle_action = QAction("T&ool Rail", self)
+        self.tools_toggle_action.setCheckable(True)
+        self.tools_toggle_action.setChecked(True)
+        self.tools_toggle_action.setToolTip("Hide or show the tools")
+        self.tools_toggle_action.triggered.connect(self.set_tools_shown)
+        view_menu.addAction(self.tools_toggle_action)
+        side_menu = view_menu.addMenu("Tool Rail &Side")
+        side_group = QActionGroup(self)
+        side_group.setExclusive(True)
+        self.tools_side_actions: dict[str, QAction] = {}
+        for side in TOOLS_SIDES:
+            action = QAction(TOOLS_SIDE_NAMES[side], self)
+            action.setCheckable(True)
+            action.setChecked(side == RIGHT)
+            action.triggered.connect(lambda _checked, side=side: self.set_tools_side(side))
+            side_group.addAction(action)
+            side_menu.addAction(action)
+            self.tools_side_actions[side] = action
 
         # How many files side by side; also the title bar's switcher.
         layout_menu = view_menu.addMenu("&Layout")
@@ -817,6 +887,7 @@ class DicomViewerApp(
         # Hides or shows the tags (step 8), beside the theme toggle as the
         # design's title bar has its panel toggles.
         toolbar.addAction(self.tags_toggle_action)
+        toolbar.addAction(self.tools_toggle_action)
 
         # The theme toggle sits at the far end, where the design's title bar
         # keeps it; View -> Theme names both themes for anyone looking there.
