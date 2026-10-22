@@ -35,6 +35,7 @@ class SessionMixin:
         if not self._confirm_discard_if_modified():
             return
         self._save_session_layout()
+        self.file_strip.stop()
         QApplication.instance().quit()
 
     def closeEvent(self, event):
@@ -42,4 +43,5 @@ class SessionMixin:
             event.ignore()
             return
         self._save_session_layout()
+        self.file_strip.stop()
         super().closeEvent(event)
