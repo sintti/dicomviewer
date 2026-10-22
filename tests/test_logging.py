@@ -9,6 +9,7 @@ TC-LOG-01 .. TC-LOG-37.
 """
 
 from __future__ import annotations
+from dicomviewer.ui.tag_tree import element_rows
 
 import logging
 import sys
@@ -86,9 +87,7 @@ def _comma_ds_file(path):
 
 def _row_with_vr(window, vr):
     """The first top-level tree row holding an element of *vr*, and its element."""
-    root = window.tag_tree.invisibleRootItem()
-    for i in range(root.childCount()):
-        item = root.child(i)
+    for item in element_rows(window.tag_tree):
         element = item.data(0, Qt.ItemDataRole.UserRole)
         if element is not None and element.VR == vr:
             return item, element

@@ -36,6 +36,10 @@ ACTIVITY_RAIL = "activityRail"
 FILE_STRIP = "fileStrip"
 FILE_STRIP_BODY = "fileStripBody"
 FILE_STRIP_COUNTER = "fileStripCounter"   # the strip's n / N
+TAGS_PANEL = "tagsPanel"
+TAGS_PANEL_HEAD = "tagsPanelHead"
+TAGS_PANEL_LABEL = "tagsPanelLabel"
+TAG_TREE = "tagTree"
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -270,6 +274,14 @@ QTreeView {{
     color: {t['fg']}; border: none;
     selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
 }}
+QWidget#{TAGS_PANEL} {{ background: {t['chrome-bg']}; }}
+QFrame#{TAGS_PANEL_HEAD} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{TAGS_PANEL_LABEL} {{
+    color: {t['fg-muted']}; font-size: 11px; font-weight: 600;
+}}
+QTreeView#{TAG_TREE} {{ background: {t['chrome-bg']}; }}
 QHeaderView::section {{
     background: {t['chrome-bg']}; color: {t['fg-muted']}; padding: 4px 8px;
     border: none; border-right: 1px solid {t['border']};

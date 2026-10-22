@@ -8,6 +8,7 @@ TC-EDIT-01 .. TC-EDIT-08.
 """
 
 from __future__ import annotations
+from dicomviewer.ui.tag_tree import element_rows
 
 import pytest
 from pydicom import Dataset, Sequence
@@ -40,10 +41,9 @@ def _save(ds, path):
 
 
 def _row(app, tag_text):
-    root = app.tag_tree.invisibleRootItem()
-    for i in range(root.childCount()):
-        if root.child(i).text(0) == tag_text:
-            return root.child(i)
+    for row in element_rows(app.tag_tree):
+        if row.text(0) == tag_text:
+            return row
     raise AssertionError(f"no row {tag_text}")
 
 

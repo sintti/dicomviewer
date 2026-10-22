@@ -9,6 +9,7 @@ deferred to §3.14 and marked skip here.
 """
 
 from __future__ import annotations
+from dicomviewer.ui.tag_tree import element_rows
 
 import os
 import threading
@@ -191,7 +192,7 @@ def test_TC_OPEN_08_lenient_part10_with_preamble_loads(qtbot, tmp_path):
     path = _write(ds_min(), tmp_path / "p10.dcm", enforce=True)
     app = _app(qtbot)
     app.load_file(path)
-    rows = app.tag_tree.invisibleRootItem().childCount()
+    rows = len(element_rows(app.tag_tree))
     assert rows >= 3
     assert app.tag_tree.invisibleRootItem().child(0).text(0) != "Open a DICOM file to view its tags"
 
@@ -203,7 +204,7 @@ def test_TC_OPEN_09_lenient_raw_no_preamble_no_meta(qtbot, tmp_path):
     app = _app(qtbot)
     app.load_file(path)
     assert app._dataset is not None
-    assert app.tag_tree.invisibleRootItem().childCount() >= 3
+    assert len(element_rows(app.tag_tree)) >= 3
 
 
 # ── TC-OPEN-10 ───────────────────────────────────────────────────────────────
@@ -215,7 +216,7 @@ def test_TC_OPEN_10_lenient_incomplete_file_meta(qtbot, tmp_path):
     app = _app(qtbot)
     app.load_file(path)
     assert app._dataset is not None
-    assert app.tag_tree.invisibleRootItem().childCount() >= 3
+    assert len(element_rows(app.tag_tree)) >= 3
 
 
 # ── TC-OPEN-11 ───────────────────────────────────────────────────────────────
@@ -233,7 +234,7 @@ def test_TC_OPEN_11_successful_load_updates_all_surfaces(qtbot, tmp_path):
     assert str(app.current_file) in status
     assert f"{S:,} bytes" in status
     assert f"{K} top-level tags" in status
-    assert app.tag_tree.invisibleRootItem().childCount() == K
+    assert len(element_rows(app.tag_tree)) == K
     assert app._modified is False
 
 
@@ -601,7 +602,7 @@ def test_TC_OPEN_31_oversized_image_still_opens_its_tags(qtbot, qmb, tmp_path):
     b = _write(ds, tmp_path / "huge.dcm")
     app.load_file(b)
     assert _describes(app, b)
-    assert app.tag_tree.invisibleRootItem().childCount() == len(app._dataset)
+    assert len(element_rows(app.tag_tree)) == len(app._dataset)
     assert app.image_panel._image_label.text().startswith("This image declares")
 
 

@@ -72,6 +72,7 @@ acceptance criteria are the definition of done.
 | [SRS-016](SRS-016-report-file-identity-in-status-bar.md) | Report file identity and size in the status bar | Implemented |
 | [SRS-040](SRS-040-present-header-summary-strip.md) | Present a header summary strip | Implemented |
 | [SRS-041](SRS-041-search-across-the-dataset.md) | Search across the dataset | Implemented |
+| [SRS-052](SRS-052-tags-panel.md) | Show the tags in a grouped panel beside the image | Implemented |
 
 ### Tag editing
 
@@ -207,6 +208,8 @@ folder, and gained AC-008-14 for scale. SRS-049 is step 4, the file strip, filed
 under *Folder navigation* because it is a second view of SRS-008's list.
 SRS-050 is step 5, the arrow keys over the same list. SRS-051 is step 6, which
 makes the strip's pictures only in view, keeps them, and moves `n / N` onto it.
+SRS-052 is step 7, the tags panel; it is filed under *Tag browsing* because it
+is the tag tree, moved and redrawn, and it rewrites some of SRS-010's criteria.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -10,6 +10,7 @@ TC-E2E-01 .. TC-E2E-11.
 """
 
 from __future__ import annotations
+from dicomviewer.ui.tag_tree import element_rows
 
 import hashlib
 import json
@@ -56,10 +57,9 @@ def _save(ds, path):
 
 
 def _row(app, tag_text):
-    root = app.tag_tree.invisibleRootItem()
-    for i in range(root.childCount()):
-        if root.child(i).text(0) == tag_text:
-            return root.child(i)
+    for row in element_rows(app.tag_tree):
+        if row.text(0) == tag_text:
+            return row
     raise AssertionError(f"no row {tag_text}")
 
 
@@ -114,13 +114,12 @@ def test_TC_E2E_01_open_inspect_close(qtbot, tmp_path, qmb):
     app = _app(qtbot)
 
     app.load_file(path)
-    assert app.tag_tree.invisibleRootItem().childCount() == K
+    assert len(element_rows(app.tag_tree)) == K
     status = app.status_label.text()
     assert f"{S:,} bytes" in status and f"{K} top-level tags" in status
 
     app.tag_tree.filter("Patient")
-    visible = {r.text(2) for i in range(app.tag_tree.invisibleRootItem().childCount())
-               for r in [app.tag_tree.invisibleRootItem().child(i)] if not r.isHidden()}
+    visible = {r.text(2) for r in element_rows(app.tag_tree) if not r.isHidden()}
     assert visible and all("patient" in v.lower() for v in visible)
 
     app.tag_tree.filter("")
@@ -299,8 +298,7 @@ def test_TC_E2E_08_comma_ds_tree_has_one_error_row(qtbot, tmp_path, qmb):
     qmb()
     app = _app(qtbot)
     app.load_file(_write_comma_ds(tmp_path / "comma.dcm"))
-    rows = [app.tag_tree.invisibleRootItem().child(i)
-            for i in range(app.tag_tree.invisibleRootItem().childCount())]
+    rows = element_rows(app.tag_tree)
     errs = [r for r in rows if r.text(2) == "<decode error>"]
     assert len(errs) == 1
     assert all(r.text(2) != "<decode error>" for r in rows if r is not errs[0])

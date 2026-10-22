@@ -8,6 +8,9 @@ TC-SHELL-01 .. TC-SHELL-22.
 """
 
 from __future__ import annotations
+from dicomviewer.app.session import SPLITTER_KEY
+from dicomviewer.ui.tag_tree import element_rows
+from dicomviewer.ui.tags_panel import TAGS_PANEL_WIDTH
 
 import re
 import sys
@@ -55,7 +58,7 @@ def test_TC_SHELL_01_geometry_splitter_settings_round_trip(qtbot):
     app1.closeEvent(QCloseEvent())
 
     assert app1.settings.value("geometry") is not None
-    assert app1.settings.value("splitter_state") is not None
+    assert app1.settings.value(SPLITTER_KEY) is not None
 
     app2 = _app(qtbot)
     assert app2._splitter.sizes() == sizes
@@ -67,8 +70,12 @@ def test_TC_SHELL_01_geometry_splitter_settings_round_trip(qtbot):
 def test_TC_SHELL_02_defaults_when_no_settings(qtbot):
     app = _app(qtbot)
     assert app.size() == QSize(1400, 800)
+    app.show()
+    qtbot.waitExposed(app)
     s = app._splitter.sizes()
-    assert abs(s[0] / (s[0] + s[1]) - 0.4) < 0.03    # ~40 / 60 split
+    # The image takes the room; the tags panel starts at its design width.
+    assert abs(s[1] - TAGS_PANEL_WIDTH) <= 12
+    assert s[0] > 2 * s[1]
 
 
 # ── TC-SHELL-03 ──────────────────────────────────────────────────────────────
@@ -215,9 +222,7 @@ def test_TC_SHELL_14_expand_collapse_menu_wiring(qtbot, tmp_path):
     assert "Expand All" in titles and "Collapse All" in titles
 
     app.load_file(_save_ds(ds_nested_sq(depth=3), tmp_path / "n.dcm"))
-    root = app.tag_tree.invisibleRootItem()
-    sq = next(root.child(i) for i in range(root.childCount())
-              if root.child(i).text(1) == "SQ")
+    sq = next(row for row in element_rows(app.tag_tree) if row.text(1) == "SQ")
     app.tag_tree.collapseAll()
     app.tag_tree.setCurrentItem(sq.child(0))        # mid-tree selection
     _action(app, "Expand All").trigger()
