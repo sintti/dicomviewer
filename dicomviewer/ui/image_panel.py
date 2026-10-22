@@ -58,6 +58,10 @@ class DicomImagePanel(QWidget):
         self._scroll.setWidgetResizable(False)
         self._scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        # The image is always fitted to the viewport (SRS-028), so there is
+        # nothing to scroll, and a focused scroll area would take Left and
+        # Right from file switching.
+        self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self._image_label = plain_label("Open a DICOM file\nto view its image")
         self._image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)

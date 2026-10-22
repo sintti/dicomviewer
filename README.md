@@ -28,8 +28,9 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 - **Themes** — Dark 2026 and Quiet Light, switched from View → Theme or the
   toolbar's sun and moon button and remembered; the image stays on black in both
 - **File strip** — the folder's files as a row of square previews above the viewer,
-  the open file ringed; click or press Space on one to open it. Pictures are made
-  in the background, nearest the open file first
+  the open file ringed; click or press Space on one to open it, or step with the
+  Left and Right arrow keys. Pictures are made in the background, nearest the
+  open file first
 - **App shell** — a 36px title bar holding the menus and controls, a 48px activity
   rail and a 24px status bar that stay put while files open; the status bar also
   shows the modality
