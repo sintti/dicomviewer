@@ -284,6 +284,7 @@ class FileIoMixin:
 
     def _show_title(self):
         """Title the window with the open file, marked • while it has unsaved edits."""
+        self.active_slot.refresh_header()
         if not self.current_file:
             self.setWindowTitle(self.APP_NAME)
             return

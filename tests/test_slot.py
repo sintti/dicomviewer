@@ -41,7 +41,8 @@ def _open(a, qtbot, tmp_path, name="a.dcm", **tags):
 def test_TC_SLOT_01_one_slot_holds_the_file_and_its_views(qtbot):
     """AC-055-1: the document, image, sectors and tags belong to the slot."""
     a = _app(qtbot)
-    assert len(a.slots) == 1
+    # One slot shows in the one-slot layout (step 11 adds a second).
+    assert [s for s in a.slots if s.isVisible()] == [a.slots[0]]
     slot = a.active_slot
     assert slot is a.slots[0] and isinstance(slot, Slot)
     assert slot.letter == SLOT_LETTERS[0] == "A"

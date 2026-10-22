@@ -7,7 +7,7 @@ session state -- so that what is left here is construction and wiring.
 
 import sys
 
-from PySide6.QtCore import Qt, QSettings, QSize, QTimer
+from PySide6.QtCore import QEvent, Qt, QSettings, QSize, QTimer
 from PySide6.QtGui import (
     QAction, QActionGroup, QDragEnterEvent, QDropEvent, QKeySequence,
 )
@@ -52,6 +52,11 @@ EDITING_SETTING = "editing_enabled"
 FILTER_DEBOUNCE_ROWS = 5000
 FILTER_DEBOUNCE_MS = 150
 
+#: How many slots the layout switcher offers (redesign step 11), and where the
+#: chosen layout is remembered.
+LAYOUTS = (1, 2)
+LAYOUT_SETTING = "slot_layout"
+
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
@@ -61,8 +66,8 @@ class DicomViewerApp(
     # themselves from it; the string itself lives with the version constant.
     APP_NAME = _APP_NAME
 
-    # A file and its views live in a slot (redesign step 10); the window shows
-    # one, the active slot. These names are what the mixins and their tests
+    # A file and its views live in a slot (redesign step 10); the window acts
+    # on one, the active slot. These names are what the mixins and their tests
     # have always used, so they stay, as views onto the active slot.
     document = property(lambda self: self.active_slot.document)
     image_panel = property(lambda self: self.active_slot.image_panel)
@@ -113,7 +118,10 @@ class DicomViewerApp(
         self._setup_menus()
         self._setup_toolbar()
         self._restore_geometry()
+        self._restore_layout()
         self.setAcceptDrops(True)
+        # A click anywhere in a slot makes it active, not only on its header.
+        QApplication.instance().installEventFilter(self)
 
     # ── Session mode ──────────────────────────────────────────────────────────
 
@@ -139,8 +147,8 @@ class DicomViewerApp(
         """
         if enabled == self.editing_enabled:
             return True
-        if not enabled and self._modified:
-            if not self._confirm_discard_if_modified(reload=True):
+        if not enabled and any(slot.document.modified for slot in self.slots):
+            if not self._confirm_discard_everywhere(reload=True):
                 self.editing_action.setChecked(True)
                 return False
 
@@ -192,6 +200,8 @@ class DicomViewerApp(
         self.theme_toggle_action.setToolTip(f"Switch to {other.name}")
         if hasattr(self, "tags_toggle_action"):
             self.tags_toggle_action.setIcon(icon("panel-tags", self._theme["fg"]))
+        for count, action in getattr(self, "layout_actions", {}).items():
+            action.setIcon(icon(f"layout-{count}", self._theme["fg"]))
 
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
@@ -255,12 +265,25 @@ class DicomViewerApp(
         self.header_strip = HeaderSummaryStrip()
         layout.addWidget(self.header_strip)
 
-        # One slot for now: the file on screen and every view of it (step 10).
-        self.slots: list[Slot] = [Slot(SLOT_LETTERS[0], self.editing_enabled)]
+        # The files on screen and every view of each (steps 10 and 11), side
+        # by side with a border between them. All are built at once; the
+        # layout decides how many show, and a hidden one keeps its file.
+        self.slot_grid = QWidget()
+        self.slot_grid.setObjectName(themes.SLOT_GRID)
+        self.slot_grid.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        grid = QHBoxLayout(self.slot_grid)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(1)
+        self.slots: list[Slot] = [Slot(letter, self.editing_enabled)
+                                  for letter in SLOT_LETTERS[:max(LAYOUTS)]]
         self.active_slot = self.slots[0]
+        self.slot_layout = 1
         for slot in self.slots:
             self._wire_slot(slot)
-            layout.addWidget(slot, stretch=1)
+            grid.addWidget(slot, stretch=1)
+            slot.setVisible(slot is self.active_slot)
+        self.active_slot.set_active(True)
+        layout.addWidget(self.slot_grid, stretch=1)
 
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
@@ -280,19 +303,129 @@ class DicomViewerApp(
         self._show_mode()
         self.status_bar.addPermanentWidget(self.mode_label)
 
-        self._show_placeholder()
+        for slot in self.slots:
+            self._show_placeholder(slot.tag_tree)
 
     def _wire_slot(self, slot: Slot):
-        """Connect a slot's views to the window, which acts on what they ask."""
-        slot.document.edited.connect(self._on_document_edited)
+        """Connect a slot's views to the window, which acts on what they ask.
+
+        The window's handlers act on the active slot, so a slot asking for
+        something is made active first: an edit in slot B is slot B's edit.
+        """
+        def in_slot(handler):
+            def run(*args):
+                self.activate_slot(slot)
+                handler(*args)
+            return run
+
+        slot.document.edited.connect(in_slot(self._on_document_edited))
         slot.sector_panel.data_modified.connect(
-            lambda element, s=slot: self._mark_modified(s.sector_panel, element))
+            in_slot(lambda element: self._mark_modified(slot.sector_panel, element)))
         # Connected in either mode: a read-only tree does not emit, and
         # _on_edit_requested refuses for itself, so the mode can be switched
         # without rewiring.
-        slot.tag_tree.edit_requested.connect(self._on_edit_requested)
-        slot.tags_dock.state_changed.connect(self._on_tags_state_changed)
+        slot.tag_tree.edit_requested.connect(in_slot(self._on_edit_requested))
+        slot.tag_tree.matches_changed.connect(
+            lambda position, count: slot is self.active_slot
+            and self._on_matches_changed(position, count))
+        slot.tags_dock.state_changed.connect(
+            lambda state: self._on_tags_state_changed(slot, state))
         slot.tags_dock.focus_leaving.connect(self.file_strip.focus_current)
+        slot.header.clicked.connect(lambda: self.activate_slot(slot))
+
+    # ── Slots ─────────────────────────────────────────────────────────────────
+
+    def set_slot_layout(self, count: int):
+        """Show *count* slots side by side: the title bar's layout switcher."""
+        if count not in LAYOUTS:
+            raise ValueError(f"not a slot layout: {count!r}")
+        self.slot_layout = count
+        for index, slot in enumerate(self.slots):
+            slot.setVisible(index < count)
+            # One slot needs no telling apart, and looks as it did before.
+            slot.show_header(count > 1)
+        if self.slots.index(self.active_slot) >= count:
+            self.activate_slot(self.slots[0])
+        self.layout_actions[count].setChecked(True)
+        self.settings.setValue(LAYOUT_SETTING, count)
+
+    def _restore_layout(self):
+        count = self.settings.value(LAYOUT_SETTING, 1)
+        try:
+            count = int(count)
+        except (TypeError, ValueError):
+            count = 1
+        self.set_slot_layout(count if count in LAYOUTS else 1)
+
+    def activate_slot(self, slot: Slot):
+        """Make *slot* the one the strip loads into and the window describes."""
+        old = self.active_slot
+        if slot is old:
+            return
+        old.set_active(False)
+        self.active_slot = slot
+        slot.set_active(True)
+
+        # The filter goes with the active slot, and stays in force in both.
+        old.tags_panel.filter_bar.hide()
+        for widget, stretch in self._filter_widgets:
+            old.tags_panel.filter_row.removeWidget(widget)
+            slot.tags_panel.filter_row.addWidget(widget, stretch=stretch)
+        slot.tags_panel.filter_bar.show()
+        self._on_matches_changed(self.tag_tree.match_position, self.tag_tree.match_count)
+        self.tags_toggle_action.setChecked(self.tags_dock.visible)
+
+        # The window's own regions describe the active slot's file.
+        self._show_title()
+        self.header_strip.load_dataset(self._dataset)
+        self._show_status()
+        self._update_export_actions()
+        for action in (self.save_action, self.save_as_action):
+            if action is not None:
+                action.setEnabled(self._dataset is not None)
+        if self.current_file:
+            self._scan_folder(self.current_file)
+        else:
+            # An empty slot keeps the strip as it is, to choose a file from.
+            self._folder_index = -1
+            self._update_nav_state()
+
+    def slot_of(self, widget) -> Slot | None:
+        """The slot *widget* is in, if it is in one."""
+        while widget is not None:
+            if isinstance(widget, Slot) and widget in self.slots:
+                return widget
+            widget = widget.parentWidget()
+        return None
+
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.MouseButtonPress and self.slot_layout > 1
+                and isinstance(watched, QWidget) and watched.window() is self):
+            slot = self.slot_of(watched)
+            if slot is not None:
+                self.activate_slot(slot)
+        return False
+
+    def _confirm_discard_everywhere(self, reload: bool = False) -> bool:
+        """Ask about the unsaved edits in each slot. False if any is cancelled.
+
+        Each slot with edits is shown and made active while it is asked about,
+        so the question is about a file the user can see.
+        """
+        active = self.active_slot
+        for slot in self.slots:
+            if not slot.document.modified:
+                continue
+            if not slot.isVisible():
+                self.set_slot_layout(max(LAYOUTS))
+            self.activate_slot(slot)
+            confirmed = (self._confirm_discard_if_modified(reload=True) if reload
+                         else self._confirm_discard_if_modified())
+            if not confirmed:
+                return False
+        if active.isVisible():
+            self.activate_slot(active)
+        return True
 
     def _show_mode(self):
         """Say in the status bar which mode is in force, and how to change it."""
@@ -305,11 +438,12 @@ class DicomViewerApp(
             f"{EDITING_ENV}=1 at launch, enables editing."
         )
 
-    def _show_placeholder(self):
-        self.tag_tree.clear()
+    def _show_placeholder(self, tree=None):
+        tree = tree or self.tag_tree
+        tree.clear()
         placeholder = QTreeWidgetItem(["Open a DICOM file to view its tags", "", "", ""])
-        placeholder.setForeground(0, self.tag_tree.palette().mid())
-        self.tag_tree.invisibleRootItem().addChild(placeholder)
+        placeholder.setForeground(0, tree.palette().mid())
+        tree.invisibleRootItem().addChild(placeholder)
 
     def menuBar(self):
         """The window's menus, wherever the platform shows them.
@@ -389,12 +523,12 @@ class DicomViewerApp(
 
         expand_all = QAction("Expand All", self)
         expand_all.setShortcut("Ctrl+Right")
-        expand_all.triggered.connect(self.tag_tree.expandAll)
+        expand_all.triggered.connect(lambda: self.tag_tree.expandAll())
         view_menu.addAction(expand_all)
 
         collapse_all = QAction("Collapse All", self)
         collapse_all.setShortcut("Ctrl+Left")
-        collapse_all.triggered.connect(self.tag_tree.collapseAll)
+        collapse_all.triggered.connect(lambda: self.tag_tree.collapseAll())
         view_menu.addAction(collapse_all)
 
         view_menu.addSeparator()
@@ -405,6 +539,21 @@ class DicomViewerApp(
         self.tags_toggle_action.setToolTip("Hide or show the tags")
         self.tags_toggle_action.triggered.connect(lambda _checked: self.tags_dock.toggle())
         view_menu.addAction(self.tags_toggle_action)
+
+        # How many files side by side; also the title bar's switcher.
+        layout_menu = view_menu.addMenu("&Layout")
+        layout_group = QActionGroup(self)
+        layout_group.setExclusive(True)
+        self.layout_actions: dict[int, QAction] = {}
+        for count, name in zip(LAYOUTS, ("&One Slot", "&Two Slots")):
+            action = QAction(name, self)
+            action.setCheckable(True)
+            action.setToolTip(name.replace("&", ""))
+            action.triggered.connect(
+                lambda _checked, count=count: self.set_slot_layout(count))
+            layout_group.addAction(action)
+            layout_menu.addAction(action)
+            self.layout_actions[count] = action
 
         theme_menu = view_menu.addMenu("&Theme")
         theme_group = QActionGroup(self)
@@ -533,7 +682,8 @@ class DicomViewerApp(
         self.prev_match_action.triggered.connect(self._previous_match)
         # Also the window's, so F3 and Shift+F3 work while the panel is folded.
         self.addAction(self.prev_match_action)
-        filter_row.addWidget(self._match_button(self.prev_match_action))
+        prev_button = self._match_button(self.prev_match_action)
+        filter_row.addWidget(prev_button)
 
         self.match_label = QLabel("")
         self.match_label.setObjectName(themes.MUTED_TEXT)
@@ -553,13 +703,24 @@ class DicomViewerApp(
         self.next_match_action.setEnabled(False)
         self.next_match_action.triggered.connect(self._next_match)
         self.addAction(self.next_match_action)
-        filter_row.addWidget(self._match_button(self.next_match_action))
-
-        self.tag_tree.matches_changed.connect(self._on_matches_changed)
+        next_button = self._match_button(self.next_match_action)
+        filter_row.addWidget(next_button)
+        # What moves to the active slot's panel, with its stretch there.
+        self._filter_widgets = [
+            (self.filter_box, 1), (prev_button, 0), (self.match_label, 0),
+            (next_button, 0)]
+        for slot in self.slots:
+            slot.tags_panel.filter_bar.setVisible(slot is self.active_slot)
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
+
+        # One file or two side by side (step 11): one button each, the one
+        # in force pressed.
+        for action in self.layout_actions.values():
+            toolbar.addAction(action)
+        toolbar.addSeparator()
 
         # Hides or shows the tags (step 8), beside the theme toggle as the
         # design's title bar has its panel toggles.
@@ -586,16 +747,25 @@ class DicomViewerApp(
         # A small tree filters as each key is typed. A large one waits for a
         # pause, so typing a word costs one pass over the tree, not one per
         # letter; clearing the field always applies at once.
-        if text.strip() and self.tag_tree.row_count >= FILTER_DEBOUNCE_ROWS:
+        rows = sum(slot.tag_tree.row_count for slot in self.slots)
+        if text.strip() and rows >= FILTER_DEBOUNCE_ROWS:
             self._filter_timer.start()
         else:
             self._filter_timer.stop()
-            self.tag_tree.filter(text)
+            self._filter_slots(text)
 
     def _apply_filter(self):
         """Run a filter that is still waiting for a pause in typing."""
         self._filter_timer.stop()
-        self.tag_tree.filter(self.filter_box.text())
+        self._filter_slots(self.filter_box.text())
+
+    def _filter_slots(self, text: str):
+        """Filter every slot's tags, so one tag can be followed across files."""
+        for slot in self.slots:
+            slot.tag_tree.filter(text)
+            if slot is not self.active_slot:
+                slot.tags_panel.show_no_match(
+                    bool(text.strip()) and slot.tag_tree.match_count == 0)
 
     def _next_match(self):
         if self._filter_timer.isActive():
@@ -640,22 +810,32 @@ class DicomViewerApp(
 
     # ── Tags panel ────────────────────────────────────────────────────────────
 
-    def _on_tags_state_changed(self, state: str):
-        """Keep the toggle in step with the panel, and remember the state."""
-        self.tags_toggle_action.setChecked(state != HIDDEN)
-        self.settings.setValue(TAGS_STATE_SETTING, state)
-        self.settings.setValue(TAGS_SHOWN_SETTING, self.tags_dock.shown_state)
-        self._save_tags_width()
+    def _on_tags_state_changed(self, slot: Slot, state: str):
+        """Keep the toggle in step with the panel, and remember the state.
 
-    def _save_tags_width(self):
-        if self.tags_dock.panel_width >= TAGS_PANEL_MIN_WIDTH:
-            self.settings.setValue(TAGS_WIDTH_SETTING, self.tags_dock.panel_width)
+        Each slot keeps its own (step 11): one compared file's tags can be
+        folded away while the other's stay open.
+        """
+        if slot is self.active_slot:
+            self.tags_toggle_action.setChecked(state != HIDDEN)
+        self.settings.setValue(slot.setting(TAGS_STATE_SETTING), state)
+        self.settings.setValue(slot.setting(TAGS_SHOWN_SETTING),
+                               slot.tags_dock.shown_state)
+        self._save_tags_width(slot)
+
+    def _save_tags_width(self, slot: Slot | None = None):
+        for slot in [slot] if slot is not None else self.slots:
+            if slot.tags_dock.panel_width >= TAGS_PANEL_MIN_WIDTH:
+                self.settings.setValue(slot.setting(TAGS_WIDTH_SETTING),
+                                       slot.tags_dock.panel_width)
 
     def _restore_tags_state(self):
-        state = self.settings.value(TAGS_STATE_SETTING)
-        if state in STATES:
-            self.tags_dock.restore(state, self.settings.value(TAGS_SHOWN_SETTING),
-                                   self.settings.value(TAGS_WIDTH_SETTING))
+        for slot in self.slots:
+            state = self.settings.value(slot.setting(TAGS_STATE_SETTING))
+            if state in STATES:
+                slot.tags_dock.restore(
+                    state, self.settings.value(slot.setting(TAGS_SHOWN_SETTING)),
+                    self.settings.value(slot.setting(TAGS_WIDTH_SETTING)))
 
     # ── Drag & Drop ───────────────────────────────────────────────────────────
 

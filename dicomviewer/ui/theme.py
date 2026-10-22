@@ -42,6 +42,7 @@ TAGS_PANEL_LABEL = "tagsPanelLabel"
 TAG_TREE = "tagTree"
 TAGS_RAIL = "tagsRail"
 TAGS_FILTER = "tagsFilter"
+SLOT_GRID = "slotGrid"           # the slots side by side, a border between them
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -277,6 +278,7 @@ QTreeView {{
     selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
 }}
 QWidget#{TAGS_PANEL} {{ background: {t['chrome-bg']}; }}
+QWidget#{SLOT_GRID} {{ background: {t['border']}; }}
 QFrame#{TAGS_PANEL_HEAD} {{
     background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
 }}

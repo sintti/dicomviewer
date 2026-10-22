@@ -21,19 +21,24 @@ class SessionMixin:
         else:
             self.resize(1400, 800)
 
-        splitter_state = self.settings.value(SPLITTER_KEY)
-        if splitter_state:
-            self._splitter.restoreState(splitter_state)
-        else:
-            # The tags panel at its design width, the image taking the rest.
-            # Sized before the first layout, so from the window, less the rail.
-            total = self.width() - ACTIVITY_RAIL_WIDTH
-            self._splitter.setSizes([total - TAGS_PANEL_WIDTH, TAGS_PANEL_WIDTH])
+        # Each slot's image | tags split is its own, slot A's under the key it
+        # always had.
+        for index, slot in enumerate(self.slots):
+            splitter_state = self.settings.value(slot.setting(SPLITTER_KEY))
+            if splitter_state:
+                slot.splitter.restoreState(splitter_state)
+            else:
+                # The tags panel at its design width, the image taking the
+                # rest. Sized before the first layout, so from the window,
+                # less the rail; a second slot shares the width with the first.
+                total = (self.width() - ACTIVITY_RAIL_WIDTH) // (1 if index == 0 else 2)
+                slot.splitter.setSizes([total - TAGS_PANEL_WIDTH, TAGS_PANEL_WIDTH])
         self._restore_tags_state()
 
     def _save_session_layout(self):
         self.settings.setValue("geometry", self.saveGeometry())
-        self.settings.setValue(SPLITTER_KEY, self._splitter.saveState())
+        for slot in self.slots:
+            self.settings.setValue(slot.setting(SPLITTER_KEY), slot.splitter.saveState())
         self._save_tags_width()
 
     def _quit(self):
@@ -43,14 +48,14 @@ class SessionMixin:
         window is closable without quitting. It therefore never reaches
         closeEvent, so the layout write and the unsaved-edit guard are done here.
         """
-        if not self._confirm_discard_if_modified():
+        if not self._confirm_discard_everywhere():
             return
         self._save_session_layout()
         self.file_strip.stop()
         QApplication.instance().quit()
 
     def closeEvent(self, event):
-        if not self._confirm_discard_if_modified():
+        if not self._confirm_discard_everywhere():
             event.ignore()
             return
         self._save_session_layout()

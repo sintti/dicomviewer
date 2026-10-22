@@ -151,6 +151,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-047](SRS-047-colour-themes.md) | Draw the application in a dark or a light theme | Implemented |
 | [SRS-048](SRS-048-app-shell.md) | Keep the title bar, activity rail and status bar in place | Implemented |
 | [SRS-055](SRS-055-slot-model.md) | Hold a file and its views in one slot | Implemented |
+| [SRS-056](SRS-056-two-slots.md) | Show two files side by side | Implemented |
 
 ## Unreachable code
 
@@ -218,6 +219,8 @@ is step 9, which moves the filter into it and keeps the filter across files.
 SRS-055 is step 10, the slot that holds a file and its views; it is filed
 under *Application behaviour* with SRS-047 and SRS-048, being about the
 window's structure rather than any one panel.
+SRS-056 is step 11, the second slot beside the first, with the layout
+switcher and the slot headers; it is filed beside SRS-055.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
