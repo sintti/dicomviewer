@@ -1,9 +1,9 @@
 """The DICOM tag tree widget."""
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QHeaderView, QTreeWidget, QTreeWidgetItem,
+    QHeaderView, QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator,
 )
 
 from dicomviewer.core.search import search_text
@@ -72,6 +72,9 @@ class DicomTagTree(QTreeWidget):
         # kept visible for context are not matches and are not stepped onto.
         self._matches: list[QTreeWidgetItem] = []
         self._match_index = -1
+        # The dimmed colour rows were last drawn in, so that a theme switch
+        # can find them: a row's brush is fixed when the row is made.
+        self._dimmed = self.palette().mid().color()
 
         header = self.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -82,6 +85,24 @@ class DicomTagTree(QTreeWidget):
 
         self.setFont(monospace_font(12))
         self.itemDoubleClicked.connect(self._on_double_click)
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.Type.PaletteChange:
+            self._recolour_dimmed_rows()
+        super().changeEvent(event)
+
+    def _recolour_dimmed_rows(self):
+        """Bring the dimmed rows (``Item i``, placeholders) to the new palette."""
+        dimmed = self.palette().mid().color()
+        if dimmed == self._dimmed:
+            return
+        iterator = QTreeWidgetItemIterator(self)
+        while iterator.value():
+            item = iterator.value()
+            if item.foreground(0).color() == self._dimmed:
+                item.setForeground(0, dimmed)
+            iterator += 1
+        self._dimmed = dimmed
 
     def populate(self, dataset, parent_item=None):
         if parent_item is None:

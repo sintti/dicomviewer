@@ -6,9 +6,11 @@ session state -- so that what is left here is construction and wiring.
 """
 
 from PySide6.QtCore import Qt, QSettings, QSize, QTimer
-from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QKeySequence
+from PySide6.QtGui import (
+    QAction, QActionGroup, QDragEnterEvent, QDropEvent, QKeySequence,
+)
 from PySide6.QtWidgets import (
-    QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
+    QApplication, QLabel, QLineEdit, QMainWindow, QSizePolicy, QSplitter, QStatusBar,
     QTabWidget, QToolBar, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -26,7 +28,9 @@ from dicomviewer.editing import (
 from dicomviewer.platform import key_hint
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
+from dicomviewer.ui import theme as themes
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
+from dicomviewer.ui.icons import icon
 from dicomviewer.ui.image_panel import DicomImagePanel
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
@@ -75,6 +79,11 @@ class DicomViewerApp(
                   if self.settings.contains(EDITING_SETTING) else None)
         self._editing_mode = set_editing_mode(
             resolve_editing(session_environment(), stored))
+        # Applied before anything is built, so no widget is ever drawn in the
+        # platform's own colours first and then repainted.
+        self._theme = themes.theme_named(
+            self.settings.value(themes.THEME_SETTING, themes.DEFAULT_THEME, type=str))
+        themes.apply_theme(QApplication.instance(), self._theme)
         # The open file; every edit is announced through it, so each view is
         # refreshed whichever view made the edit.
         self.document = Document(self)
@@ -137,6 +146,38 @@ class DicomViewerApp(
                  self._editing_mode.label, self._editing_mode.source)
         return True
 
+    # ── Theme ─────────────────────────────────────────────────────────────────
+
+    @property
+    def theme(self) -> themes.Theme:
+        """The colour theme the application is drawn in."""
+        return self._theme
+
+    def set_theme(self, theme_id: str):
+        """Draw the application in the theme *theme_id* names, and remember it.
+
+        The whole application changes at once, menus and the toggle with it.
+        The pixel area is black in either theme, so the image does not change.
+        """
+        self._theme = themes.theme_named(theme_id)
+        themes.apply_theme(QApplication.instance(), self._theme)
+        self.settings.setValue(themes.THEME_SETTING, self._theme.id)
+        self.theme_actions[self._theme.id].setChecked(True)
+        self._show_theme_toggle()
+        log.info("Theme: %s", self._theme.name)
+
+    def toggle_theme(self):
+        """Switch to the other theme: the toolbar's sun and moon button."""
+        self.set_theme("light" if self._theme.id == "dark" else "dark")
+
+    def _show_theme_toggle(self):
+        """Show the sun while dark and the moon while light, as the design does."""
+        other = themes.THEMES["light" if self._theme.id == "dark" else "dark"]
+        self.theme_toggle_action.setIcon(
+            icon("sun" if self._theme.id == "dark" else "moon", self._theme["fg"]))
+        self.theme_toggle_action.setText(f"Switch to {other.name}")
+        self.theme_toggle_action.setToolTip(f"Switch to {other.name}")
+
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
     def _setup_ui(self):
@@ -192,7 +233,6 @@ class DicomViewerApp(
         # a session that is silent about it is a session in which "why is there
         # no Save?" and "did I just change this file?" are both open questions.
         self.mode_label = QLabel()
-        self.mode_label.setStyleSheet("color: #888;")
         self._show_mode()
         self.status_bar.addPermanentWidget(self.mode_label)
 
@@ -291,6 +331,21 @@ class DicomViewerApp(
         collapse_all.setShortcut("Ctrl+Left")
         collapse_all.triggered.connect(self.tag_tree.collapseAll)
         view_menu.addAction(collapse_all)
+
+        view_menu.addSeparator()
+        theme_menu = view_menu.addMenu("&Theme")
+        theme_group = QActionGroup(self)
+        theme_group.setExclusive(True)
+        self.theme_actions: dict[str, QAction] = {}
+        for theme in themes.THEMES.values():
+            action = QAction(theme.name, self)
+            action.setCheckable(True)
+            action.setChecked(theme.id == self._theme.id)
+            action.triggered.connect(
+                lambda _checked, theme_id=theme.id: self.set_theme(theme_id))
+            theme_group.addAction(action)
+            theme_menu.addAction(action)
+            self.theme_actions[theme.id] = action
 
         # Help
         help_menu = menubar.addMenu("&Help")
@@ -423,6 +478,13 @@ class DicomViewerApp(
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
+
+        # The theme toggle sits at the far end, where the design's title bar
+        # keeps it; View -> Theme names both themes for anyone looking there.
+        self.theme_toggle_action = QAction(self)
+        self.theme_toggle_action.triggered.connect(self.toggle_theme)
+        toolbar.addAction(self.theme_toggle_action)
+        self._show_theme_toggle()
 
     # ── Filter ────────────────────────────────────────────────────────────────
 

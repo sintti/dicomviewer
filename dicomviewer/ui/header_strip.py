@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
 
 from dicomviewer.core.header import header_summary
 from dicomviewer.ui.plain_text import plain_label, plain_tooltip
+from dicomviewer.ui.theme import HEADER_CAPTION, HEADER_STRIP
 
 MAX_FIELD_LENGTH = 48
 
@@ -21,7 +22,7 @@ class HeaderSummaryStrip(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setObjectName(HEADER_STRIP)
         # One row of text: hug it, or the vertical layout hands the strip
         # space the tree and the image panel should have had.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -33,9 +34,7 @@ class HeaderSummaryStrip(QFrame):
         self._cells: list[tuple[QLabel, QLabel]] = []
         for field in header_summary(None):
             caption = QLabel(f"{field.label}:")
-            palette = caption.palette()
-            palette.setColor(caption.foregroundRole(), palette.mid().color())
-            caption.setPalette(palette)
+            caption.setObjectName(HEADER_CAPTION)
             value = plain_label()
             layout.addWidget(caption)
             layout.addWidget(value)

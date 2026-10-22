@@ -17,6 +17,7 @@ from dicomviewer.sectors.widgets import (
     Macula6Widget, RNFL12Widget, SectorWheel,
 )
 from dicomviewer.ui.plain_text import plain_label
+from dicomviewer.ui.theme import SECTOR_NOTE, VIEWPORT
 
 log = get_logger(__name__)
 
@@ -41,6 +42,10 @@ class SectorPanel(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        # The wheels are a figure drawn in light ink, like the image is, so
+        # they sit on the same black surface in either theme.
+        self.setObjectName(VIEWPORT)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         root = QVBoxLayout(self)
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(10)
@@ -52,7 +57,7 @@ class SectorPanel(QWidget):
             root.addWidget(widget, stretch=1)
 
             info = plain_label()
-            info.setStyleSheet("color: #888; font-size: 10px;")
+            info.setObjectName(SECTOR_NOTE)
             info.setAlignment(Qt.AlignmentFlag.AlignCenter)
             info.setWordWrap(True)
             setattr(self, attr + "_info", info)
