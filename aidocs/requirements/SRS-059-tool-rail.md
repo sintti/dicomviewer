@@ -34,9 +34,12 @@ says, and that slot becomes active as any click in it does (SRS-056).
   drag changes them by the window's own width. The sliders follow.
 - *Zoom*: up zooms in, down out, from the fitted size (SRS-028) to 16 times
   it; the wheel zooms too. The point under the viewport's centre stays put.
-- *Pan*: moves a zoomed image with the hand. There are no scroll bars.
+  Only the part of the image in view is drawn at the zoom, so a zoomed
+  image costs no more to draw than a fitted one.
+- *Pan*: moves a zoomed image with the hand, as far as its edges. There are
+  no scroll bars.
 - *Scroll*: a frame per 12 px of vertical drag. With any other tool the
-  wheel steps a frame a notch.
+  wheel steps a frame a notch; a trackpad's small steps add up to notches.
 
 **The commands.** For the active slot's image: rotate a quarter turn
 clockwise, mirror left to right, invert the greys, and reset (fitted,
@@ -66,7 +69,8 @@ note on step 13, SRS-058).
 
 ## Traceability
 
-- Verified by `tests/test_tool_rail.py`, `TC-TOOL-01` … `TC-TOOL-09`.
+- Verified by `tests/test_tool_rail.py`, `TC-TOOL-01` … `TC-TOOL-09`, with `TC-TOOL-01b`, `TC-TOOL-04b`
+  and `TC-TOOL-05b`.
 - Implemented by `ToolRail` in `ui/tool_rail.py`; the tools, `set_tool`,
   `rotate`, `flip`, `invert`, `reset_view` and `eventFilter` in
   `ui/image_panel.py`; and `_on_tool_chosen`, `_on_tool_command` and

@@ -12,8 +12,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QImage, QPixmap, QTransform
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QImage, QPainter, QPixmap, QTransform
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider,
     QVBoxLayout, QWidget,
@@ -44,6 +44,9 @@ TOOLS = (WINDOW, ZOOM, PAN, SCROLL)
 MIN_ZOOM, MAX_ZOOM = 1.0, 16.0
 #: A drag of this many pixels steps one frame with the scroll tool.
 SCROLL_STEP_PX = 12
+#: The wheel's angle delta for one notch, which steps one frame. A trackpad
+#: sends it in small parts, which add up to steps.
+WHEEL_NOTCH = 120
 #: A window/level drag across this many pixels changes the window by its own
 #: width.
 WINDOW_DRAG_PX = 200
@@ -77,8 +80,15 @@ class DicomImagePanel(QWidget):
         self._rotation = 0          # degrees clockwise, a multiple of 90
         self._flipped = False       # mirrored left to right
         self._inverted = False
+        #: The point of the image at the viewport's centre, as fractions of
+        #: its width and height: what a zoom keeps in place and a pan moves.
+        self._centre = (0.5, 0.5)
+        #: The size the whole image is drawn at, of which only what the
+        #: viewport shows is ever drawn.
+        self._drawn_size = QSize()
         self._drag: QPointF | None = None
         self._scroll_rest = 0.0     # drag not yet a whole frame, scroll tool
+        self._wheel_rest = 0        # wheel turned less than a notch
         self._setup_ui()
 
     # ── Setup ─────────────────────────────────────────────────────────────────
@@ -324,19 +334,10 @@ class DicomImagePanel(QWidget):
             self._image_label.adjustSize()
             return
         pixmap = self._viewed(pixmap)
-        # The point of the image at the viewport's centre stays there as the
-        # zoom changes, so zooming goes towards what the reader is looking at.
-        centre = self._view_centre()
-        avail = self._scroll.viewport().size() * self._zoom
-        scaled = pixmap.scaled(
-            avail,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
+        shown = self._visible_part(pixmap)
         self._image_label.setText("")
-        self._image_label.setPixmap(scaled)
-        self._image_label.resize(scaled.size())
-        self._centre_on(centre)
+        self._image_label.setPixmap(shown)
+        self._image_label.resize(shown.size())
 
     def _viewed(self, pixmap: QPixmap) -> QPixmap:
         """*pixmap* inverted, mirrored and turned as the view says."""
@@ -352,22 +353,58 @@ class DicomImagePanel(QWidget):
             pixmap = pixmap.transformed(turn)
         return pixmap
 
-    def _view_centre(self) -> tuple[float, float]:
-        """Where the viewport's centre falls on the image, as fractions."""
-        label = self._image_label
-        if label.width() <= 0 or label.height() <= 0:
-            return 0.5, 0.5
-        view = self._scroll.viewport()
-        h, v = self._scroll.horizontalScrollBar(), self._scroll.verticalScrollBar()
-        return ((h.value() + view.width() / 2) / label.width() if h.maximum() else 0.5,
-                (v.value() + view.height() / 2) / label.height() if v.maximum() else 0.5)
+    def _visible_part(self, pixmap: QPixmap) -> QPixmap:
+        """What the viewport shows of *pixmap* at the zoom, drawn at that size.
 
-    def _centre_on(self, centre: tuple[float, float]):
-        view = self._scroll.viewport()
-        self._scroll.horizontalScrollBar().setValue(
-            round(centre[0] * self._image_label.width() - view.width() / 2))
-        self._scroll.verticalScrollBar().setValue(
-            round(centre[1] * self._image_label.height() - view.height() / 2))
+        Only the part in view is scaled, never the whole image at the zoom: at
+        16 times a fitted image that would be hundreds of megabytes a redraw.
+        """
+        view = self._scroll.viewport().size()
+        if pixmap.isNull() or view.isEmpty():
+            self._drawn_size = QSize()
+            return pixmap
+        fit = min(view.width() / pixmap.width(), view.height() / pixmap.height())
+        scale = fit * self._zoom
+        drawn = QSize(max(1, round(pixmap.width() * scale)),
+                      max(1, round(pixmap.height() * scale)))
+        self._drawn_size = drawn
+        if drawn.width() <= view.width() and drawn.height() <= view.height():
+            return pixmap.scaled(view * self._zoom, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        size = QSize(min(drawn.width(), view.width()), min(drawn.height(), view.height()))
+        self._centre = self._clamped(self._centre)
+        # The viewport's rectangle on the drawn image, and so on the source.
+        left = self._centre[0] * drawn.width() - size.width() / 2
+        top = self._centre[1] * drawn.height() - size.height() / 2
+        source = QRectF(left / scale, top / scale,
+                        size.width() / scale, size.height() / scale)
+        shown = QPixmap(size)
+        shown.fill(Qt.GlobalColor.black)
+        painter = QPainter(shown)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.drawPixmap(QRectF(0, 0, size.width(), size.height()), pixmap, source)
+        painter.end()
+        return shown
+
+    def _clamped(self, centre: tuple[float, float]) -> tuple[float, float]:
+        """*centre*, moved as little as keeps the viewport on the image."""
+        view, drawn = self._scroll.viewport().size(), self._drawn_size
+        if drawn.isEmpty():
+            return 0.5, 0.5
+
+        def clamp(value, shown, whole):
+            if shown >= whole:
+                return 0.5
+            half = shown / 2 / whole
+            return min(max(value, half), 1 - half)
+
+        return (clamp(centre[0], view.width(), drawn.width()),
+                clamp(centre[1], view.height(), drawn.height()))
+
+    @property
+    def centre(self) -> tuple[float, float]:
+        """The point of the image at the viewport's centre, as fractions."""
+        return self._centre
 
     # ── The tool rail's view changes ─────────────────────────────────────────
 
@@ -432,6 +469,7 @@ class DicomImagePanel(QWidget):
 
     def _reset_view(self):
         self._zoom = 1.0
+        self._centre = (0.5, 0.5)
         self._rotation = 0
         self._flipped = False
         self._inverted = False
@@ -448,6 +486,7 @@ class DicomImagePanel(QWidget):
         if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             self._drag = event.position()
             self._scroll_rest = 0.0
+            self._wheel_rest = 0
             if self._tool == PAN:
                 watched.setCursor(Qt.CursorShape.ClosedHandCursor)
             return False                # the window still sees the click
@@ -461,13 +500,17 @@ class DicomImagePanel(QWidget):
             watched.setCursor(_CURSORS[self._tool])
             return True
         if kind == QEvent.Type.Wheel:
-            steps = event.angleDelta().y() / 120
+            delta = event.angleDelta().y()
             if self._tool == ZOOM:
-                self.set_zoom(self._zoom * 1.25 ** steps)
-            elif steps:
-                # The wheel steps through the frames with every other tool, a
-                # frame a notch; away from the user goes back.
-                notches = int(steps) or (1 if steps > 0 else -1)
+                # Zoom follows the wheel smoothly, part notches and all.
+                self.set_zoom(self._zoom * 1.25 ** (delta / WHEEL_NOTCH))
+                return True
+            # The wheel steps through the frames with every other tool, a
+            # frame a whole notch; away from the user goes back.
+            self._wheel_rest += delta
+            notches = int(self._wheel_rest / WHEEL_NOTCH)   # towards zero
+            if notches:
+                self._wheel_rest -= notches * WHEEL_NOTCH
                 self._show_frame(self._current_frame - notches)
             return True
         return False
@@ -483,9 +526,12 @@ class DicomImagePanel(QWidget):
         elif self._tool == ZOOM:
             self.set_zoom(self._zoom * 1.01 ** -dy)     # up zooms in
         elif self._tool == PAN:
-            h, v = self._scroll.horizontalScrollBar(), self._scroll.verticalScrollBar()
-            h.setValue(h.value() - round(dx))
-            v.setValue(v.value() - round(dy))
+            drawn = self._drawn_size
+            if not drawn.isEmpty():
+                # The image follows the hand.
+                self._centre = self._clamped((self._centre[0] - dx / drawn.width(),
+                                              self._centre[1] - dy / drawn.height()))
+                self._update_display()
         elif self._tool == SCROLL:
             self._scroll_rest += dy
             while abs(self._scroll_rest) >= SCROLL_STEP_PX:

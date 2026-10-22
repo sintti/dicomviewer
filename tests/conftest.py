@@ -57,6 +57,28 @@ def _default_discard_on_close(_qapp_session):
         lambda *a, **k: QMessageBox.StandardButton.Discard)
 
 
+@pytest.fixture(autouse=True)
+def _delete_windows(monkeypatch):
+    """Delete every main window a test leaves behind, once the test is over.
+
+    ``qtbot`` closes the windows it was given but does not delete them, and
+    each one left alive is restyled again by every later theme change, so
+    the theme tests slow down as the run goes on. Torn down after ``qtbot``
+    (an autouse fixture is set up first) and before ``monkeypatch`` undoes the
+    test's stubs, which it depends on so that a close here still meets them.
+    """
+    yield
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    windows = [w for w in QApplication.topLevelWidgets()
+               if isinstance(w, appmod.DicomViewerApp)]
+    for window in windows:
+        if window.isVisible():
+            window.close()
+        window.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 @pytest.fixture
 def app_module():
     """The module holding the main window (``dicomviewer.app.window``)."""

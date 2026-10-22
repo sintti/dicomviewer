@@ -60,11 +60,11 @@ def _drag(panel, dx, dy, steps=4):
           Qt.MouseButton.NoButton)
 
 
-def _wheel(panel, notches):
+def _wheel(panel, notches, delta=120):
     viewport = panel._scroll.viewport()
     pos = QPointF(viewport.rect().center())
     event = QWheelEvent(pos, QPointF(viewport.mapToGlobal(pos.toPoint())), QPoint(),
-                        QPoint(0, 120 * notches), Qt.MouseButton.NoButton,
+                        QPoint(0, round(delta * notches)), Qt.MouseButton.NoButton,
                         Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
     QApplication.sendEvent(viewport, event)
 
@@ -167,11 +167,36 @@ def test_TC_TOOL_04_zoom_and_pan(qtbot, tmp_path):
 
     panel.set_zoom(4)
     a.tool_rail.set_tool(panelmod.PAN)
-    bar = panel._scroll.horizontalScrollBar()
-    before = bar.value()
+    before = _shown(panel)
+    x, y = panel.centre
+    drawn = panel._drawn_size.width()
     _drag(panel, 60, 0)                     # the image follows the hand
-    assert bar.value() == before - 60
-    assert not bar.isVisible()              # panned by hand, not by bars
+    assert panel.centre[0] == pytest.approx(x - 60 / drawn)
+    assert panel.centre[1] == y
+    assert _shown(panel) != before
+    assert not panel._scroll.horizontalScrollBar().isVisible()
+    _drag(panel, 100000, 100000)            # to the image's corner, no further
+    assert panel.centre[0] == pytest.approx(
+        panel._scroll.viewport().width() / 2 / drawn)
+
+
+# ── TC-TOOL-04b ──────────────────────────────────────────────────────────────
+
+def test_TC_TOOL_04b_zoomed_in_draws_only_what_is_in_view(qtbot, tmp_path):
+    """AC-059-3: at the most zoom, the drawn picture is the viewport's size."""
+    a = _app(qtbot)
+    _open(a, qtbot, tmp_path)
+    panel = a.image_panel
+    viewport = panel._scroll.viewport().size()
+    a.tool_rail.set_tool(panelmod.ZOOM)
+    _drag(panel, 0, -400, steps=40)         # every move redraws
+    assert panel.zoom == panelmod.MAX_ZOOM
+    for _ in range(2):
+        shown = panel._image_label.pixmap()
+        assert shown.width() <= viewport.width()
+        assert shown.height() <= viewport.height()
+        assert panel._drawn_size.width() > 8 * viewport.width() // 2
+        panel.rotate()
 
 
 # ── TC-TOOL-05 ───────────────────────────────────────────────────────────────
@@ -190,6 +215,28 @@ def test_TC_TOOL_05_scroll_through_frames(qtbot, tmp_path):
     a.tool_rail.set_tool(panelmod.WINDOW)
     _wheel(panel, -2)                       # towards the user: onwards
     assert panel.current_frame() == 2
+
+
+# ── TC-TOOL-05b ──────────────────────────────────────────────────────────────
+
+def test_TC_TOOL_05b_trackpad_steps_a_frame_a_whole_notch(qtbot, tmp_path):
+    """AC-059-3: small wheel deltas add up; each 120 of them steps a frame."""
+    a = _app(qtbot)
+    _open(a, qtbot, tmp_path, frames=8)
+    panel = a.image_panel
+    for _ in range(10):
+        _wheel(panel, -1, delta=8)          # 80 in all: not yet a notch
+    assert panel.current_frame() == 0
+    for _ in range(20):
+        _wheel(panel, -1, delta=8)          # 240 in all: two notches
+    assert panel.current_frame() == 2
+    for _ in range(15):
+        _wheel(panel, 1, delta=8)           # back one notch
+    assert panel.current_frame() == 1
+    a.tool_rail.set_tool(panelmod.ZOOM)
+    for _ in range(15):
+        _wheel(panel, 1, delta=8)           # zoom follows part notches
+    assert panel.zoom == pytest.approx(1.25)
 
 
 # ── TC-TOOL-06 ───────────────────────────────────────────────────────────────
