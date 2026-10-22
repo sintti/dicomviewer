@@ -279,6 +279,9 @@ QTreeView {{
 }}
 QWidget#{TAGS_PANEL} {{ background: {t['chrome-bg']}; }}
 QWidget#{SLOT_GRID} {{ background: {t['border']}; }}
+QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
+    background: {t['chrome-bg']};
+}}
 QFrame#{TAGS_PANEL_HEAD} {{
     background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
 }}

@@ -335,8 +335,12 @@ class DicomViewerApp(
 
     # ── Slots ─────────────────────────────────────────────────────────────────
 
-    def set_slot_layout(self, count: int):
-        """Show *count* slots side by side: the title bar's layout switcher."""
+    def set_slot_layout(self, count: int, remember: bool = True):
+        """Show *count* slots side by side: the title bar's layout switcher.
+
+        Not *remember*ed, the change lasts this session only: the next one
+        opens in the layout the user last chose.
+        """
         if count not in LAYOUTS:
             raise ValueError(f"not a slot layout: {count!r}")
         self.slot_layout = count
@@ -347,7 +351,8 @@ class DicomViewerApp(
         if self.slots.index(self.active_slot) >= count:
             self.activate_slot(self.slots[0])
         self.layout_actions[count].setChecked(True)
-        self.settings.setValue(LAYOUT_SETTING, count)
+        if remember:
+            self.settings.setValue(LAYOUT_SETTING, count)
 
     def _restore_layout(self):
         count = self.settings.value(LAYOUT_SETTING, 1)
@@ -410,19 +415,25 @@ class DicomViewerApp(
         """Ask about the unsaved edits in each slot. False if any is cancelled.
 
         Each slot with edits is shown and made active while it is asked about,
-        so the question is about a file the user can see.
+        so the question is about a file the user can see. Once all are
+        answered the layout is put back as it was: showing a slot to ask
+        about it is not the user choosing a layout. Cancelled, the slot asked
+        about stays shown, and that layout is the one remembered.
         """
-        active = self.active_slot
+        active, layout = self.active_slot, self.slot_layout
         for slot in self.slots:
             if not slot.document.modified:
                 continue
             if not slot.isVisible():
-                self.set_slot_layout(max(LAYOUTS))
+                self.set_slot_layout(max(LAYOUTS), remember=False)
             self.activate_slot(slot)
             confirmed = (self._confirm_discard_if_modified(reload=True) if reload
                          else self._confirm_discard_if_modified())
             if not confirmed:
+                self.settings.setValue(LAYOUT_SETTING, self.slot_layout)
                 return False
+        if self.slot_layout != layout:
+            self.set_slot_layout(layout)
         if active.isVisible():
             self.activate_slot(active)
         return True

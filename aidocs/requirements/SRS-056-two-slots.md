@@ -61,12 +61,12 @@ one slot keeps the second slot's file for when two are shown again.
 | AC-056-4 | Each slot keeps its own tags state across sessions; the tags toggle acts on, and shows, the active slot's. |
 | AC-056-5 | An edit, its modified mark (• in the header and title) and a tag-edit request belong to the slot they came from. |
 | AC-056-6 | The filter applies to both slots; its field is in the active slot's panel, and its count is the active slot's. |
-| AC-056-7 | Closing asks about unsaved edits in every slot, showing a hidden one first; cancelling keeps the window open. |
-| AC-056-8 | Back in the one-slot layout slot A is active and has no header; slot B keeps its file. |
+| AC-056-7 | Closing asks about unsaved edits in every slot, showing a hidden one first; cancelling keeps the window open, in the layout that shows it. Answered, the saved layout is still the one the user chose. |
+| AC-056-8 | Back in the one-slot layout slot A is active, has no header and is drawn as before step 11; slot B keeps its file. |
 
 ## Traceability
 
-- Verified by `tests/test_two_slots.py`, `TC-TWO-01` … `TC-TWO-08`.
+- Verified by `tests/test_two_slots.py`, `TC-TWO-01` … `TC-TWO-08` (with `TC-TWO-01b` and `TC-TWO-07b`).
 - Implemented by `SlotHeader` and `Slot.setting` in `app/slot.py`;
   `DicomViewerApp.set_slot_layout`, `activate_slot`,
   `_confirm_discard_everywhere` and `_filter_slots` in `app/window.py`; and

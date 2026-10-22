@@ -298,6 +298,34 @@ def test_TC_TWO_07_closing_asks_about_edits_in_every_slot(qtbot, tmp_path, monke
     assert questions == [b_slot]
     assert a.slot_layout == 2 and b_slot.isVisible() and a.active_slot is b_slot
     assert b_slot.document.modified
+    # Cancelled, the slot asked about stays shown, and so the next session.
+    assert int(a.settings.value(LAYOUT_SETTING)) == 2
+
+
+def test_TC_TWO_07b_asking_does_not_change_the_saved_layout(qtbot, tmp_path, monkeypatch):
+    """AC-056-7: answered, the layout goes back to the one the user chose."""
+    paths = _folder(tmp_path)
+    a = _app(qtbot, layout=2)
+    if not a.editing_enabled:
+        assert a.set_editing_enabled(True)
+    a_slot, b_slot = a.slots
+    _load(a, qtbot, paths[0])
+    a.activate_slot(b_slot)
+    _load(a, qtbot, paths[1])
+    b_slot.document.mark_edited()
+    a.set_slot_layout(1)
+
+    asked = []
+
+    def discard(*args, **kwargs):
+        asked.append((a.active_slot, a.slot_layout))
+        return QMessageBox.StandardButton.Discard
+
+    monkeypatch.setattr(QMessageBox, "question", discard)
+    a.close()
+    assert asked == [(b_slot, 2)]
+    assert int(a.settings.value(LAYOUT_SETTING)) == 1
+    assert a.slot_layout == 1 and a.active_slot is a_slot
 
 
 # ── TC-TWO-08 ────────────────────────────────────────────────────────────────
@@ -316,6 +344,20 @@ def test_TC_TWO_08_one_slot_again_keeps_the_second_file(qtbot, tmp_path):
     assert a.active_slot is a_slot and a.current_file == paths[0]
     assert not a_slot.header.isVisible()
     assert a_slot.tabs.mapTo(a_slot, a_slot.tabs.rect().topLeft()).y() == 0
+    # Drawn as before: no border colour from the grid behind the slots
+    # showing through the tab bar's row or the splitter's handle.
+    _settle(qtbot)
+    image = a.grab().toImage()       # the window's, so what is behind shows
+    chrome = themes.color("chrome-bg").name()
+    tab_bar = a_slot.tabs.tabBar()
+    row = tab_bar.mapTo(a, tab_bar.rect().center())
+    right = a_slot.tabs.mapTo(a, a_slot.tabs.rect().topRight())
+    assert image.pixelColor(right.x() - 4, row.y()).name() == chrome
+    handle = a_slot.splitter.handle(1)
+    middle = handle.mapTo(a, handle.rect().center())
+    # The handle is wider than the 1px line drawn down its middle.
+    assert image.pixelColor(middle.x() - 2, middle.y()).name() == chrome
+    assert image.pixelColor(middle.x() + 2, middle.y()).name() == chrome
 
     a.set_slot_layout(2)
     assert b_slot.document.path == paths[2] and _patient_ids(b_slot) == ["P2"]
