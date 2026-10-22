@@ -143,6 +143,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-043](SRS-043-viewing-and-editing-modes.md) | Separate viewing from editing | Implemented |
 | [SRS-044](SRS-044-check-for-and-install-updates.md) | Check for and install updates | Specified |
 | [SRS-047](SRS-047-colour-themes.md) | Draw the application in a dark or a light theme | Implemented |
+| [SRS-048](SRS-048-app-shell.md) | Keep the title bar, activity rail and status bar in place | Implemented |
 
 ## Unreachable code
 
@@ -196,6 +197,8 @@ tokens and switch; the design sources are listed in
 [`../design/README.md`](../design/README.md)). It is filed under *Application
 behaviour* because a theme is a property of the whole application, not of any
 one panel.
+
+SRS-048 is step 2 of the same plan, the frame the later steps build inside.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
