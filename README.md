@@ -307,10 +307,10 @@ script prints Apple's log, which lists each offending file.
 pip install -r requirements-windows.txt
 
 :: Folder distribution  (recommended — fast startup, easy to zip & share)
-pyinstaller dicomviewer.spec --distpath dist\windows --noconfirm
+python -m PyInstaller dicomviewer.spec --distpath dist\windows --noconfirm
 
 :: Single-file .exe  (slower startup — self-extracts to a temp folder)
-pyinstaller dicomviewer.spec --onefile --windowed --name "DICOM Viewer" --distpath dist\windows --noconfirm
+python -m PyInstaller dicomviewer.spec --onefile --windowed --name "DICOM Viewer" --distpath dist\windows --noconfirm
 ```
 
 ### Using the build script
