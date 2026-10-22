@@ -143,6 +143,7 @@ class FileIoMixin:
         self._show_status()
         self._add_to_recent(path)
         self._scan_folder(path)
+        self._focus_open_file()
         return OPENED
 
     def _show_image(self, prepared: PreparedImage | Exception):

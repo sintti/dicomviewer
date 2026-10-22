@@ -3,10 +3,26 @@
 import os
 import time
 
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit,
+    QTextEdit,
+)
+
 from dicomviewer.core.paths import is_browsable, natural_key
 from dicomviewer.diagnostics import get_logger, path_for_log
 
 log = get_logger(__name__)
+
+
+#: Widgets in which Left and Right move a text cursor. While one has focus the
+#: arrow keys are its own, and never switch files (step 5).
+TEXT_INPUTS = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox, QComboBox)
+
+
+def typing_has_focus() -> bool:
+    """Whether keyboard focus is in a widget the user types into."""
+    return isinstance(QApplication.focusWidget(), TEXT_INPUTS)
 
 
 class FolderNavMixin:
@@ -88,3 +104,28 @@ class FolderNavMixin:
             if outcome != "failed":
                 return
             new_index += delta
+
+    def keyPressEvent(self, event):
+        """Left and Right switch files, from wherever they were not used.
+
+        Reaching the window means the focused widget passed the key on: a text
+        field, a slider or the tag tree each keep Left and Right for
+        themselves, and those never get here. The first and last file stop.
+        """
+        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
+        if step is None or modifiers != Qt.KeyboardModifier.NoModifier:
+            super().keyPressEvent(event)
+            return
+        event.accept()
+        if typing_has_focus():
+            return
+        self._navigate(step)
+
+    def _focus_open_file(self):
+        """Put focus on the open file's preview, so Left and Right work at once.
+
+        Not while the user is typing: a filter being written keeps its cursor.
+        """
+        if not typing_has_focus():
+            self.file_strip.focus_current()

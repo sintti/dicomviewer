@@ -118,6 +118,14 @@ class FilePreview(QAbstractButton):
             self.update()
         super().changeEvent(event)
 
+    def keyPressEvent(self, event):
+        # Left and Right switch files (step 5), so they go up to the window
+        # rather than moving focus along the row, which a button does itself.
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            event.ignore()
+            return
+        super().keyPressEvent(event)
+
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -207,6 +215,9 @@ class FileStrip(QScrollArea):
         super().__init__(parent)
         self.setObjectName(themes.FILE_STRIP)
         self.setFrameShape(QFrame.Shape.NoFrame)
+        # The previews take focus, not the strip: a focused scroll area spends
+        # Left and Right on scrolling, and they are the keys that switch files.
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFixedHeight(STRIP_HEIGHT + SCROLL_BAR_HEIGHT)
         self.setWidgetResizable(True)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -250,6 +261,19 @@ class FileStrip(QScrollArea):
     def clear(self):
         self.set_files([], -1)
 
+    def keyPressEvent(self, event):
+        # A scroll area spends Left and Right on scrolling, even unfocused, when
+        # a preview passes them up; they are the window's, to switch files.
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            event.ignore()
+            return
+        super().keyPressEvent(event)
+
+    def focus_current(self):
+        """Give keyboard focus to the open file's preview, if there is one."""
+        if 0 <= self._current < len(self._previews):
+            self._previews[self._current].setFocus(Qt.FocusReason.OtherFocusReason)
+
     def stop(self):
         """Stop making previews and wait for the worker: the window is closing."""
         self._generation += 1
@@ -276,6 +300,9 @@ class FileStrip(QScrollArea):
             preview.clicked.connect(
                 lambda _checked=False, p=path: self.file_requested.emit(p))
             self._row.insertWidget(self._row.count() - 1, preview)
+            # Shown now rather than on the layout's next pass, so the open
+            # file's preview can take focus as soon as the list is built.
+            preview.show()
             self._previews.append(preview)
         if self._paths:
             self._start_worker(max(current, 0))
