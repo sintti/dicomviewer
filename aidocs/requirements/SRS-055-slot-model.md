@@ -40,7 +40,7 @@ the active one.
 
 | # | Criterion |
 |---|---|
-| AC-055-1 | The window has one slot, `A`, which owns the document, the image and sector tabs, the tag tree, the tags panel, the rail and the tags state. |
+| AC-055-1 | In the one-slot layout the window shows one slot, `A`, which owns the document, the image and sector tabs, the tag tree, the tags panel, the rail and the tags state. |
 | AC-055-2 | The window's names for those things are the active slot's, and opening a file fills the active slot. |
 | AC-055-3 | The slot fills the area between the header strip and the status bar, from the activity rail to the window's edge, laid out as before: image on the left, tags on the right, no slot header. |
 | AC-055-4 | A second slot shares no state with the first: its document, tags and tags state are its own. |
