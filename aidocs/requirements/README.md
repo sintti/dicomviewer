@@ -150,6 +150,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-044](SRS-044-check-for-and-install-updates.md) | Check for and install updates | Specified |
 | [SRS-047](SRS-047-colour-themes.md) | Draw the application in a dark or a light theme | Implemented |
 | [SRS-048](SRS-048-app-shell.md) | Keep the title bar, activity rail and status bar in place | Implemented |
+| [SRS-055](SRS-055-slot-model.md) | Hold a file and its views in one slot | Implemented |
 
 ## Unreachable code
 
@@ -214,6 +215,9 @@ SRS-052 is step 7, the tags panel; it is filed under *Tag browsing* because it
 is the tag tree, moved and redrawn, and it rewrites some of SRS-010's criteria.
 SRS-053 is step 8, which folds that panel to a rail or hides it, and SRS-054
 is step 9, which moves the filter into it and keeps the filter across files.
+SRS-055 is step 10, the slot that holds a file and its views; it is filed
+under *Application behaviour* with SRS-047 and SRS-048, being about the
+window's structure rather than any one panel.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

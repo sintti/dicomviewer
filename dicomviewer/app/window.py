@@ -13,11 +13,11 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
-    QSizePolicy, QSplitter, QStatusBar, QTabWidget, QToolBar, QToolButton,
+    QSizePolicy, QStatusBar, QToolBar, QToolButton,
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from dicomviewer.app.document import Document
+from dicomviewer.app.slot import SLOT_LETTERS, Slot
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
@@ -29,20 +29,17 @@ from dicomviewer.editing import (
     set_editing_mode,
 )
 from dicomviewer.platform import key_hint
-from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.file_strip import FileStrip
 from dicomviewer.ui.tags_panel import (
     HIDDEN, STATES, TAGS_PANEL_MIN_WIDTH, TAGS_SHOWN_SETTING, TAGS_STATE_SETTING,
-    TAGS_WIDTH_SETTING, TagsDock, TagsPanel, TagsRail,
+    TAGS_WIDTH_SETTING,
 )
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
-from dicomviewer.ui.image_panel import DicomImagePanel
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
-from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.version import APP_NAME as _APP_NAME
 
 log = get_logger(__name__)
@@ -64,8 +61,20 @@ class DicomViewerApp(
     # themselves from it; the string itself lives with the version constant.
     APP_NAME = _APP_NAME
 
-    # The open file's state lives on self.document. These names are what the
-    # mixins and their tests have always used, so they stay, as views onto it.
+    # A file and its views live in a slot (redesign step 10); the window shows
+    # one, the active slot. These names are what the mixins and their tests
+    # have always used, so they stay, as views onto the active slot.
+    document = property(lambda self: self.active_slot.document)
+    image_panel = property(lambda self: self.active_slot.image_panel)
+    _sector_panel = property(lambda self: self.active_slot.sector_panel)
+    _right_tabs = property(lambda self: self.active_slot.tabs)
+    _splitter = property(lambda self: self.active_slot.splitter)
+    tag_tree = property(lambda self: self.active_slot.tag_tree)
+    tags_panel = property(lambda self: self.active_slot.tags_panel)
+    tags_rail = property(lambda self: self.active_slot.tags_rail)
+    tags_dock = property(lambda self: self.active_slot.tags_dock)
+
+    # The open file's state lives on the slot's document; these are views onto it.
     current_file = property(lambda self: self.document.path,
                             lambda self, value: setattr(self.document, "path", value))
     _dataset = property(lambda self: self.document.dataset,
@@ -92,10 +101,6 @@ class DicomViewerApp(
         self._theme = themes.theme_named(
             self.settings.value(themes.THEME_SETTING, themes.DEFAULT_THEME, type=str))
         themes.apply_theme(QApplication.instance(), self._theme)
-        # The open file; every edit is announced through it, so each view is
-        # refreshed whichever view made the edit.
-        self.document = Document(self)
-        self.document.edited.connect(self._on_document_edited)
         # Sibling DICOM files in the current file's folder, for ◀ ▶ browsing
         self._folder_files: list[str] = []
         self._folder_index: int = -1
@@ -143,8 +148,8 @@ class DicomViewerApp(
             EditingMode(enabled=enabled, source="menu"))
         self.settings.setValue(EDITING_SETTING, enabled)
         self.editing_action.setChecked(enabled)
-        self.tag_tree.set_editable(enabled)
-        self._sector_panel.set_editable(enabled)
+        for slot in self.slots:
+            slot.set_editable(enabled)
         if enabled:
             self._add_save_actions()
         else:
@@ -250,49 +255,12 @@ class DicomViewerApp(
         self.header_strip = HeaderSummaryStrip()
         layout.addWidget(self.header_strip)
 
-        # Horizontal splitter: image (left) | tags panel (right), the tags
-        # beside the pixels they describe (redesign step 7).
-        self._splitter = QSplitter(Qt.Orientation.Horizontal)
-        self._splitter.setChildrenCollapsible(False)
-
-        # Tabbed view (Image / Sector Analysis)
-        self._right_tabs = QTabWidget()
-
-        self.image_panel = DicomImagePanel()
-        self._right_tabs.addTab(self.image_panel, "Image")
-
-        self._sector_panel = SectorPanel(editable=self.editing_enabled)
-        self._sector_panel.data_modified.connect(
-            lambda element: self._mark_modified(self._sector_panel, element))
-        self._right_tabs.addTab(self._sector_panel, "Sector Analysis")
-
-        self._splitter.addWidget(self._right_tabs)
-
-        self.tag_tree = DicomTagTree(editable=self.editing_enabled)
-        # Connected in either mode: a read-only tree does not emit, and
-        # _on_edit_requested refuses for itself, so the mode can be switched
-        # without rewiring.
-        self.tag_tree.edit_requested.connect(self._on_edit_requested)
-        self.tags_panel = TagsPanel(self.tag_tree)
-        self.tags_panel.setMinimumWidth(TAGS_PANEL_MIN_WIDTH)
-        self._splitter.addWidget(self.tags_panel)
-        # Folded, the tags are a rail beside the splitter rather than in it: a
-        # fixed-width strip has no business on a handle that drags (step 8).
-        self.tags_rail = TagsRail()
-        self.tags_dock = TagsDock(self.tags_panel, self.tags_rail, self._splitter, self)
-        self.tags_dock.state_changed.connect(self._on_tags_state_changed)
-        self.tags_dock.focus_leaving.connect(self.file_strip.focus_current)
-
-        # A wider window widens the image; the panel keeps its width.
-        self._splitter.setStretchFactor(0, 1)
-        self._splitter.setStretchFactor(1, 0)
-
-        viewer = QHBoxLayout()
-        viewer.setContentsMargins(0, 0, 0, 0)
-        viewer.setSpacing(0)
-        viewer.addWidget(self._splitter, stretch=1)
-        viewer.addWidget(self.tags_rail)
-        layout.addLayout(viewer, stretch=1)
+        # One slot for now: the file on screen and every view of it (step 10).
+        self.slots: list[Slot] = [Slot(SLOT_LETTERS[0], self.editing_enabled)]
+        self.active_slot = self.slots[0]
+        for slot in self.slots:
+            self._wire_slot(slot)
+            layout.addWidget(slot, stretch=1)
 
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
@@ -313,6 +281,18 @@ class DicomViewerApp(
         self.status_bar.addPermanentWidget(self.mode_label)
 
         self._show_placeholder()
+
+    def _wire_slot(self, slot: Slot):
+        """Connect a slot's views to the window, which acts on what they ask."""
+        slot.document.edited.connect(self._on_document_edited)
+        slot.sector_panel.data_modified.connect(
+            lambda element, s=slot: self._mark_modified(s.sector_panel, element))
+        # Connected in either mode: a read-only tree does not emit, and
+        # _on_edit_requested refuses for itself, so the mode can be switched
+        # without rewiring.
+        slot.tag_tree.edit_requested.connect(self._on_edit_requested)
+        slot.tags_dock.state_changed.connect(self._on_tags_state_changed)
+        slot.tags_dock.focus_leaving.connect(self.file_strip.focus_current)
 
     def _show_mode(self):
         """Say in the status bar which mode is in force, and how to change it."""
@@ -557,7 +537,11 @@ class DicomViewerApp(
 
         self.match_label = QLabel("")
         self.match_label.setObjectName(themes.MUTED_TEXT)
-        self.match_label.setMinimumWidth(44)
+        # As wide as its longest text, so the field beside it does not shift
+        # as the count changes while typing.
+        metrics = self.match_label.fontMetrics()
+        self.match_label.setFixedWidth(8 + max(
+            metrics.horizontalAdvance(text) for text in ("999 matches", "999 / 999")))
         self.match_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.match_label.setToolTip("Rows matching the filter")
         filter_row.addWidget(self.match_label)
