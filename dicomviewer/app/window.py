@@ -33,7 +33,10 @@ from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.file_strip import FileStrip
-from dicomviewer.ui.tags_panel import TAGS_PANEL_MIN_WIDTH, TagsPanel
+from dicomviewer.ui.tags_panel import (
+    HIDDEN, STATES, TAGS_PANEL_MIN_WIDTH, TAGS_SHOWN_SETTING, TAGS_STATE_SETTING,
+    TagsDock, TagsPanel, TagsRail,
+)
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.image_panel import DicomImagePanel
@@ -182,6 +185,8 @@ class DicomViewerApp(
             icon("sun" if self._theme.id == "dark" else "moon", self._theme["fg"]))
         self.theme_toggle_action.setText(f"Switch to {other.name}")
         self.theme_toggle_action.setToolTip(f"Switch to {other.name}")
+        if hasattr(self, "tags_toggle_action"):
+            self.tags_toggle_action.setIcon(icon("panel-tags", self._theme["fg"]))
 
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
@@ -271,12 +276,23 @@ class DicomViewerApp(
         self.tags_panel = TagsPanel(self.tag_tree)
         self.tags_panel.setMinimumWidth(TAGS_PANEL_MIN_WIDTH)
         self._splitter.addWidget(self.tags_panel)
+        # Folded, the tags are a rail beside the splitter rather than in it: a
+        # fixed-width strip has no business on a handle that drags (step 8).
+        self.tags_rail = TagsRail()
+        self.tags_dock = TagsDock(self.tags_panel, self.tags_rail, self._splitter, self)
+        self.tags_dock.state_changed.connect(self._on_tags_state_changed)
+        self.tags_dock.focus_leaving.connect(self.file_strip.focus_current)
 
         # A wider window widens the image; the panel keeps its width.
         self._splitter.setStretchFactor(0, 1)
         self._splitter.setStretchFactor(1, 0)
 
-        layout.addWidget(self._splitter)
+        viewer = QHBoxLayout()
+        viewer.setContentsMargins(0, 0, 0, 0)
+        viewer.setSpacing(0)
+        viewer.addWidget(self._splitter, stretch=1)
+        viewer.addWidget(self.tags_rail)
+        layout.addLayout(viewer, stretch=1)
 
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
@@ -402,6 +418,14 @@ class DicomViewerApp(
         view_menu.addAction(collapse_all)
 
         view_menu.addSeparator()
+        # The title bar's toggle, also here for anyone who looks for it by name.
+        self.tags_toggle_action = QAction("&Tags Panel", self)
+        self.tags_toggle_action.setCheckable(True)
+        self.tags_toggle_action.setChecked(True)
+        self.tags_toggle_action.setToolTip("Hide or show the tags")
+        self.tags_toggle_action.triggered.connect(lambda _checked: self.tags_dock.toggle())
+        view_menu.addAction(self.tags_toggle_action)
+
         theme_menu = view_menu.addMenu("&Theme")
         theme_group = QActionGroup(self)
         theme_group.setExclusive(True)
@@ -545,6 +569,10 @@ class DicomViewerApp(
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
 
+        # Hides or shows the tags (step 8), beside the theme toggle as the
+        # design's title bar has its panel toggles.
+        toolbar.addAction(self.tags_toggle_action)
+
         # The theme toggle sits at the far end, where the design's title bar
         # keeps it; View -> Theme names both themes for anyone looking there.
         self.theme_toggle_action = QAction(self)
@@ -572,11 +600,15 @@ class DicomViewerApp(
     def _next_match(self):
         if self._filter_timer.isActive():
             self._apply_filter()        # Enter before the pause: filter first
+        if self.tag_tree.match_count:
+            self.tags_dock.reveal()     # stepping onto a row it cannot see is no use
         self.tag_tree.next_match()
 
     def _previous_match(self):
         if self._filter_timer.isActive():
             self._apply_filter()
+        if self.tag_tree.match_count:
+            self.tags_dock.reveal()
         self.tag_tree.previous_match()
 
     def _on_matches_changed(self, position: int, count: int):
@@ -595,9 +627,26 @@ class DicomViewerApp(
         self.next_match_action.setEnabled(count > 0)
 
     def _focus_filter(self):
-        """Put the cursor in the filter field, selecting what is already there."""
+        """Put the cursor in the filter field, selecting what is already there.
+
+        A search wants its results seen, so a folded or hidden panel opens.
+        """
+        self.tags_dock.reveal()
         self.filter_box.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.filter_box.selectAll()
+
+    # ── Tags panel ────────────────────────────────────────────────────────────
+
+    def _on_tags_state_changed(self, state: str):
+        """Keep the toggle in step with the panel, and remember the state."""
+        self.tags_toggle_action.setChecked(state != HIDDEN)
+        self.settings.setValue(TAGS_STATE_SETTING, state)
+        self.settings.setValue(TAGS_SHOWN_SETTING, self.tags_dock.shown_state)
+
+    def _restore_tags_state(self):
+        state = self.settings.value(TAGS_STATE_SETTING)
+        if state in STATES:
+            self.tags_dock.restore(state, self.settings.value(TAGS_SHOWN_SETTING))
 
     # ── Drag & Drop ───────────────────────────────────────────────────────────
 

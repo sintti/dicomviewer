@@ -73,6 +73,7 @@ acceptance criteria are the definition of done.
 | [SRS-040](SRS-040-present-header-summary-strip.md) | Present a header summary strip | Implemented |
 | [SRS-041](SRS-041-search-across-the-dataset.md) | Search across the dataset | Implemented |
 | [SRS-052](SRS-052-tags-panel.md) | Show the tags in a grouped panel beside the image | Implemented |
+| [SRS-053](SRS-053-fold-tags-panel.md) | Fold the tags panel to a rail, or hide it | Implemented |
 
 ### Tag editing
 
@@ -210,6 +211,7 @@ SRS-050 is step 5, the arrow keys over the same list. SRS-051 is step 6, which
 makes the strip's pictures only in view, keeps them, and moves `n / N` onto it.
 SRS-052 is step 7, the tags panel; it is filed under *Tag browsing* because it
 is the tag tree, moved and redrawn, and it rewrites some of SRS-010's criteria.
+SRS-053 is step 8, which folds that panel to a rail or hides it.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

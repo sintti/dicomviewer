@@ -40,6 +40,7 @@ TAGS_PANEL = "tagsPanel"
 TAGS_PANEL_HEAD = "tagsPanelHead"
 TAGS_PANEL_LABEL = "tagsPanelLabel"
 TAG_TREE = "tagTree"
+TAGS_RAIL = "tagsRail"
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"

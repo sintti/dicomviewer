@@ -17,6 +17,9 @@ PATHS = {
            "M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3",
     "moon": "M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z",
     "alert": "M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.5",
+    "chevrons-right": "M3 3l5 5l-5 5M8 3l5 5l-5 5",
+    "chevrons-left": "M13 3l-5 5l5 5M8 3l-5 5l5 5",
+    "panel-tags": "M2 2.5h12v11H2zM9.5 2.5v11",
 }
 
 
