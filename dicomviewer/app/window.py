@@ -348,6 +348,7 @@ class DicomViewerApp(
             slot.show_header(count > 1)
         if self.slots.index(self.active_slot) >= count:
             self.activate_slot(self.slots[0])
+        self._show_slot_letters()
         # A click anywhere in a slot makes it active, not only on its header.
         # That takes watching every event in the application, so it is done
         # only while there is more than one slot to choose between.
@@ -397,6 +398,20 @@ class DicomViewerApp(
             self._folder_index = -1
             self._update_nav_state()
 
+    def _show_slot_letters(self):
+        """Badge each preview in the strip with the slots showing its file.
+
+        Only while there is more than one slot to tell apart, as with the
+        slot headers, and only for slots on screen.
+        """
+        letters: dict[str, tuple[str, ...]] = {}
+        if self.slot_layout > 1:
+            for slot in self.slots[:self.slot_layout]:
+                if slot.document.path:
+                    letters[slot.document.path] = (
+                        letters.get(slot.document.path, ()) + (slot.letter,))
+        self.file_strip.set_slot_letters(letters)
+
     def slot_of(self, widget) -> Slot | None:
         """The slot *widget* is in, if it is in one."""
         while widget is not None:
@@ -404,6 +419,12 @@ class DicomViewerApp(
                 return widget
             widget = widget.parentWidget()
         return None
+
+    def showEvent(self, event):
+        # Closed and opened again (from the Dock, on macOS), the window
+        # watches for slot clicks again as closing stopped it doing.
+        self._watch_clicks(self.slot_layout > 1)
+        super().showEvent(event)
 
     def _watch_clicks(self, on: bool):
         app = QApplication.instance()

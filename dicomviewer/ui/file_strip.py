@@ -4,6 +4,8 @@ Previews are real buttons, so they take focus and name themselves to a screen
 reader. Each is a picture of the file's first frame with its name under it; the
 open file wears an accent ring. The pictures are made on a worker thread, nearest
 the open file first, so a folder of hundreds fills in without freezing the window.
+With two files side by side (step 12), each preview of a file on screen carries
+the letter of the slot showing it, A or B, both for a file in both.
 
 Only the squares in view, and a few either side, have a picture (step 6). A
 picture made once is kept in a cache, so scrolling back, or coming back to the
@@ -58,6 +60,9 @@ CACHE_SIZE = 400
 SCROLL_SETTLE_MS = 40
 #: The width set aside at the strip's right end for the n / N counter.
 COUNTER_WIDTH = 72
+#: A slot letter's badge (``dv-badge``: min-width 18px, height 16px).
+BADGE_WIDTH = 18
+BADGE_HEIGHT = 16
 
 
 class ThumbnailCache:
@@ -134,6 +139,7 @@ class FilePreview(QAbstractButton):
         self._image: QImage | None = None
         self._failed = False
         self._active = False
+        self._letters: tuple[str, ...] = ()
         self.setFixedWidth(PREVIEW_WIDTH)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -160,11 +166,30 @@ class FilePreview(QAbstractButton):
         """Whether the preview shows its picture or its warning mark."""
         return self._image is not None or self._failed
 
+    @property
+    def letters(self) -> tuple[str, ...]:
+        """The letters of the slots showing this file, in slot order."""
+        return self._letters
+
     def set_active(self, active: bool):
         if active != self._active:
             self._active = active
-            self.setAccessibleDescription("Open file" if active else "")
+            self._describe()
             self.update()
+
+    def set_letters(self, letters):
+        """Badge the preview with the letters of the slots showing its file."""
+        letters = tuple(letters)
+        if letters != self._letters:
+            self._letters = letters
+            self._describe()
+            self.update()
+
+    def _describe(self):
+        parts = ["Open file"] if self._active else []
+        if self._letters:
+            parts.append("In slot " + " and ".join(self._letters))
+        self.setAccessibleDescription(", ".join(parts))
 
     def set_image(self, image: QImage | None):
         """Show *image*, or the warning mark for a file that has none."""
@@ -229,6 +254,23 @@ class FilePreview(QAbstractButton):
                 mark = icon("alert", themes.active_theme()["fg"], 22)
                 mark.paint(p, QRect(picture.center().x() - 11,
                                     picture.center().y() - 11, 22, 22))
+
+        # The slot letters, as the slot headers carry them: badges along the
+        # picture's top left corner (``dv-badge``, 3px in).
+        if self._letters:
+            font = QFont(self.font())
+            font.setPixelSize(10)
+            font.setWeight(QFont.Weight.DemiBold)
+            p.setFont(font)
+            x = picture.left() + 3
+            for letter in self._letters:
+                badge = QRect(x, picture.top() + 3, BADGE_WIDTH, BADGE_HEIGHT)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(color("btn-bg"))
+                p.drawRoundedRect(QRectF(badge), RADIUS_SM, RADIUS_SM)
+                p.setPen(color("btn-fg"))
+                p.drawText(badge, Qt.AlignmentFlag.AlignCenter, letter)
+                x += BADGE_WIDTH + 2
 
         if self._active:
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -297,6 +339,8 @@ class FileStrip(QScrollArea):
 
         self._previews: list[FilePreview] = []
         self._paths: list[str] = []
+        #: The slot letters each path's preview carries.
+        self._letters: dict[str, tuple[str, ...]] = {}
         self._current = -1
         self._generation = 0
         self._workers: list[ThumbnailWorker] = []
@@ -360,6 +404,15 @@ class FileStrip(QScrollArea):
     def clear(self):
         self.set_files([], -1)
 
+    def set_slot_letters(self, letters: dict[str, tuple[str, ...]]):
+        """Badge each preview with the slots showing its file, by path.
+
+        Kept, so a folder listed again later is badged as it is built.
+        """
+        self._letters = dict(letters)
+        for preview in self._previews:
+            preview.set_letters(self._letters.get(preview.path, ()))
+
     def keyPressEvent(self, event):
         # A scroll area spends Left and Right on scrolling, even unfocused, when
         # a preview passes them up; they are the window's, to switch files.
@@ -396,6 +449,7 @@ class FileStrip(QScrollArea):
         self._previews = []
         for path in self._paths:
             preview = FilePreview(path)
+            preview.set_letters(self._letters.get(path, ()))
             preview.clicked.connect(
                 lambda _checked=False, p=path: self.file_requested.emit(p))
             self._row.insertWidget(self._row.count() - 1, preview)

@@ -58,6 +58,7 @@ acceptance criteria are the definition of done.
 | [SRS-049](SRS-049-file-strip.md) | Show the folder's files as a strip of square previews | Implemented |
 | [SRS-050](SRS-050-arrow-keys-switch-files.md) | Switch files with the Left and Right arrow keys | Implemented |
 | [SRS-051](SRS-051-long-folders-preview-cache.md) | Make previews only in view, keep them, and count n / N on the strip | Implemented |
+| [SRS-057](SRS-057-slot-letters-on-previews.md) | Show on the file strip which file is in which slot | Implemented |
 
 ### Tag browsing
 
@@ -221,6 +222,8 @@ under *Application behaviour* with SRS-047 and SRS-048, being about the
 window's structure rather than any one panel.
 SRS-056 is step 11, the second slot beside the first, with the layout
 switcher and the slot headers; it is filed beside SRS-055.
+SRS-057 is step 12, the slot letters on the strip's previews; it is filed
+under *Folder navigation* with the strip it marks.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
