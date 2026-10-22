@@ -43,9 +43,9 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 | cryptography | ≥ 42.0 |
 
 Every dependency is permissively licensed or, for Qt, under the GNU LGPL v3,
-so the application itself can be released under a permissive licence. The
-installers carry `THIRD_PARTY_NOTICES.txt` with each library's licence, written
-at build time by `packaging/third_party_notices.py`.
+so the application itself can be released under a permissive licence (see
+[Licence](#licence)). The installers carry `THIRD_PARTY_NOTICES.txt` with each
+library's licence, written at build time by `packaging/third_party_notices.py`.
 
 ### Locked versions for release builds
 
@@ -520,3 +520,18 @@ In an editing session, click any sector on the wheel to edit its value.
 The edited value is written back into the JSON string in that tag and marked as unsaved (`•` in the title bar).
 Save with **File → Save** or **Cmd/Ctrl+S**. A read-only session shows the same
 wheels and the same numbers, and offers no edit.
+
+---
+
+## Licence
+
+Copyright 2026 Erkka Karjalainen.
+
+DICOM Viewer is licensed under the [Apache License, Version 2.0](LICENSE). The
+[NOTICE](NOTICE) file must travel with any redistribution, as the licence
+requires; the installers bundle `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`,
+which opens with the same notice.
+
+The libraries the installers bundle keep their own licences, listed in
+`THIRD_PARTY_NOTICES.txt`. Qt (through PySide6) is used under the GNU LGPL v3
+as separate, replaceable shared libraries.

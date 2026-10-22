@@ -84,7 +84,7 @@ an inspector, with editing as the exception.
 | Item | Why |
 |---|---|
 | 4 broader support | Research first; the answer may be "stay narrow". |
-| 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. The dependency licences are settled (permissive; see below). |
+| 6 monetisation | 2 has built its seam; what remains is the regulatory question, unanswered. The dependency licences are settled (permissive) and the application is Apache-2.0; see below. |
 | 13 telemetry | Lowest value here, highest trust cost. |
 
 ### Dependencies worth remembering
@@ -307,9 +307,11 @@ clinical data raises questions this backlog does not attempt to answer.
 
 ### Dependency licences: decided, permissive
 
-**Status:** Decided 2026-10-21 — permissive. Done, except the application's
-own LICENSE file, which waits on the choice of licence (MIT or Apache-2.0) and
-copyright holder.
+**Status:** Decided 2026-10-21 — permissive. Done. The application itself is
+licensed under Apache-2.0 (decided 2026-10-22), copyright Erkka Karjalainen:
+LICENSE and NOTICE at the repository root, bundled by both installers, with
+NOTICE also opening THIRD_PARTY_NOTICES.txt. Apache-2.0 over MIT for its
+explicit patent grant and trademark clause.
 
 The installers bundle every dependency, so their licences govern what is
 shipped. PyMuPDF (AGPL-3.0) and PyQt6 (GPL-3.0) would each have obliged the
