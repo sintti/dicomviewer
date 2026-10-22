@@ -40,6 +40,7 @@ from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
+from dicomviewer.ui.tool_rail import ToolRail
 from dicomviewer.version import APP_NAME as _APP_NAME
 
 log = get_logger(__name__)
@@ -202,6 +203,8 @@ class DicomViewerApp(
         self.theme_toggle_action.setToolTip(f"Switch to {other.name}")
         if hasattr(self, "tags_toggle_action"):
             self.tags_toggle_action.setIcon(icon("panel-tags", self._theme["fg"]))
+        if hasattr(self, "tool_rail"):
+            self.tool_rail.paint_icons()
         for count, action in getattr(self, "layout_actions", {}).items():
             action.setIcon(icon(LAYOUT_ICONS[count], self._theme["fg"]))
 
@@ -281,7 +284,18 @@ class DicomViewerApp(
             self._wire_slot(slot)
         self.active_slot.set_active(True)
         self.slot_grid.arrange(self.slot_layout)
-        layout.addWidget(self.slot_grid, stretch=1)
+
+        # The image tools beside the slots (step 14): one mouse tool for every
+        # slot, and commands for the active slot's image.
+        self.tool_rail = ToolRail()
+        self.tool_rail.tool_chosen.connect(self._on_tool_chosen)
+        self.tool_rail.command.connect(self._on_tool_command)
+        viewer = QHBoxLayout()
+        viewer.setContentsMargins(0, 0, 0, 0)
+        viewer.setSpacing(0)
+        viewer.addWidget(self.slot_grid, stretch=1)
+        viewer.addWidget(self.tool_rail)
+        layout.addLayout(viewer, stretch=1)
 
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
@@ -368,6 +382,7 @@ class DicomViewerApp(
             self._wire_slot(slot)
             self._show_placeholder(slot.tag_tree)
             slot.tags_panel.filter_bar.hide()
+            slot.image_panel.set_tool(self.tool_rail.tool)
             self._restore_slot(slot)
 
     def _restore_layout(self):
@@ -378,15 +393,20 @@ class DicomViewerApp(
             count = 1
         self.set_slot_layout(count if count in LAYOUTS else 1)
 
-    def activate_slot(self, slot: Slot):
-        """Make *slot* the one the strip loads into and the window describes."""
+    def activate_slot(self, slot: Slot, reveal: bool = True):
+        """Make *slot* the one the strip loads into and the window describes.
+
+        *reveal* scrolls a stacked column to it; not for a click on the slot,
+        which the user can already see, and whose drag would move under them.
+        """
         old = self.active_slot
         if slot is old:
             return
         old.set_active(False)
         self.active_slot = slot
         slot.set_active(True)
-        self.slot_grid.reveal(slot)
+        if reveal:
+            self.slot_grid.reveal(slot)
 
         # The filter goes with the active slot, and stays in force in both.
         old.tags_panel.filter_bar.hide()
@@ -452,8 +472,21 @@ class DicomViewerApp(
                 and isinstance(watched, QWidget) and watched.window() is self):
             slot = self.slot_of(watched)
             if slot is not None:
-                self.activate_slot(slot)
+                self.activate_slot(slot, reveal=False)
         return False
+
+    # ── Tools ─────────────────────────────────────────────────────────────────
+
+    def _on_tool_chosen(self, tool: str):
+        """One mouse tool for every slot: what a drag on any image does."""
+        for slot in self.slots:
+            slot.image_panel.set_tool(tool)
+
+    def _on_tool_command(self, command: str):
+        """Rotate, flip, invert or reset the active slot's image."""
+        panel = self.image_panel
+        {"rotate": panel.rotate, "flip": panel.flip, "invert": panel.invert,
+         "reset": panel.reset_view}[command]()
 
     def _confirm_discard_everywhere(self, reload: bool = False) -> bool:
         """Ask about the unsaved edits in each slot. False if any is cancelled.

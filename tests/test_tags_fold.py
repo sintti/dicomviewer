@@ -56,9 +56,10 @@ def test_TC_FOLD_01_open_rail_hidden(qtbot):
     assert dock.state == RAIL
     assert not panel.isVisible() and rail.isVisible()
     assert rail.width() == panelmod.TAGS_RAIL_WIDTH
-    # At the right edge of the viewer, beside the image.
+    # At the right edge of the viewer, beside the image: against the tool
+    # rail, which has the window's edge since step 14.
     right = rail.mapTo(a, rail.rect().topRight()).x()
-    assert a.width() - right <= 2
+    assert a.tool_rail.x() - right <= 2
     assert rail.accessibleName() == "Open tags"
     # The full height of the viewer, and nothing above it pushed about.
     assert rail.height() == a._splitter.height()

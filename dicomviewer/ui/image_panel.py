@@ -1,12 +1,19 @@
-"""The image / document display panel."""
+"""The image / document display panel.
+
+The image is fitted to the panel (SRS-028). Redesign step 14 adds the tool
+rail's view changes: one mouse tool at a time drags window/level, zooms, pans
+or scrolls through the frames, and the image can be rotated, flipped and
+inverted, and all of it reset. They change the view only: exports still write
+the frame as windowed, unrotated and uninverted (SRS-045).
+"""
 
 import math
 from dataclasses import dataclass
 
 import numpy as np
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QImage, QPixmap, QTransform
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider,
     QVBoxLayout, QWidget,
@@ -29,6 +36,24 @@ from dicomviewer.ui.theme import VIEWPORT, VIEWPORT_TEXT
 
 log = get_logger(__name__)
 
+#: The mouse tools, one in force at a time: dragging on the image changes the
+#: window and level, zooms, pans, or steps through the frames.
+WINDOW, ZOOM, PAN, SCROLL = "window", "zoom", "pan", "scroll"
+TOOLS = (WINDOW, ZOOM, PAN, SCROLL)
+#: The zoom range, as a multiple of the fitted size.
+MIN_ZOOM, MAX_ZOOM = 1.0, 16.0
+#: A drag of this many pixels steps one frame with the scroll tool.
+SCROLL_STEP_PX = 12
+#: A window/level drag across this many pixels changes the window by its own
+#: width.
+WINDOW_DRAG_PX = 200
+_CURSORS = {
+    WINDOW: Qt.CursorShape.SizeAllCursor,
+    ZOOM: Qt.CursorShape.SizeVerCursor,
+    PAN: Qt.CursorShape.OpenHandCursor,
+    SCROLL: Qt.CursorShape.SizeVerCursor,
+}
+
 
 class DicomImagePanel(QWidget):
     """Right-side panel that renders DICOM pixel data with frame navigation
@@ -44,6 +69,16 @@ class DicomImagePanel(QWidget):
         self._is_color = False
         self._wc = 128.0
         self._ww = 256.0
+        #: The window and level the file asked for, which Reset goes back to.
+        self._default_wl = (self._wc, self._ww)
+        # The view: the mouse tool, and how the frame is turned and scaled.
+        self._tool = WINDOW
+        self._zoom = 1.0
+        self._rotation = 0          # degrees clockwise, a multiple of 90
+        self._flipped = False       # mirrored left to right
+        self._inverted = False
+        self._drag: QPointF | None = None
+        self._scroll_rest = 0.0     # drag not yet a whole frame, scroll tool
         self._setup_ui()
 
     # ── Setup ─────────────────────────────────────────────────────────────────
@@ -58,15 +93,22 @@ class DicomImagePanel(QWidget):
         self._scroll.setWidgetResizable(False)
         self._scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        # The image is always fitted to the viewport (SRS-028), so there is
-        # nothing to scroll, and a focused scroll area would take Left and
-        # Right from file switching.
+        # The image is fitted to the viewport (SRS-028), and zoomed in is
+        # panned with the pan tool, not scroll bars. A focused scroll area
+        # would take Left and Right from file switching.
         self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # The mouse tools read the drags and the wheel on the pixel area.
+        self._scroll.viewport().installEventFilter(self)
+        self._scroll.viewport().setCursor(_CURSORS[self._tool])
 
         self._image_label = plain_label("Open a DICOM file\nto view its image")
         self._image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         # Drawn on the pixel area, which is black in either theme.
         self._image_label.setObjectName(VIEWPORT_TEXT)
+        # The pixel area's, so a drag that starts on the image is a tool's.
+        self._image_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._scroll.setObjectName(VIEWPORT)
         self._scroll.setWidget(self._image_label)
         root.addWidget(self._scroll, stretch=1)
@@ -150,6 +192,7 @@ class DicomImagePanel(QWidget):
         self._pixmaps = []
         self._current_frame = 0
         self._is_color = False
+        self._reset_view()
         self._image_label.setPixmap(QPixmap())
         self._image_label.setText("No image data")
         self._nav_widget.setVisible(False)
@@ -180,6 +223,7 @@ class DicomImagePanel(QWidget):
 
         if not self._is_color:
             self._wc, self._ww = prepared.wc, prepared.ww
+            self._default_wl = (self._wc, self._ww)
             self._init_wl_controls()
             self._wl_widget.setVisible(True)
 
@@ -279,7 +323,11 @@ class DicomImagePanel(QWidget):
                 f"Frame {self._current_frame + 1} could not be rendered:\n{e}")
             self._image_label.adjustSize()
             return
-        avail = self._scroll.viewport().size()
+        pixmap = self._viewed(pixmap)
+        # The point of the image at the viewport's centre stays there as the
+        # zoom changes, so zooming goes towards what the reader is looking at.
+        centre = self._view_centre()
+        avail = self._scroll.viewport().size() * self._zoom
         scaled = pixmap.scaled(
             avail,
             Qt.AspectRatioMode.KeepAspectRatio,
@@ -288,6 +336,162 @@ class DicomImagePanel(QWidget):
         self._image_label.setText("")
         self._image_label.setPixmap(scaled)
         self._image_label.resize(scaled.size())
+        self._centre_on(centre)
+
+    def _viewed(self, pixmap: QPixmap) -> QPixmap:
+        """*pixmap* inverted, mirrored and turned as the view says."""
+        if self._inverted:
+            image = pixmap.toImage()
+            image.invertPixels()
+            pixmap = QPixmap.fromImage(image)
+        if self._flipped or self._rotation:
+            turn = QTransform()
+            turn.rotate(self._rotation)
+            if self._flipped:
+                turn.scale(-1, 1)
+            pixmap = pixmap.transformed(turn)
+        return pixmap
+
+    def _view_centre(self) -> tuple[float, float]:
+        """Where the viewport's centre falls on the image, as fractions."""
+        label = self._image_label
+        if label.width() <= 0 or label.height() <= 0:
+            return 0.5, 0.5
+        view = self._scroll.viewport()
+        h, v = self._scroll.horizontalScrollBar(), self._scroll.verticalScrollBar()
+        return ((h.value() + view.width() / 2) / label.width() if h.maximum() else 0.5,
+                (v.value() + view.height() / 2) / label.height() if v.maximum() else 0.5)
+
+    def _centre_on(self, centre: tuple[float, float]):
+        view = self._scroll.viewport()
+        self._scroll.horizontalScrollBar().setValue(
+            round(centre[0] * self._image_label.width() - view.width() / 2))
+        self._scroll.verticalScrollBar().setValue(
+            round(centre[1] * self._image_label.height() - view.height() / 2))
+
+    # ── The tool rail's view changes ─────────────────────────────────────────
+
+    @property
+    def tool(self) -> str:
+        return self._tool
+
+    def set_tool(self, tool: str):
+        """Make *tool*, one of :data:`TOOLS`, what a drag on the image does."""
+        if tool not in TOOLS:
+            raise ValueError(f"not a tool: {tool!r}")
+        self._tool = tool
+        self._scroll.viewport().setCursor(_CURSORS[tool])
+
+    @property
+    def zoom(self) -> float:
+        return self._zoom
+
+    @property
+    def rotation(self) -> int:
+        return self._rotation
+
+    @property
+    def flipped(self) -> bool:
+        return self._flipped
+
+    @property
+    def inverted(self) -> bool:
+        return self._inverted
+
+    def window_level(self) -> tuple[float, float]:
+        """The window centre and width on screen."""
+        return self._wc, self._ww
+
+    def set_zoom(self, zoom: float):
+        self._zoom = min(max(zoom, MIN_ZOOM), MAX_ZOOM)
+        self._update_display()
+
+    def rotate(self):
+        """Turn the image a quarter turn clockwise."""
+        self._rotation = (self._rotation + 90) % 360
+        self._update_display()
+
+    def flip(self):
+        """Mirror the image left to right."""
+        self._flipped = not self._flipped
+        self._update_display()
+
+    def invert(self):
+        """Show the image's greys the other way round, or back again."""
+        self._inverted = not self._inverted
+        self._update_display()
+
+    def reset_view(self):
+        """Back to the file as opened: fitted, upright, its own window/level."""
+        self._reset_view()
+        if self._raw_frames and not self._is_color and self._wl_widget.isVisible():
+            self._wc, self._ww = self._default_wl
+            self._init_wl_controls()
+            self._rebuild_pixmaps()
+        self._update_display()
+
+    def _reset_view(self):
+        self._zoom = 1.0
+        self._rotation = 0
+        self._flipped = False
+        self._inverted = False
+
+    def _set_window_level(self, wc: float, ww: float):
+        """Move the sliders, which redraw the image, to *wc* and *ww*."""
+        self._wc_slider.setValue(round(wc))
+        self._ww_slider.setValue(max(1, round(ww)))
+
+    def eventFilter(self, watched, event):
+        if watched is not self._scroll.viewport():
+            return False
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self._drag = event.position()
+            self._scroll_rest = 0.0
+            if self._tool == PAN:
+                watched.setCursor(Qt.CursorShape.ClosedHandCursor)
+            return False                # the window still sees the click
+        if kind == QEvent.Type.MouseMove and self._drag is not None:
+            delta = event.position() - self._drag
+            self._drag = event.position()
+            self._drag_by(delta.x(), delta.y())
+            return True
+        if kind == QEvent.Type.MouseButtonRelease and self._drag is not None:
+            self._drag = None
+            watched.setCursor(_CURSORS[self._tool])
+            return True
+        if kind == QEvent.Type.Wheel:
+            steps = event.angleDelta().y() / 120
+            if self._tool == ZOOM:
+                self.set_zoom(self._zoom * 1.25 ** steps)
+            elif steps:
+                # The wheel steps through the frames with every other tool, a
+                # frame a notch; away from the user goes back.
+                notches = int(steps) or (1 if steps > 0 else -1)
+                self._show_frame(self._current_frame - notches)
+            return True
+        return False
+
+    def _drag_by(self, dx: float, dy: float):
+        if not self._pixmaps:
+            return
+        if self._tool == WINDOW:
+            if self._wl_widget.isVisible():
+                # Right widens the window, down raises the level.
+                step = max(self._ww, 1.0) / WINDOW_DRAG_PX
+                self._set_window_level(self._wc + dy * step, self._ww + dx * step)
+        elif self._tool == ZOOM:
+            self.set_zoom(self._zoom * 1.01 ** -dy)     # up zooms in
+        elif self._tool == PAN:
+            h, v = self._scroll.horizontalScrollBar(), self._scroll.verticalScrollBar()
+            h.setValue(h.value() - round(dx))
+            v.setValue(v.value() - round(dy))
+        elif self._tool == SCROLL:
+            self._scroll_rest += dy
+            while abs(self._scroll_rest) >= SCROLL_STEP_PX:
+                step = 1 if self._scroll_rest > 0 else -1
+                self._scroll_rest -= step * SCROLL_STEP_PX
+                self._show_frame(self._current_frame + step)
 
     def _prev_frame(self):
         self._show_frame(self._current_frame - 1)

@@ -43,6 +43,9 @@ TAG_TREE = "tagTree"
 TAGS_RAIL = "tagsRail"
 TAGS_FILTER = "tagsFilter"
 SLOT_GRID = "slotGrid"           # the slots side by side, a border between them
+TOOL_RAIL = "toolRail"
+TOOL_BUTTON = "toolButton"
+TOOL_SEPARATOR = "toolSeparator"
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -279,6 +282,18 @@ QTreeView {{
 }}
 QWidget#{TAGS_PANEL} {{ background: {t['chrome-bg']}; }}
 QWidget#{SLOT_GRID} {{ background: {t['border']}; }}
+QWidget#{TOOL_RAIL} {{
+    background: {t['chrome-bg']}; border: none; border-left: 1px solid {t['border']};
+}}
+QToolButton#{TOOL_BUTTON} {{
+    background: transparent; border: none; border-radius: 0; padding: 0;
+}}
+QToolButton#{TOOL_BUTTON}:hover {{ background: {t['hover']}; }}
+QToolButton#{TOOL_BUTTON}:checked {{
+    background: {t['selection']}; border-right: 2px solid {t['accent']};
+}}
+QToolButton#{TOOL_BUTTON}:focus {{ border: 1px solid {t['accent']}; }}
+QFrame#{TOOL_SEPARATOR} {{ background: {t['border']}; border: none; }}
 QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
     background: {t['chrome-bg']};
 }}

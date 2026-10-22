@@ -87,7 +87,8 @@ def test_TC_SLOT_03_nothing_looks_different(qtbot):
     top_left = slot.mapTo(a, slot.rect().topLeft())
     assert top_left.x() == a.activity_rail.width()
     assert top_left.y() == a.header_strip.y() + a.header_strip.height()
-    assert slot.mapTo(a, slot.rect().topRight()).x() == a.width() - 1
+    # Up to the tool rail (step 14), which has the window's edge.
+    assert slot.mapTo(a, slot.rect().topRight()).x() == a.tool_rail.x() - 1
     assert slot.mapTo(a, slot.rect().bottomLeft()).y() < a.status_bar.y()
     # Image on the left, tags on the right, the rail hidden.
     assert slot.splitter.widget(0) is slot.tabs
