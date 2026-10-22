@@ -386,6 +386,7 @@ class DicomViewerApp(
         old.set_active(False)
         self.active_slot = slot
         slot.set_active(True)
+        self.slot_grid.reveal(slot)
 
         # The filter goes with the active slot, and stays in force in both.
         old.tags_panel.filter_bar.hide()

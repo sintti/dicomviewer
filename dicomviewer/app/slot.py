@@ -54,6 +54,9 @@ GRIDS = {
 #: A column narrower than this leaves too little beside the tags to see, so
 #: the slots stack in one column instead.
 SLOT_MIN_WIDTH = 560
+#: Stacked, each slot is at least this tall, room for its header, tabs, an
+#: image worth looking at and the window/level sliders; the column scrolls.
+STACKED_MIN_HEIGHT = 360
 
 
 class KeyPassingScrollArea(QScrollArea):
@@ -312,10 +315,19 @@ class SlotGrid(KeyPassingScrollArea):
                 slot.hide()
                 continue
             row, column, span = (index, 0, 1) if self.stacked else cells[index]
+            # Stacked, the slots would share the height until none was of
+            # use: they keep a useful height and the column scrolls instead.
+            slot.setMinimumHeight(STACKED_MIN_HEIGHT if self.stacked else 0)
             self._grid.addWidget(slot, row, column, span, 1)
             self._grid.setRowStretch(row, 1)
             self._grid.setColumnStretch(column, 1 if self.stacked else stretches[column])
             slot.show()
+
+    def reveal(self, slot: Slot):
+        """Scroll *slot* into view, if the column has scrolled it out."""
+        if self.stacked and slot.isVisible():
+            self.widget().layout().activate()
+            self.ensureWidgetVisible(slot, 0, 0)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

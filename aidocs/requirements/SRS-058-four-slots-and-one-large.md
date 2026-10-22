@@ -34,8 +34,11 @@ window widths that left the small slots too little room beside their tags.
 **Narrow windows.** A column narrower than 560 px (`SLOT_MIN_WIDTH`) leaves
 too little beside a 320 px tags panel to see, so while the slot area is
 narrower than two such columns the slots stack in one column, in letter
-order, and go back to their columns when it widens. The slot area scrolls
-rather than make the window taller than it is; the Sector Analysis tab
+order, and go back to their columns when it widens. Stacked, each slot keeps
+at least 360 px of height (`STACKED_MIN_HEIGHT`: its header, tabs, an image
+worth looking at and the window/level sliders), and the slot area scrolls
+rather than squeeze them or make the window taller; a slot made active is
+scrolled into view; the Sector Analysis tab
 scrolls too, so a small slot is not held as tall as the two wheels.
 
 **Built when needed.** Slots C and D are built the first time a layout shows
@@ -54,7 +57,7 @@ that shows it, and then puts the chosen layout back (SRS-056).
 |---|---|
 | AC-058-1 | The switcher offers one, two and four slots and one large with two small, in that order, each with its icon; four slots are a 2 by 2 grid, and one large with two small puts A at full height on the left and B over C on the right. The choice is remembered. |
 | AC-058-2 | Changing the layout leaves every file in its slot, and the strip's letters show the slots on screen. |
-| AC-058-3 | A slot area narrower than two 560 px columns stacks the slots in one column, in letter order, without widening or heightening the window; widened, they go back. One slot is never stacked. |
+| AC-058-3 | A slot area narrower than two 560 px columns stacks the slots in one column, in letter order, without widening or heightening the window; stacked, each slot is at least 360 px tall and the column scrolls, and a slot made active is scrolled into view. Widened, they go back. One slot is never stacked. |
 | AC-058-4 | Four slots fit a 1400 by 800 window without scrolling; the Sector Analysis tab scrolls within its slot. |
 | AC-058-5 | Slots C and D are built when a layout first shows them, with their own tags state kept between sessions; every slot belongs to the window, shown or not. |
 | AC-058-6 | A layout that hides the active slot makes slot A active; one that still shows it keeps it active. |

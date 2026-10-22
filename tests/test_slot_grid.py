@@ -131,11 +131,28 @@ def test_TC_GRID_03_narrow_window_stacks_in_one_column(qtbot):
     ys = [_box(a, s)[1] for s in a.slots]
     assert ys == sorted(ys) and len(set(_box(a, s)[0] for s in a.slots)) == 1
     assert a.height() == 900                            # it scrolls instead
+    # Each keeps a useful height; the column scrolls rather than squeeze them.
+    assert all(s.height() >= slotmod.STACKED_MIN_HEIGHT for s in a.slots)
+    bar = a.slot_grid.verticalScrollBar()
+    assert bar.isVisible()
+
+    # A slot made active below the fold is scrolled into view.
+    a.activate_slot(a.slots[3])
+    _settle(qtbot)
+    viewport = a.slot_grid.viewport()
+    d_top = a.slots[3].mapTo(viewport, a.slots[3].rect().topLeft()).y()
+    assert bar.value() > 0
+    assert 0 <= d_top and d_top + a.slots[3].height() <= viewport.height() + 1
+    a.activate_slot(a.slots[0])
+    _settle(qtbot)
+    assert bar.value() == 0
 
     a.resize(1600, 900)
     _settle(qtbot)
     assert not a.slot_grid.stacked
     assert _box(a, a.slots[1])[0] > _box(a, a.slots[0])[0]
+    assert not a.slot_grid.verticalScrollBar().isVisible()
+    assert all(s.height() < slotmod.STACKED_MIN_HEIGHT for s in a.slots)
 
     # One slot is never stacked: there is nothing to stack.
     a.set_slot_layout(1)
