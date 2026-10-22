@@ -24,7 +24,7 @@ sequence context a match depends on for meaning.
 
 | # | Criterion |
 |---|---|
-| AC-014-1 | The toolbar contains a filter field preceded by the label `" Filter: "`, with a leading and a trailing space, with the placeholder "Tag, name, or value…" and a clear button. |
+| AC-014-1 | The tags panel contains a filter field under its heading, with the placeholder "Filter tags" and a clear button (SRS-054; before step 9 it was in the toolbar, after a `" Filter: "` label). |
 | AC-014-2 | A row matches when the filter text occurs, case-insensitively, in any of its four columns, or in the search text SRS-041 adds for that row. |
 | AC-014-3 | Filtering by a tag fragment such as `0010` shows the matching elements. |
 | AC-014-4 | Filtering by a description fragment such as `patient` shows the matching elements. |
@@ -34,7 +34,7 @@ sequence context a match depends on for meaning.
 | AC-014-8 | A matching row is expanded automatically so its matching descendants are reachable. |
 | AC-014-9 | Leading and trailing whitespace in the filter text is ignored. |
 | AC-014-10 | Clearing the field restores every row to visible. |
-| AC-014-11 | Loading a new file clears the filter field without re-running the filter on the previous tree. |
+| AC-014-11 | Loading a new file keeps the filter field's text and applies it to the new tree once, never to the previous one (SRS-054; before step 9 the field was cleared). |
 | AC-014-12 | Rows that a filter has auto-expanded per AC-014-8 are not returned to their previous expansion state when the filter is cleared. |
 | AC-014-13 | On a tree of 5,000 rows or more, the filter is applied 150 ms after the last change to the field rather than on every keystroke; on a smaller tree it is applied on every keystroke. Clearing the field is applied at once, and stepping to the next or previous match applies a pending filter first. |
 | AC-014-14 | Re-applying the filter after an edit keeps the current match current if it still matches, so stepping continues from it rather than from the first match. (Audit P3 item 24; TC-ROB-07.) |
@@ -43,7 +43,7 @@ sequence context a match depends on for meaning.
 
 - Implemented by `DicomTagTree.filter`, `DicomViewerApp._on_filter_changed`, `_apply_filter`. Each row's lower-cased text is stored when the row is built or edited (`ROW_TEXT_ROLE`), so a pass is one substring test per row.
 - AC-014-13 (audit P2 item 18) is verified by TC-TREE-25 .. 27.
-- The field is cleared with signals blocked during `load_file`.
+- `load_file` fills the tree through `_populate_tags`, which applies the field's text to the new tree (SRS-054).
 - Extended by [SRS-041](SRS-041-search-across-the-dataset.md), which widens what
   a row is matched against beyond its four displayed columns and adds the match
   count and next/previous stepping. The hiding behaviour specified here is

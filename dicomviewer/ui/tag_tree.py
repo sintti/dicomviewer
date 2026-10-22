@@ -95,7 +95,10 @@ class TagRowDelegate(QStyledItemDelegate):
         if kind == "group":
             p.setFont(self.group_font)
             p.setPen(color("fg-muted"))
-            count = str(index.model().rowCount(index))
+            # The rows it shows: all of them, or those a filter leaves.
+            item = self.parent().itemFromIndex(index)
+            count = str(sum(not item.child(i).isHidden()
+                            for i in range(item.childCount())))
             p.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                        count)
             p.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
@@ -161,6 +164,12 @@ def _kind(index) -> str:
 
 def _row_text(item: QTreeWidgetItem) -> str:
     columns = "\0".join(item.text(col) for col in range(item.columnCount()))
+    # The name the panel shows ("Patient's Name") is matched too, not only the
+    # keyword in the Description column (redesign step 9).
+    element = item.data(0, Qt.ItemDataRole.UserRole)
+    name = getattr(element, "name", "") if element is not None else ""
+    if name and name != item.text(2):
+        columns += "\0" + name
     searchable = item.data(0, SEARCH_ROLE)
     return (columns.lower() + "\0" + searchable) if searchable else columns.lower()
 

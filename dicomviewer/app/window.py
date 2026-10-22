@@ -13,8 +13,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
-    QSizePolicy, QSplitter, QStatusBar, QTabWidget, QToolBar, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QSizePolicy, QSplitter, QStatusBar, QTabWidget, QToolBar, QToolButton,
+    QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from dicomviewer.app.document import Document
@@ -35,7 +35,7 @@ from dicomviewer.ui import theme as themes
 from dicomviewer.ui.file_strip import FileStrip
 from dicomviewer.ui.tags_panel import (
     HIDDEN, STATES, TAGS_PANEL_MIN_WIDTH, TAGS_SHOWN_SETTING, TAGS_STATE_SETTING,
-    TagsDock, TagsPanel, TagsRail,
+    TAGS_WIDTH_SETTING, TagsDock, TagsPanel, TagsRail,
 )
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
@@ -522,12 +522,16 @@ class DicomViewerApp(
 
         toolbar.addSeparator()
 
-        toolbar.addWidget(QLabel(" Filter: "))
+        # The filter and its match stepping live in the tags panel they act on
+        # (redesign step 9), under its heading.
+        filter_row = self.tags_panel.filter_row
 
         self.filter_box = QLineEdit()
-        self.filter_box.setPlaceholderText("Tag, name, or value…")
+        self.filter_box.setPlaceholderText("Filter tags")
+        self.filter_box.setAccessibleName("Filter tags")
+        self.filter_box.setToolTip("Matches a tag's name, number or value")
         self.filter_box.setClearButtonEnabled(True)
-        self.filter_box.setMinimumWidth(250)
+        self.filter_box.setMinimumWidth(120)
         self.filter_box.textChanged.connect(self._on_filter_changed)
         # Waits for a pause in typing before filtering a large tree.
         self._filter_timer = QTimer(self)
@@ -536,10 +540,10 @@ class DicomViewerApp(
         self._filter_timer.timeout.connect(self._apply_filter)
         # Enter steps to the next match, the habit every search field teaches.
         self.filter_box.returnPressed.connect(self._next_match)
-        toolbar.addWidget(self.filter_box)
+        filter_row.addWidget(self.filter_box, stretch=1)
 
-        # Step through the matches. Laid out ▲ count ▼ to mirror the folder
-        # navigation above, vertical because these step down a list of rows.
+        # Step through the matches. Laid out ▲ count ▼ after the field,
+        # vertical because these step down a list of rows.
         self.prev_match_action = QAction("▲", self)
         self.prev_match_action.setToolTip(
             "Previous match"
@@ -547,13 +551,16 @@ class DicomViewerApp(
         self.prev_match_action.setShortcut(QKeySequence.StandardKey.FindPrevious)
         self.prev_match_action.setEnabled(False)
         self.prev_match_action.triggered.connect(self._previous_match)
-        toolbar.addAction(self.prev_match_action)
+        # Also the window's, so F3 and Shift+F3 work while the panel is folded.
+        self.addAction(self.prev_match_action)
+        filter_row.addWidget(self._match_button(self.prev_match_action))
 
         self.match_label = QLabel("")
-        self.match_label.setMinimumWidth(96)
+        self.match_label.setObjectName(themes.MUTED_TEXT)
+        self.match_label.setMinimumWidth(44)
         self.match_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.match_label.setToolTip("Rows matching the filter")
-        toolbar.addWidget(self.match_label)
+        filter_row.addWidget(self.match_label)
 
         self.next_match_action = QAction("▼", self)
         self.next_match_action.setToolTip(
@@ -561,7 +568,8 @@ class DicomViewerApp(
         self.next_match_action.setShortcut(QKeySequence.StandardKey.FindNext)
         self.next_match_action.setEnabled(False)
         self.next_match_action.triggered.connect(self._next_match)
-        toolbar.addAction(self.next_match_action)
+        self.addAction(self.next_match_action)
+        filter_row.addWidget(self._match_button(self.next_match_action))
 
         self.tag_tree.matches_changed.connect(self._on_matches_changed)
 
@@ -579,6 +587,14 @@ class DicomViewerApp(
         self.theme_toggle_action.triggered.connect(self.toggle_theme)
         toolbar.addAction(self.theme_toggle_action)
         self._show_theme_toggle()
+
+    @staticmethod
+    def _match_button(action: QAction) -> QToolButton:
+        button = QToolButton()
+        button.setDefaultAction(action)
+        button.setAutoRaise(True)
+        button.setFixedSize(24, 24)
+        return button
 
     # ── Filter ────────────────────────────────────────────────────────────────
 
@@ -612,11 +628,14 @@ class DicomViewerApp(
         self.tag_tree.previous_match()
 
     def _on_matches_changed(self, position: int, count: int):
-        """Report the match set beside the filter field."""
-        if not self.filter_box.text().strip():
+        """Report the match set beside the filter field.
+
+        Nothing matching is said once, in the panel, in place of the rows.
+        """
+        filtering = bool(self.filter_box.text().strip())
+        self.tags_panel.show_no_match(filtering and count == 0)
+        if not filtering or count == 0:
             self.match_label.setText("")
-        elif count == 0:
-            self.match_label.setText("No matches")
         elif position == 0:
             # Matched but not yet stepped into: the total is the useful number.
             self.match_label.setText(f"{count} match{'' if count == 1 else 'es'}")
@@ -642,11 +661,17 @@ class DicomViewerApp(
         self.tags_toggle_action.setChecked(state != HIDDEN)
         self.settings.setValue(TAGS_STATE_SETTING, state)
         self.settings.setValue(TAGS_SHOWN_SETTING, self.tags_dock.shown_state)
+        self._save_tags_width()
+
+    def _save_tags_width(self):
+        if self.tags_dock.panel_width >= TAGS_PANEL_MIN_WIDTH:
+            self.settings.setValue(TAGS_WIDTH_SETTING, self.tags_dock.panel_width)
 
     def _restore_tags_state(self):
         state = self.settings.value(TAGS_STATE_SETTING)
         if state in STATES:
-            self.tags_dock.restore(state, self.settings.value(TAGS_SHOWN_SETTING))
+            self.tags_dock.restore(state, self.settings.value(TAGS_SHOWN_SETTING),
+                                   self.settings.value(TAGS_WIDTH_SETTING))
 
     # ── Drag & Drop ───────────────────────────────────────────────────────────
 

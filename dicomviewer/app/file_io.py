@@ -114,15 +114,11 @@ class FileIoMixin:
         log.info("Opened %s", context_summary(self._dataset_context))
         self._show_title()
 
-        self.filter_box.blockSignals(True)
-        self.filter_box.clear()
-        self.filter_box.blockSignals(False)
-
         # Each panel is filled on its own guard: one that cannot show this file
         # says so in place, and the rest of the switch -- status bar, Save,
         # recent files, folder navigation -- still happens, so the window never
         # describes two files at once.
-        self._fill_panel("tag tree", lambda: self.tag_tree.populate(ds),
+        self._fill_panel("tag tree", lambda: self._populate_tags(ds),
                          lambda e: self._show_tree_error(e))
         self._fill_panel("header strip", lambda: self.header_strip.load_dataset(ds),
                          lambda e: self.header_strip.load_dataset(None))
@@ -160,6 +156,18 @@ class FileIoMixin:
                       name, type(e).__name__, e)
             fallback(e)
             return None
+
+    def _populate_tags(self, ds):
+        """Fill the tag tree, and filter it by what the filter field holds.
+
+        The filter outlives the file (redesign step 9), so one tag can be
+        followed across a whole folder. A filter still waiting for a pause in
+        typing is applied now rather than to the old tree.
+        """
+        self._filter_timer.stop()
+        self.tag_tree.populate(ds)
+        if self.filter_box.text().strip():
+            self.tag_tree.filter(self.filter_box.text())
 
     def _show_tree_error(self, error: Exception):
         self.tag_tree.clear()

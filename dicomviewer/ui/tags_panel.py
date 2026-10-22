@@ -5,7 +5,9 @@ area, ``size-tags-panel`` wide to begin with; the splitter between them still
 moves. Step 8 lets it fold sideways: the panel has three states, open, a thin
 rail, and hidden. The heading's fold button turns it into the rail, clicking
 the rail opens it again, and the title bar's toggle hides it or brings it back
-as it was. The filter moves into it with step 9.
+as it was. Step 9 moves the filter into it, under the heading: the field and
+the ▲ ▼ match stepping sit in the panel they act on, and a filter that matches
+nothing says so in place of the rows.
 """
 
 from __future__ import annotations
@@ -35,6 +37,8 @@ STATES = (OPEN, RAIL, HIDDEN)
 #: the toggle brings back.
 TAGS_STATE_SETTING = "tags_panel_state"
 TAGS_SHOWN_SETTING = "tags_panel_shown"
+#: The open panel's width, which the splitter does not keep for a hidden panel.
+TAGS_WIDTH_SETTING = "tags_panel_width"
 
 
 class TagsPanel(QWidget):
@@ -64,11 +68,30 @@ class TagsPanel(QWidget):
         head.addWidget(self.fold_button)
         self._paint_icons()
 
+        # The window puts the filter field and its match stepping here.
+        self.filter_bar = QFrame()
+        self.filter_bar.setObjectName(themes.TAGS_FILTER)
+        self.filter_row = QHBoxLayout(self.filter_bar)
+        self.filter_row.setContentsMargins(12, 8, 8, 8)     # space-sm, space-md
+        self.filter_row.setSpacing(4)
+
+        # Said in place of the rows when the filter leaves none.
+        self.no_match = QLabel("No tags match")
+        self.no_match.setObjectName(themes.MUTED_TEXT)
+        self.no_match.setContentsMargins(12, 10, 12, 10)
+        self.no_match.hide()
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.head)
+        layout.addWidget(self.filter_bar)
+        layout.addWidget(self.no_match)
         layout.addWidget(tree, stretch=1)
+
+    def show_no_match(self, nothing: bool):
+        """Say "No tags match" while a filter leaves no row to show."""
+        self.no_match.setVisible(nothing)
 
     def _paint_icons(self):
         self.fold_button.setIcon(icon("chevrons-right", themes.active_theme()["fg-muted"]))
@@ -177,10 +200,26 @@ class TagsDock(QObject):
         """The state the title bar toggle brings back: open or rail."""
         return self._shown
 
-    def restore(self, state: str, shown: str | None = None):
-        """Put the tags as a previous session left them."""
+    @property
+    def panel_width(self) -> int:
+        """The open panel's width: as it is, or as it was when last open."""
+        if self.panel.isVisible():
+            return self._splitter.sizes()[1]
+        return self._width
+
+    def restore(self, state: str, shown: str | None = None, width=None):
+        """Put the tags as a previous session left them.
+
+        *width* is the panel's open width then. A session that ended folded or
+        hidden saved the splitter with the panel at nothing, so without it the
+        panel would open at the design's width rather than the user's.
+        """
         if shown in (OPEN, RAIL):
             self._shown = shown
+        try:
+            self._width = max(int(width), 0)
+        except (TypeError, ValueError):
+            pass
         self.set_state(state)
 
     @property

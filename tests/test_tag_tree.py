@@ -465,17 +465,20 @@ def test_TC_TREE_21_expand_all_collapse_all_wiring():
 # ── TC-TREE-22 (Integration) ─────────────────────────────────────────────────
 
 def test_TC_TREE_22_filter_field_label_placeholder_clear_button(qtbot):
+    """AC-014-1: in the tags panel, under its heading (SRS-054)."""
     app = DicomViewerApp()
     qtbot.addWidget(app)
     assert isinstance(app.filter_box, QLineEdit)
-    assert any(l.text() == " Filter: " for l in app.findChildren(QLabel))
-    assert app.filter_box.placeholderText() == "Tag, name, or value…"
+    assert app.filter_box.parentWidget() is app.tags_panel.filter_bar
+    assert app.filter_box.placeholderText() == "Filter tags"
     assert app.filter_box.isClearButtonEnabled() is True
+    assert not any(l.text() == " Filter: " for l in app.findChildren(QLabel))
 
 
 # ── TC-TREE-23 (Integration) ─────────────────────────────────────────────────
 
-def test_TC_TREE_23_load_file_clears_filter_without_rerunning_filter(qtbot, tmp_path):
+def test_TC_TREE_23_load_file_keeps_filter_and_applies_it_once(qtbot, tmp_path):
+    """AC-014-11: the filter outlives the file, and filters the new tree once."""
     app = DicomViewerApp()
     qtbot.addWidget(app)
 
@@ -494,11 +497,14 @@ def test_TC_TREE_23_load_file_clears_filter_without_rerunning_filter(qtbot, tmp_
 
     calls.clear()
     app.load_file(str(b))
-    assert app.filter_box.text() == ""      # AC-014-11: field cleared
-    assert calls == []                      # clear did not re-run filter()
+    qtbot.waitUntil(lambda: not app._loading, timeout=5000)
+    assert app.filter_box.text() == "PatientName"   # kept
+    assert calls == ["PatientName"]                 # applied to the new tree, once
+    visible = [r.text(2) for r in element_rows(app.tag_tree) if not r.isHidden()]
+    assert visible == ["PatientName"]
 
     app.filter_box.setText("z")             # control: a real keystroke still filters
-    assert calls == ["z"]
+    assert calls[-1] == "z"
 
 
 # ── TC-TREE-24 ───────────────────────────────────────────────────────────────
