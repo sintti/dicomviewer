@@ -120,8 +120,6 @@ class DicomViewerApp(
         self._restore_geometry()
         self._restore_layout()
         self.setAcceptDrops(True)
-        # A click anywhere in a slot makes it active, not only on its header.
-        QApplication.instance().installEventFilter(self)
 
     # ── Session mode ──────────────────────────────────────────────────────────
 
@@ -350,6 +348,10 @@ class DicomViewerApp(
             slot.show_header(count > 1)
         if self.slots.index(self.active_slot) >= count:
             self.activate_slot(self.slots[0])
+        # A click anywhere in a slot makes it active, not only on its header.
+        # That takes watching every event in the application, so it is done
+        # only while there is more than one slot to choose between.
+        self._watch_clicks(count > 1)
         self.layout_actions[count].setChecked(True)
         if remember:
             self.settings.setValue(LAYOUT_SETTING, count)
@@ -402,6 +404,13 @@ class DicomViewerApp(
                 return widget
             widget = widget.parentWidget()
         return None
+
+    def _watch_clicks(self, on: bool):
+        app = QApplication.instance()
+        if on:
+            app.installEventFilter(self)    # installing twice still calls once
+        else:
+            app.removeEventFilter(self)
 
     def eventFilter(self, watched, event):
         if (event.type() == QEvent.Type.MouseButtonPress and self.slot_layout > 1

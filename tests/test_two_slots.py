@@ -6,7 +6,7 @@ TC-TWO-01 .. TC-TWO-08. Isolated QSettings scope (``iso_settings``).
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from dicomviewer.app import file_io
@@ -127,6 +127,18 @@ def test_TC_TWO_02_header_click_makes_a_slot_active(qtbot):
     qtbot.mousePress(viewport, Qt.MouseButton.LeftButton, pos=QPoint(10, 10))
     qtbot.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=QPoint(10, 10))
     assert a.active_slot is a_slot
+
+    # Watching for those clicks costs every event a call, so only while
+    # there are slots to choose between, and never after the window closes.
+    seen = []
+    a.eventFilter = lambda watched, event: seen.append(event.type()) or False
+    a.set_slot_layout(1)
+    QApplication.instance().sendEvent(a_slot, QEvent(QEvent.Type.User))
+    assert QEvent.Type.User not in seen
+    a.set_slot_layout(2)
+    QApplication.instance().sendEvent(a_slot, QEvent(QEvent.Type.User))
+    assert QEvent.Type.User in seen
+    del a.eventFilter
 
     # The keyboard reaches the header too.
     b_slot.header.setFocus()

@@ -52,6 +52,7 @@ class SessionMixin:
             return
         self._save_session_layout()
         self.file_strip.stop()
+        self._watch_clicks(False)
         QApplication.instance().quit()
 
     def closeEvent(self, event):
@@ -60,4 +61,5 @@ class SessionMixin:
             return
         self._save_session_layout()
         self.file_strip.stop()
+        self._watch_clicks(False)
         super().closeEvent(event)
