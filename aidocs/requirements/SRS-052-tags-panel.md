@@ -46,7 +46,8 @@ as the window grows; the splitter still moves, down to 220px. The split was
 saved before with the tree on the left, so it is now kept under a new settings
 key and the old one is not applied the wrong way round.
 
-**Later steps.** Folding the panel to a rail is step 8; the filter moves into
+**Later steps.** Folding the panel to a rail is step 8
+([SRS-053](SRS-053-fold-tags-panel.md)); the filter moves into
 the panel, and also matches the names shown here, with step 9.
 
 ## Acceptance criteria

@@ -29,6 +29,7 @@ class SessionMixin:
             # Sized before the first layout, so from the window, less the rail.
             total = self.width() - ACTIVITY_RAIL_WIDTH
             self._splitter.setSizes([total - TAGS_PANEL_WIDTH, TAGS_PANEL_WIDTH])
+        self._restore_tags_state()
 
     def _save_session_layout(self):
         self.settings.setValue("geometry", self.saveGeometry())
