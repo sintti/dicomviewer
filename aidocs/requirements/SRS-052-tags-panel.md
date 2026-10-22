@@ -56,7 +56,7 @@ the panel, and also matches the names shown here, with step 9.
 |---|---|
 | AC-052-1 | The tags panel is to the right of the image, under the header strip, with a 32px heading reading `TAGS`. It opens 320px wide (±12) and keeps its width when the window is widened. |
 | AC-052-2 | Each top-level element is listed under exactly one heading, chosen by its tag as described above. |
-| AC-052-3 | The headings appear in the order Patient, Study, Series, Equipment, Acquisition, Image, Other, open, each showing how many elements it holds; a group with none is not shown. Within a group the elements keep the dataset's order. |
+| AC-052-3 | The headings appear in the order Patient, Study, Series, Equipment, Acquisition, Image, Other, open, each showing how many elements it holds (since step 9, how many a filter leaves it, SRS-054); a group with none is not shown. Within a group the elements keep the dataset's order. |
 | AC-052-4 | A heading is not an element: it is never a filter match, cannot be selected or edited, and is hidden while none of its rows is shown. |
 | AC-052-5 | An element row is two lines high: the element's name with its VR and `(gggg,eeee)` number on the first, its value on the second. |
 | AC-052-6 | A value wider than the panel is cut short with an ellipsis, and hovering the row shows the whole value, literally. |

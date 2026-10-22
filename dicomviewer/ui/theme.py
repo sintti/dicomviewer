@@ -41,6 +41,7 @@ TAGS_PANEL_HEAD = "tagsPanelHead"
 TAGS_PANEL_LABEL = "tagsPanelLabel"
 TAG_TREE = "tagTree"
 TAGS_RAIL = "tagsRail"
+TAGS_FILTER = "tagsFilter"
 VIEWPORT = "viewport"            # pixel data surface: black in both themes
 VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
@@ -283,6 +284,9 @@ QLabel#{TAGS_PANEL_LABEL} {{
     color: {t['fg-muted']}; font-size: 11px; font-weight: 600;
 }}
 QTreeView#{TAG_TREE} {{ background: {t['chrome-bg']}; }}
+QFrame#{TAGS_FILTER} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
 QHeaderView::section {{
     background: {t['chrome-bg']}; color: {t['fg-muted']}; padding: 4px 8px;
     border: none; border-right: 1px solid {t['border']};

@@ -9,7 +9,7 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 
 - **Read-only by default** — the viewer cannot change a file unless editing is
   switched on for the session; see [Viewing and editing](#viewing-and-editing)
-- **Tag browser** — the full DICOM tag tree in a panel beside the image, grouped as Patient, Study, Series, Equipment, Acquisition, Image and Other, each tag showing its name, number and value, and folding to a thin rail or hiding from the title bar; real-time filtering, and double-click editing
+- **Tag browser** — the full DICOM tag tree in a panel beside the image, grouped as Patient, Study, Series, Equipment, Acquisition, Image and Other, each tag showing its name, number and value, and folding to a thin rail or hiding from the title bar; a filter in the panel that matches name, number or value and stays put as you step through a folder, and double-click editing
   in an editing session
 - **Search** — Cmd/Ctrl+F searches tag numbers, keywords and values, reaching past the
   display truncation and into private binary blocks; Enter or Cmd/Ctrl+G steps the matches

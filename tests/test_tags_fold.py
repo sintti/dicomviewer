@@ -222,3 +222,22 @@ def test_TC_FOLD_07_rail_and_fold_button_follow_the_theme(qtbot):
         assert background.name() == themes.color("chrome-bg").name()
     with pytest.raises(ValueError):
         a.tags_dock.set_state("sideways")
+
+
+# ── TC-FOLD-08 ───────────────────────────────────────────────────────────────
+
+def test_TC_FOLD_08_open_width_survives_a_restart_while_folded(qtbot):
+    """AC-053-5: a panel folded at 420 wide opens 420 wide in the next session."""
+    first = _app(qtbot)
+    first._splitter.setSizes([first._splitter.width() - 420, 420])
+    _settle(qtbot)
+    assert first.tags_panel.width() == 420
+    first.tags_dock.set_state(RAIL)
+    _settle(qtbot)
+    first.close()
+
+    a = _app(qtbot)
+    assert a.tags_dock.state == RAIL
+    a.tags_dock.set_state(OPEN)
+    _settle(qtbot)
+    assert abs(a.tags_panel.width() - 420) <= 1

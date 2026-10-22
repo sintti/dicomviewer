@@ -366,9 +366,15 @@ def test_TC_SEARCH_21_match_label_reports_total_then_position(qtbot):
     win.next_match_action.trigger()
     assert win.match_label.text() == f"1 / {total}"
 
+    assert win.tags_panel.no_match.isHidden()
     win.filter_box.setText("no-such-text-anywhere")
-    assert win.match_label.text() == "No matches"
+    # Said once, in the panel, in place of the rows (SRS-054).
+    assert win.match_label.text() == ""
+    assert not win.tags_panel.no_match.isHidden()
+    assert win.tags_panel.no_match.text() == "No tags match"
     assert not win.next_match_action.isEnabled()
+    win.filter_box.setText("")
+    assert win.tags_panel.no_match.isHidden()
 
 
 # ── TC-SEARCH-22 ─────────────────────────────────────────────────────────────

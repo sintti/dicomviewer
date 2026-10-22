@@ -34,6 +34,7 @@ class SessionMixin:
     def _save_session_layout(self):
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue(SPLITTER_KEY, self._splitter.saveState())
+        self._save_tags_width()
 
     def _quit(self):
         """File -> Quit: end the event loop, but not before saving the session.

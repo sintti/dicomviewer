@@ -51,14 +51,16 @@ go to a result.
 | AC-053-2 | The panel heading's fold button makes the rail; activating the rail, by click or by Space, opens the panel. |
 | AC-053-3 | A checkable toggle, in the title bar and in the View menu, hides the tags, and shows them again in the state they were in before (open or rail); it is checked while they show. |
 | AC-053-4 | The state, and the state the toggle brings back, are remembered between sessions; an unknown saved value is ignored. |
-| AC-053-5 | Folding or hiding gives the panel's width to the image, and opening gives the panel back the width it had. |
+| AC-053-5 | Folding or hiding gives the panel's width to the image, and opening gives the panel back the width it had, in the same session or the next. |
 | AC-053-6 | Folding with focus in the tags moves it to the rail, opening from the rail moves it to the tree, and hiding moves it to the open file's preview. The rail passes Left and Right to the window. |
 | AC-053-7 | Find, and stepping to a match when there is one, open a folded or hidden panel; typing a filter does not. |
 | AC-053-8 | The rail and the fold button are drawn in the theme's colours and change with it. |
 
 ## Traceability
 
-- Verified by `tests/test_tags_fold.py`, `TC-FOLD-01` … `TC-FOLD-07`.
+- Verified by `tests/test_tags_fold.py`, `TC-FOLD-01` … `TC-FOLD-08`. The width
+  across sessions (TC-FOLD-08) came with step 9, after review of step 8 found
+  it was kept only within a session.
 - Implemented by `TagsDock` (the states), `TagsRail`, the fold button of
   `TagsPanel`, and `DicomViewerApp._on_tags_state_changed`,
   `_restore_tags_state`, `_focus_filter`, `_next_match` and `_previous_match`.
