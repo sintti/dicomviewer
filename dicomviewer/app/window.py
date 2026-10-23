@@ -58,6 +58,7 @@ from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui.explorer import ExplorerPanel
 from dicomviewer.ui.file_strip import FileStrip
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
+from dicomviewer.ui.image_panel import SCROLL, WINDOW
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.pacs import PacsPage
 from dicomviewer.ui.plain_text import plain_label
@@ -523,6 +524,7 @@ class DicomViewerApp(
         self.header_strip.load_dataset(self._dataset)
         self._show_status()
         self._update_export_actions()
+        self._show_applicable_tools()
         for action in (self.save_action, self.save_as_action):
             if action is not None:
                 action.setEnabled(self._dataset is not None)
@@ -683,6 +685,15 @@ class DicomViewerApp(
         """One mouse tool for every slot: what a drag on any image does."""
         for slot in self.slots:
             slot.image_panel.set_tool(tool)
+
+    def _show_applicable_tools(self):
+        """Offer on the tool rail only what applies to the active slot's file
+        (step 24): window/level to a greyscale image, not to a colour one, a
+        photo or a PDF; scroll to more than one frame or page."""
+        panel = self.image_panel
+        frames = panel.frame_count()
+        self.tool_rail.set_applicable(WINDOW, not frames or panel.windowable)
+        self.tool_rail.set_applicable(SCROLL, not frames or frames > 1)
 
     def _on_tool_command(self, command: str):
         """Rotate, flip, invert or reset the active slot's image."""

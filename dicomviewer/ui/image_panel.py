@@ -253,6 +253,11 @@ class DicomImagePanel(QWidget):
 
     # ── Frames as displayed, for export ───────────────────────────────────────
 
+    @property
+    def windowable(self) -> bool:
+        """Whether window/level applies: a greyscale image is shown."""
+        return self.frame_count() > 0 and not self._is_color
+
     def frame_count(self) -> int:
         """How many frames are on offer: zero unless the panel is showing one."""
         return len(self._pixmaps)

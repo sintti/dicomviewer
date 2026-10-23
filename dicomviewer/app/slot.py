@@ -260,7 +260,7 @@ class Slot(QWidget):
             self.header.show_file("", "")
             return
         name = ("• " if doc.modified else "") + os.path.basename(doc.path)
-        series = ""
+        series = doc.label          # an image or a PDF: what it is
         if doc.dataset is not None:
             try:
                 series = str(doc.dataset.get("SeriesDescription", "") or "").strip()

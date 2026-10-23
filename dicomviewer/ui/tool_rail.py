@@ -30,6 +30,8 @@ MOUSE_TOOLS = (
     (PAN, "pan", "Pan", "Drag to move a zoomed image"),
     (SCROLL, "stack", "Scroll", "Drag up or down to step through the frames"),
 )
+#: Added to a tool's hint while it does not apply to the open file.
+NOT_HERE = " (not for this file)"
 #: (command, icon, name, what it does) for each one-off command.
 COMMANDS = (
     ("rotate", "rotate", "Rotate", "Turn the image a quarter turn clockwise"),
@@ -100,6 +102,13 @@ class ToolRail(QWidget):
         """Press *tool*'s button, as choosing it would, and say so."""
         self.tool_actions[tool].setChecked(True)
         self.tool_chosen.emit(tool)
+
+    def set_applicable(self, tool: str, applies: bool):
+        """Offer *tool*, or grey it out where it does nothing for the file."""
+        action = self.tool_actions[tool]
+        action.setEnabled(applies)
+        hint = action.toolTip().removesuffix(NOT_HERE)
+        action.setToolTip(hint if applies else hint + NOT_HERE)
 
     @property
     def side(self) -> str:
