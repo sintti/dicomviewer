@@ -18,17 +18,19 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import (
     QAbstractButton, QFrame, QGridLayout, QHBoxLayout, QScrollArea, QSizePolicy,
-    QSplitter, QTabWidget, QVBoxLayout, QWidget,
+    QSplitter, QTabWidget, QToolTip, QVBoxLayout, QWidget,
 )
 
 from dicomviewer.app.document import Document
 from dicomviewer.sectors.panel import SectorPanel
 from dicomviewer.ui import theme as themes
+from dicomviewer.ui.icons import icon
 from dicomviewer.ui.image_panel import DicomImagePanel
+from dicomviewer.ui.problems_view import counts_text
 from dicomviewer.ui.tag_tree import DicomTagTree
 from dicomviewer.ui.tags_panel import (
     TAGS_PANEL_MIN_WIDTH, TagsDock, TagsPanel, TagsRail,
@@ -71,7 +73,14 @@ class KeyPassingScrollArea(QScrollArea):
 
 
 class SlotHeader(QAbstractButton):
-    """The slot's letter badge, file name and series; clicking it activates."""
+    """The slot's letter badge, file name and series; clicking it activates.
+
+    With findings, their error and warning counts sit between the series and
+    the source (D1); clicking those opens the Problems tab too.
+    """
+
+    #: The counts were clicked (after ``clicked``, which activates the slot).
+    problems_clicked = Signal()
 
     def __init__(self, letter: str, parent=None):
         super().__init__(parent)
@@ -80,6 +89,10 @@ class SlotHeader(QAbstractButton):
         self.name = ""
         self.series = ""
         self.source = ""
+        self.errors = 0
+        self.warnings = 0
+        #: Where the counts were last drawn; empty when they were not.
+        self.counts_rect = QRect()
         self.setFixedHeight(SLOT_HEADER_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -96,11 +109,33 @@ class SlotHeader(QAbstractButton):
         self._describe()
         self.update()
 
+    def show_counts(self, errors: int, warnings: int):
+        """The open file's findings; shown only when there is one at least."""
+        self.errors, self.warnings = errors, warnings
+        self._describe()
+        self.update()
+
     def _describe(self):
         what = f"{self.name}, {self.source}" if self.name and self.source else (
             self.name or "empty")
+        problems = (f", {counts_text(self.errors, self.warnings)}"
+                    if self.errors or self.warnings else "")
         self.setAccessibleName(
-            f"Slot {self.letter}, {what}{', active' if self.active else ''}")
+            f"Slot {self.letter}, {what}{problems}{', active' if self.active else ''}")
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip and self.counts_rect.contains(event.pos()):
+            QToolTip.showText(event.globalPos(), f"{counts_text(self.errors, self.warnings)}. "
+                              "Show problems", self)
+            return True
+        return super().event(event)
+
+    def mouseReleaseEvent(self, event):
+        on_counts = (event.button() == Qt.MouseButton.LeftButton and self.isDown()
+                     and self.counts_rect.contains(event.position().toPoint()))
+        super().mouseReleaseEvent(event)
+        if on_counts:
+            self.problems_clicked.emit()
 
     def sizeHint(self) -> QSize:
         return QSize(200, SLOT_HEADER_HEIGHT)
@@ -149,6 +184,27 @@ class SlotHeader(QAbstractButton):
             p.drawText(QRect(right - width, 1, width, self.height() - 1),
                        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, source)
             right -= width + 12
+        self.counts_rect = QRect()
+        if self.name and (self.errors or self.warnings):
+            # The findings, before the source; each count in fg-strong.
+            p.setFont(font)
+            metrics = p.fontMetrics()
+            width = (16 + 4 + metrics.horizontalAdvance(str(self.errors)) + 8
+                     + 16 + 4 + metrics.horizontalAdvance(str(self.warnings)))
+            if width < (right - x) // 2:
+                theme = themes.active_theme()
+                left = right - width
+                self.counts_rect = QRect(left - 4, 4, width + 8, self.height() - 8)
+                top = (self.height() - 16) // 2
+                for name, token, count in (("error", "error-fg", self.errors),
+                                           ("alert", "warning-fg", self.warnings)):
+                    icon(name, theme[token]).paint(p, QRect(left, top, 16, 16))
+                    left += 20
+                    p.setPen(color("fg-strong"))
+                    p.drawText(QRect(left, 1, width, self.height() - 1),
+                               Qt.AlignmentFlag.AlignVCenter, str(count))
+                    left += metrics.horizontalAdvance(str(count)) + 8
+                right -= width + 12
         room = right - x
         if self.name:
             font.setWeight(QFont.Weight.DemiBold)
@@ -225,7 +281,10 @@ class Slot(QWidget):
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
 
-        views = QHBoxLayout()
+        # Everything under the header, which a maximised bottom panel folds
+        # away: the slots keep their headers, to choose between (D1).
+        self.body = QWidget()
+        views = QHBoxLayout(self.body)
         views.setContentsMargins(0, 0, 0, 0)
         views.setSpacing(0)
         views.addWidget(self.splitter, stretch=1)
@@ -235,7 +294,8 @@ class Slot(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.header)
-        layout.addLayout(views, stretch=1)
+        layout.addWidget(self.body, stretch=1)
+        layout.addStretch()     # under the header while the body is folded away
 
     def setting(self, key: str) -> str:
         """Where this slot keeps *key*: slot A under the name it always had."""
@@ -257,8 +317,12 @@ class Slot(QWidget):
         """Name the file in the header, marked • while it has unsaved edits."""
         doc = self.document
         if not doc.path:
+            self.header.show_counts(0, 0)
             self.header.show_file("", "")
             return
+        result = doc.validation
+        self.header.show_counts(result.errors if result is not None else 0,
+                                result.warnings if result is not None else 0)
         name = ("• " if doc.modified else "") + os.path.basename(doc.path)
         series = doc.label          # an image or a PDF: what it is
         if doc.dataset is not None:

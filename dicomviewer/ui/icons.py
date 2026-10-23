@@ -47,6 +47,11 @@ PATHS = {
     "flip": "M8 2v12M5 4L2 8l3 4zM11 4l3 4l-3 4z",
     "invert": "M3 3h10v10H3zM3 3l10 10",
     "reset": "M3 8a5 5 0 1 0 1.5-3.5M3 2.5v3h3",
+    # The bottom panel and its Problems tab (D1). The warning sign is "alert".
+    "error": "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM5.5 5.5l5 5M10.5 5.5l-5 5",
+    "panel-bottom": "M2 2.5h12v11H2zM2 10h12",
+    "close": "M4 4l8 8M12 4l-8 8",
+    "chevron-up": "M3 10l5-5l5 5",
 }
 
 

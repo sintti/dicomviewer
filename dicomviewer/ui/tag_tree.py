@@ -10,7 +10,7 @@ filter, the editor and the tests read; only the first is drawn.
 from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPen
 from PySide6.QtWidgets import (
-    QHeaderView, QStyle, QStyledItemDelegate, QToolTip, QTreeWidget,
+    QAbstractItemView, QHeaderView, QStyle, QStyledItemDelegate, QToolTip, QTreeWidget,
     QTreeWidgetItem, QTreeWidgetItemIterator,
 )
 
@@ -20,7 +20,9 @@ from dicomviewer.core.tag_groups import GROUPS, group_of
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.platform import monospace_font
+from dicomviewer.core.validate import ERROR
 from dicomviewer.ui import theme as themes
+from dicomviewer.ui.icons import icon
 from dicomviewer.ui.plain_text import plain_tooltip
 
 log = get_logger(__name__)
@@ -38,6 +40,10 @@ ROW_TEXT_ROLE = Qt.ItemDataRole.UserRole + 2
 #: Set on a group's header row (Patient, Study, ...): the row is a heading, not
 #: an element, and matches no filter of its own (redesign step 7).
 GROUP_ROLE = Qt.ItemDataRole.UserRole + 3
+#: Set on an element row the SRS-046 rules found fault with: the worse
+#: severity of its findings, and their rules and messages for the tooltip (D1).
+FINDING_ROLE = Qt.ItemDataRole.UserRole + 4
+FINDING_TIP_ROLE = Qt.ItemDataRole.UserRole + 5
 
 
 #: Row heights: an element's two lines (``ui-small`` over ``tag-value``, 6px
@@ -70,6 +76,14 @@ class TagRowDelegate(QStyledItemDelegate):
         self.group_font = _px_font(ui, 11, QFont.Weight.DemiBold)
         self.group_font.setCapitalization(QFont.Capitalization.AllUppercase)
         self.group_font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 106)
+        #: Finding marks by (icon, colour), drawn once each.
+        self._marks: dict = {}
+
+    def _mark(self, name: str, ink: str):
+        key = (name, ink)
+        if key not in self._marks:
+            self._marks[key] = icon(name, ink, 14)
+        return self._marks[key]
 
     def sizeHint(self, option, index) -> QSize:
         item_kind = _kind(index)
@@ -121,6 +135,14 @@ class TagRowDelegate(QStyledItemDelegate):
                        number)
             p.setFont(self.name_font)
             name_rect = top.adjusted(0, 0, -(number_width + 8), 0)
+            severity = index.siblingAtColumn(0).data(FINDING_ROLE)
+            if severity:
+                # Before the name: the row keeps its colours (D1).
+                mark = "error" if severity == ERROR else "alert"
+                token = "error-fg" if severity == ERROR else "warning-fg"
+                self._mark(mark, themes.active_theme()[token]).paint(
+                    p, QRect(name_rect.left(), name_rect.top() + 1, 14, 14))
+                name_rect.setLeft(name_rect.left() + 18)
             p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                        QFontMetrics(self.name_font).elidedText(
                            name, Qt.TextElideMode.ElideRight, name_rect.width()))
@@ -152,6 +174,9 @@ class TagRowDelegate(QStyledItemDelegate):
                 QToolTip.showText(event.globalPos(), about, view)
                 return True
             value = index.siblingAtColumn(3).data() or ""
+            findings = index.siblingAtColumn(0).data(FINDING_TIP_ROLE)
+            if findings:
+                value = f"{findings}\n\n{value}" if value else findings
             QToolTip.showText(event.globalPos(), plain_tooltip(value), view)
             return True
         return super().helpEvent(event, view, option, index)
@@ -218,6 +243,20 @@ def element_rows(tree: QTreeWidget) -> list[QTreeWidgetItem]:
     return rows
 
 
+def _tag_of(item: QTreeWidgetItem) -> int | None:
+    """The tag of an element row; an unreadable one's, from its number."""
+    element = item.data(0, Qt.ItemDataRole.UserRole)
+    if element is not None:
+        return int(element.tag)
+    text = item.text(0)
+    if is_group(item) or len(text) != 11 or text[0] != "(":
+        return None
+    try:
+        return int(text[1:5] + text[6:10], 16)
+    except ValueError:
+        return None
+
+
 class DicomTagTree(QTreeWidget):
     COLUMNS = ["Tag", "VR", "Description", "Value"]
 
@@ -239,6 +278,8 @@ class DicomTagTree(QTreeWidget):
         self._editable = editable
         #: Rows in the tree, sequence item nodes included; set by populate().
         self.row_count = 0
+        #: The rows the last set_findings() marked, by validation path.
+        self.finding_rows: dict = {}
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
         self.setObjectName(themes.TAG_TREE)
@@ -301,6 +342,7 @@ class DicomTagTree(QTreeWidget):
             # with them rather than be left holding freed items.
             self._reset_matches()
             self.row_count = 0
+            self.finding_rows = {}
             # Top-level elements are listed under their group's heading, made
             # as the first element of each group turns up.
             groups: dict[str, QTreeWidgetItem] = {}
@@ -451,6 +493,89 @@ class DicomTagTree(QTreeWidget):
                     self.reapply_filter()
                     return
                 stack.append(child)
+
+    # ── Findings (SRS-046, D1) ───────────────────────────────────────────────
+
+    def rows_for_paths(self, paths) -> dict:
+        """The row of each validation path in *paths* the tree shows.
+
+        A path is ``((sequence tag, item index), ..., tag)``: the element's
+        row is found under its sequence's ``Item N`` nodes. A path the tree
+        has no row for (the File Meta Information, which it does not list)
+        is left out.
+        """
+        top: dict[int, QTreeWidgetItem] = {}
+        for row in element_rows(self):
+            tag = _tag_of(row)
+            if tag is not None:
+                top.setdefault(tag, row)
+        found = {}
+        for path in paths:
+            row = self._row_for_path(path, top)
+            if row is not None:
+                found[path] = row
+        return found
+
+    def item_for_path(self, path) -> QTreeWidgetItem | None:
+        return self.rows_for_paths([path]).get(path)
+
+    @staticmethod
+    def _row_for_path(path, top) -> QTreeWidgetItem | None:
+        rows = top
+        row = None
+        for step in path:
+            tag, index = step if isinstance(step, tuple) else (step, None)
+            row = rows.get(tag)
+            if row is None:
+                return None
+            if index is not None:
+                if index >= row.childCount():
+                    return None
+                node = row.child(index)
+                rows = {}
+                for i in range(node.childCount()):
+                    child = node.child(i)
+                    child_tag = _tag_of(child)
+                    if child_tag is not None:
+                        rows.setdefault(child_tag, child)
+        return row
+
+    def set_findings(self, findings) -> dict:
+        """Mark each row a finding is about; return the rows, by path.
+
+        A row with several findings shows the worse severity and lists
+        them all in its tooltip. Marks from before are cleared.
+        """
+        iterator = QTreeWidgetItemIterator(self)
+        while iterator.value():
+            item = iterator.value()
+            if item.data(0, FINDING_ROLE):
+                item.setData(0, FINDING_ROLE, None)
+                item.setData(0, FINDING_TIP_ROLE, None)
+            iterator += 1
+        findings = [f for f in findings or () if f.path is not None]
+        rows = self.rows_for_paths({f.path for f in findings})
+        for finding in findings:
+            item = rows.get(finding.path)
+            if item is None:
+                continue
+            if item.data(0, FINDING_ROLE) != ERROR:
+                item.setData(0, FINDING_ROLE, finding.severity)
+            line = f"{finding.severity} {finding.rule}: {finding.message}"
+            tip = item.data(0, FINDING_TIP_ROLE)
+            item.setData(0, FINDING_TIP_ROLE, f"{tip}\n{line}" if tip else line)
+        self.viewport().update()
+        self.finding_rows = rows
+        return rows
+
+    def show_row(self, item: QTreeWidgetItem):
+        """Make *item* current and scroll to it, its ancestors expanded."""
+        parent = item.parent()
+        while parent is not None:
+            parent.setExpanded(True)
+            parent = parent.parent()
+        self.setCurrentItem(item)
+        self.scrollToItem(item, QAbstractItemView.ScrollHint.PositionAtCenter)
 
     def set_editable(self, editable: bool):
         """Whether a double-click on an element row asks to edit it."""

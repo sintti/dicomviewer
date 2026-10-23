@@ -78,3 +78,4 @@ note on step 13, SRS-058).
 - Changes SRS-055's AC-055-3: the slot reaches the tool rail, not the
   window's edge.
 - Amended by [SRS-071](SRS-071-voi-lut-and-actual-size.md): from actual size the zoom range takes in the zoom the image is at.
+- Amended by [SRS-074](SRS-074-bottom-panel.md): the rail stands beside the slots and the bottom panel together, reaching the status bar.

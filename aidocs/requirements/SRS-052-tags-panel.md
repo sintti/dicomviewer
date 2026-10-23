@@ -70,3 +70,4 @@ the panel, and also matches the names shown here, with step 9.
 - Changes [SRS-010](SRS-010-present-dataset-as-tag-tree.md) AC-010-1, -6, -7,
   -8 and -11, and [SRS-015](SRS-015-expand-and-collapse-tree.md) AC-015-4: the
   tree's top level is now the headings.
+- Amended by [SRS-046](SRS-046-validate-the-open-file.md) (R7): a row a validation finding is about carries the error or warning mark before its name, and its findings in its tooltip.

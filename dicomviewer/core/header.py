@@ -94,6 +94,15 @@ def _sop_class_name(text: str) -> str:
     return name or text
 
 
+def sop_class_name(ds) -> str:
+    """The name of *ds*'s SOP class, its UID if unregistered; "" if none."""
+    try:
+        text = str(ds.get("SOPClassUID", "") or "").strip("\0 ")
+    except Exception:                   # noqa: BLE001 - an unreadable UID is none
+        return ""
+    return _sop_class_name(text) if text else ""
+
+
 def _presented(keyword: str, text: str) -> str:
     if keyword == "SOPClassUID":
         return _sop_class_name(text)

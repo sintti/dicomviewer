@@ -44,6 +44,9 @@ TAGS_WIDTH_SETTING = "tags_panel_width"
 class TagsPanel(QWidget):
     """A heading, with its fold button, over *tree*."""
 
+    #: The filter-cleared notice's Restore was pressed.
+    restore_filter_requested = Signal()
+
     def __init__(self, tree: QWidget, parent=None):
         super().__init__(parent)
         self.setObjectName(themes.TAGS_PANEL)
@@ -75,6 +78,25 @@ class TagsPanel(QWidget):
         self.filter_row.setContentsMargins(12, 8, 8, 8)     # space-sm, space-md
         self.filter_row.setSpacing(4)
 
+        # Under the filter, when a jump to a finding had to clear it (D1).
+        self.filter_notice = QFrame()
+        self.filter_notice.setObjectName(themes.TAGS_FILTER_NOTICE)
+        notice = QHBoxLayout(self.filter_notice)
+        notice.setContentsMargins(12, 4, 8, 4)
+        notice.setSpacing(6)
+        self.filter_notice_label = QLabel()
+        self.filter_notice_label.setObjectName(themes.MUTED_TEXT)
+        self.filter_notice_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.filter_notice_label.setWordWrap(True)
+        notice.addWidget(self.filter_notice_label, stretch=1)
+        self.restore_button = QToolButton()
+        self.restore_button.setText("Restore")
+        self.restore_button.setAutoRaise(True)
+        self.restore_button.setToolTip("Put the filter back")
+        self.restore_button.clicked.connect(self.restore_filter_requested)
+        notice.addWidget(self.restore_button)
+        self.filter_notice.hide()
+
         # Said in place of the rows when the filter leaves none.
         self.no_match = QLabel("No tags match")
         self.no_match.setObjectName(themes.MUTED_TEXT)
@@ -86,12 +108,20 @@ class TagsPanel(QWidget):
         layout.setSpacing(0)
         layout.addWidget(self.head)
         layout.addWidget(self.filter_bar)
+        layout.addWidget(self.filter_notice)
         layout.addWidget(self.no_match)
         layout.addWidget(tree, stretch=1)
 
     def show_no_match(self, nothing: bool):
         """Say "No tags match" while a filter leaves no row to show."""
         self.no_match.setVisible(nothing)
+
+    def show_filter_notice(self, cleared: str | None):
+        """Say the filter *cleared* was taken off to show a tag; None hides it."""
+        if cleared:
+            self.filter_notice_label.setText(
+                f"Filter \u201c{cleared}\u201d cleared to show this tag.")
+        self.filter_notice.setVisible(bool(cleared))
 
     def _paint_icons(self):
         self.fold_button.setIcon(icon("chevrons-right", themes.active_theme()["fg-muted"]))

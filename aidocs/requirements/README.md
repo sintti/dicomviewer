@@ -137,7 +137,7 @@ requirements above are: a read-only session builds neither command.
 
 | ID | Title | Status |
 |---|---|---|
-| [SRS-046](SRS-046-validate-the-open-file.md) | Validate the open file | Implemented in part (rules; panel specified) |
+| [SRS-046](SRS-046-validate-the-open-file.md) | Validate the open file | Implemented |
 
 ### Export
 
@@ -174,6 +174,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-058](SRS-058-four-slots-and-one-large.md) | Show four files, or one large beside two small | Implemented |
 | [SRS-067](SRS-067-layout-presets.md) | Save a slot layout as a preset and apply it to a study | Implemented |
 | [SRS-072](SRS-072-typed-settings-store.md) | Keep the settings in one typed store | Implemented |
+| [SRS-074](SRS-074-bottom-panel.md) | Show a bottom panel under the slots | Implemented |
 
 ## Unreachable code
 
@@ -217,7 +218,8 @@ depends on it. It amends SRS-033's tab count when it lands; SRS-033 carries a
 note saying so.
 Its rules were built after the UI redesign as the improvements backlog's R2
 (feature idea 16a), and its panel follows as R7 (16b), so it is recorded as
-implemented in part until then. The rules have no number of their own: one
+implemented in part until R7 built the panel, in the bottom panel of SRS-074
+rather than a third tab. The rules have no number of their own: one
 catalogue split across two requirements would be two places to argue it.
 
 SRS-045 is the second requirement from the *Next* tier and the first built
@@ -283,6 +285,9 @@ SRS-072 is R5, feature idea 1's settings store, filed under *Application
 behaviour* beside SRS-036, whose old splitter key it drops.
 SRS-073 is R6, feature idea 3's private dictionary baseline, filed under
 *Tag browsing*; it amends SRS-010 and SRS-070.
+SRS-074 is R7's shell half, the bottom panel of design D1, filed under
+*Application behaviour* beside the shell (SRS-048) and slots it sits among;
+R7's other half is SRS-046's panel, AC-046-10 to 14.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -36,6 +36,8 @@ from dicomviewer.core.presets import PRESETS_SETTING
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.pacs.servers import CURRENT_SETTING, SERVERS_SETTING
 from dicomviewer.ui import theme as themes
+from dicomviewer.ui.bottom_panel import DEFAULT_HEIGHT as PANEL_DEFAULT_HEIGHT
+from dicomviewer.ui.bottom_panel import MIN_HEIGHT as PANEL_MIN_HEIGHT
 from dicomviewer.ui.pacs import (
     SESSION_MINUTES_DEFAULT, SESSION_MINUTES_MAX, SESSION_MINUTES_MIN,
 )
@@ -49,6 +51,9 @@ log = get_logger(__name__)
 #: switcher's order (redesign steps 11 and 13): one, two, a 2 by 2 grid, and
 #: one large beside two small.
 LAYOUTS = (1, 2, 4, 3)
+#: The bottom panel's tabs, by key; each later design adds its own (D1).
+PROBLEMS_TAB = "problems"
+PANEL_TABS = (PROBLEMS_TAB,)
 #: Which side of the slots the tool rail docks on.
 LEFT, RIGHT = "left", "right"
 TOOLS_SIDES = (LEFT, RIGHT)
@@ -118,6 +123,17 @@ TAGS_SHOWN = Setting(TAGS_SHOWN_SETTING, STR, None, choices=(OPEN, RAIL), per_sl
                      label="Tags panel: what the toggle brings back")
 TAGS_WIDTH = Setting(TAGS_WIDTH_SETTING, INT, None, minimum=0, per_slot=True,
                      label="Tags panel width")
+# The bottom panel (D1): hidden at first; its height, tab, and the Problems
+# tab's severity toggles. Not part of a layout preset.
+PANEL_SHOWN = Setting("bottom_panel/shown", BOOL, False, label="Bottom panel shown")
+PANEL_HEIGHT = Setting("bottom_panel/height", INT, PANEL_DEFAULT_HEIGHT,
+                       minimum=PANEL_MIN_HEIGHT, maximum=4000, label="Bottom panel height")
+PANEL_TAB = Setting("bottom_panel/tab", STR, PROBLEMS_TAB, choices=PANEL_TABS,
+                    label="Bottom panel tab")
+PROBLEMS_ERRORS = Setting("bottom_panel/problems_errors", BOOL, True,
+                          label="Problems: show errors")
+PROBLEMS_WARNINGS = Setting("bottom_panel/problems_warnings", BOOL, True,
+                            label="Problems: show warnings")
 # Files
 RECENT_FILES = Setting("recent_files", LIST, (), label="Recent files")
 # PACS
@@ -134,7 +150,8 @@ TOKEN_KEY = Setting("diagnostics/token_key", STR, "",
 CATALOGUE: tuple[Setting, ...] = (
     VERSION, EDITING, THEME, GEOMETRY, LAYOUT, TOOLS_SIDE, TOOLS_SHOWN,
     EXPLORER_ROOT, EXPLORER_SHOWN, LAYOUT_PRESETS, SPLITTER, TAGS_STATE,
-    TAGS_SHOWN, TAGS_WIDTH, RECENT_FILES, PACS_SESSION_MINUTES, PACS_SERVERS,
+    TAGS_SHOWN, TAGS_WIDTH, PANEL_SHOWN, PANEL_HEIGHT, PANEL_TAB, PROBLEMS_ERRORS,
+    PROBLEMS_WARNINGS, RECENT_FILES, PACS_SESSION_MINUTES, PACS_SERVERS,
     PACS_CURRENT, TOKEN_KEY,
 )
 #: Kept for the updater (feature idea 5, UPDATER_PLAN step 2c), which adds its
