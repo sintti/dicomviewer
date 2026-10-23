@@ -14,7 +14,7 @@ When a design is finished it moves to the end of the ready queue.
 |---|---|---|---|
 | D1 | 16b Validation panel | [D1-validation-panel.md](D1-validation-panel.md) | Designed; adds the bottom panel shared by D3, D5, D7 |
 | D2 | 1b Settings dialog | [D2-settings-dialog.md](D2-settings-dialog.md) | Designed |
-| D3 | 20 Raw element inspector | | In design |
+| D3 | 20 Raw element inspector | [D3-raw-element-inspector.md](D3-raw-element-inspector.md) | Designed; needs D1 |
 | D4 | 17b Pixel probe and window presets | | In design |
 | D5 | 9 Tag diff between slots | | In design |
 | D6 | 14 Study and series grouping | | In design |
