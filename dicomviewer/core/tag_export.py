@@ -137,7 +137,7 @@ def _is_negative_number(text: str) -> bool:
     return True
 
 
-def _value_text(element) -> str:
+def value_text(element) -> str:
     """The value in full: format_value's text, without its length cap."""
     if isinstance(element, _Unreadable):
         return "<unreadable>"
@@ -156,9 +156,13 @@ def _value_text(element) -> str:
         return "<unreadable>"
 
 
-def _csv_bytes(header, rows) -> bytes:
+def csv_bytes(header, rows, preamble=()) -> bytes:
+    """*rows* under *header* as CSV, each cell safe from a spreadsheet's
+    formulas; *preamble* rows, if any, come before the header."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\r\n")
+    for row in preamble:
+        writer.writerow([_cell(str(cell)) for cell in row])
     writer.writerow(header)
     for row in rows:
         writer.writerow([_cell(str(cell)) for cell in row])
@@ -175,11 +179,11 @@ def tags_csv(ds, keep: Keep = None) -> TagExport:
     def add(entries):
         for path, element, items, name in entries:
             rows.append((_location(path), tag_str(element.tag), name,
-                         element.VR, _value_text(element)))
+                         element.VR, value_text(element)))
             for _, _, inner in items or ():
                 add(inner)
     add(entries)
-    return TagExport(_csv_bytes(TAG_COLUMNS, rows), len(rows))
+    return TagExport(csv_bytes(TAG_COLUMNS, rows), len(rows))
 
 
 # ── DICOM JSON ────────────────────────────────────────────────────────────────
@@ -234,4 +238,4 @@ def sectors_csv(wheels) -> bytes:
             rows.append((layout, label, key, _number(value)))
         if data.total is not None:
             rows.append((layout, "Total", "Total", _number(data.total)))
-    return _csv_bytes(SECTOR_COLUMNS, rows)
+    return csv_bytes(SECTOR_COLUMNS, rows)

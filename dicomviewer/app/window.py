@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dicomviewer.app.differences import DifferencesMixin
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import INTENDED_USE_NOTICE, FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
@@ -102,7 +103,8 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, ViewingMixin, QMainWindow,
+    PacsMixin, PresetsMixin, ProblemsMixin, DifferencesMixin, SettingsMixin, ViewingMixin,
+    QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -396,6 +398,7 @@ class DicomViewerApp(
         self._viewer_row.setSpacing(0)
         # The slots, with the bottom panel (D1) wherever it is placed.
         self._setup_bottom_panel()
+        self._setup_differences()
         self._place_bottom_panel()
         self._viewer_row.addWidget(self.tool_rail)
         layout.addLayout(self._viewer_row, stretch=1)
@@ -489,6 +492,7 @@ class DicomViewerApp(
         if self.bottom_panel.maximised:
             self._fit_folded_slots()        # more or fewer headers to leave room for
         self._show_slot_letters()
+        self._refresh_differences()         # other slots on screen to compare
         # A click anywhere in a slot makes it active, not only on its header.
         # That takes watching every event in the application, so it is done
         # only while there is more than one slot to choose between.
@@ -547,6 +551,7 @@ class DicomViewerApp(
         self.header_strip.load_dataset(self._dataset)
         self._show_status()
         self._describe_findings()
+        self._refresh_differences()         # another pair, or the same one
         self._update_export_actions()
         self._show_applicable_tools()
         for action in (self.save_action, self.save_as_action):
@@ -906,6 +911,8 @@ class DicomViewerApp(
             "Hide or show the panel" + key_hint("Ctrl+J"))
         self.panel_toggle_action.triggered.connect(self.set_bottom_panel_shown)
         view_menu.addAction(self.panel_toggle_action)
+        # The panel's Differences tab, comparing two slots' tags (D5).
+        self._setup_compare_action(view_menu)
 
         # The title bar's other toggle, and which side the rail docks on.
         self.tools_toggle_action = QAction("T&ool Rail", self)

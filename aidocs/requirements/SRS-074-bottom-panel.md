@@ -96,6 +96,11 @@ Amends SRS-048 (a region of its own between the workspace and the status bar) an
 SRS-059 (the tool rail stands beside the slots and the panel together). The
 Problems tab is SRS-046's AC-046-10 to 14.
 
+Amended by [SRS-078](SRS-078-tag-differences.md): the panel gains the
+Differences tab, and a tab with nothing to count shows no badge (the badge
+was hidden before the tab bar took it, which showed it again as an empty
+pill).
+
 **Readings of the design.** The badge after a tab's name shows only when
 there is something to count. A slot header's counts are shown only where the
 header is: with one slot the header stays hidden, as SRS-056 has it, except
