@@ -41,25 +41,34 @@ unsaved edits when asked (SRS-009's guard), that slot and the ones after it
 are left as they were.
 
 **Retrieve.** For each study: QIDO-RS lists its series
-(`studies/{uid}/series`), and WADO-RS fetches each series whole
+(`studies/{uid}/series`), and WADO-RS fetches each series
 (`studies/{uid}/series/{uid}`, `Accept: multipart/related;
 type="application/dicom"`), through the same client and redirect rule as
-the search (SRS-062). Each file is named by series and instance number
-(`0003-00012.dcm`) so the strip shows a study in order, written under a
-`.part` name and renamed when whole. A progress dialog, modal to the
-window, counts the images against what the server said to expect, with
-*Cancel*; Cancel takes effect between series, and the dialog says
+the search (SRS-062). The answer is read as it arrives, at most 64 KB at a
+time, and its multipart parts are found as they pass (`MultipartReader`):
+each image is written straight to a `.part` file and renamed when whole,
+so a series of any size needs the memory of one chunk, not of one image or
+one series. Each file is named by series and instance number
+(`0003-00012.dcm`) so the strip shows a study in order. A progress dialog,
+modal to the window, counts the images as each lands against what the
+server said to expect, with *Cancel*. Cancel is heeded between chunks, so
+within moments even in the middle of a long series; the dialog says
 *Cancelling…* and holds the window until the retrieve has stopped. Every
 study is retrieved before any opens: if one fails, or is cancelled, every
-folder of that open is deleted, nothing opens, and a failure is said
-("The study could not be retrieved." and the reason). A half-retrieved
-study is never opened.
+folder of that open is deleted, nothing opens, and a failure is said ("The
+study could not be retrieved." and the reason). A half-retrieved study is
+never opened.
 
 **Nothing kept.** Retrieved studies go to one temporary folder per window
 (`dicomviewer-pacs-*` in the system's temporary folder, readable by the user
 only), a folder per study inside it named by date and modality, never by
 patient. The folder is deleted when the window closes or File → Quit runs,
-and at process exit if neither did. Retrieved files are not added to the
+and at process exit if neither did. A viewer that crashed or was killed
+runs neither, so each window holds a lock on a `.lock` file in its folder
+while it lives, and a viewer starting up deletes, off the UI thread, every
+`dicomviewer-pacs-*` folder of the same user whose lock it can take (a
+folder without a lock file is left for a minute after it was made, in case
+its window is still starting). Retrieved files are not added to the
 recent files. This is the interim answer `aidocs/design/PACS_ACCESS.md`
 §5 records until the product owner answers §4.4.
 
@@ -72,17 +81,19 @@ recent files. This is the interim answer `aidocs/design/PACS_ACCESS.md`
 | AC-064-3 | Open on a group fills a slot per study (at most four) in a matching layout; one study, or Enter on a study, fills the active slot. |
 | AC-064-4 | A study opens only once all of it is retrieved; a failure or a cancel opens nothing and leaves no files. |
 | AC-064-5 | Retrieving shows progress and can be cancelled. |
-| AC-064-6 | Retrieved files live in a temporary folder deleted when the window closes, and stay off the recent files. |
+| AC-064-6 | Retrieved files live in a temporary folder deleted when the window closes, and stay off the recent files; a folder a crashed viewer left is deleted when the next one starts. |
+| AC-064-7 | A series is written to disk as it arrives; memory holds a chunk, never a whole image or series. |
 
 ## Traceability
 
 - Verified by `tests/test_pacs_open.py`, `TC-POPEN-01`, `TC-POPEN-01b`,
-  `TC-POPEN-02` … `TC-POPEN-07`, against `tests/fake_dicomweb.py`, which
-  lists a study's series and sends them as multipart DICOM, and can fail a
-  series on purpose.
+  `TC-POPEN-02` … `TC-POPEN-10`, `TC-POPEN-10b`, against `tests/fake_dicomweb.py`, which
+  lists a study's series and sends them as multipart DICOM, an image at a
+  time and as slowly as asked, and can fail a series on purpose.
 - Implemented by `scan_type` and the group rows of `PacsPage` in
-  `ui/pacs.py`; `series_of`, `retrieve_series` and `split_multipart` in
-  `pacs/dicomweb.py`; `RetrievedStudies` and `retrieve_study` in
+  `ui/pacs.py`; `series_of`, `stream_series`, `MultipartReader` and `split_multipart` in
+  `pacs/dicomweb.py`; `RetrievedStudies`, `remove_stale_folders` and
+  `retrieve_study` in
   `pacs/retrieve.py`; `open_pacs_studies` in `app/pacs.py`;
   `load_file(recent=False)` in `app/file_io.py`; the clean-up in
   `app/session.py`; and `pacsGroupOpen` in `ui/theme.py`.

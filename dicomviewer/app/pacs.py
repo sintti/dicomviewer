@@ -20,6 +20,7 @@ from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError, StudySearch
 from dicomviewer.pacs.retrieve import (
     RetrieveCancelled,
     RetrievedStudies,
+    remove_stale_folders,
     retrieve_study,
 )
 from dicomviewer.pacs.servers import (
@@ -69,6 +70,9 @@ class PacsMixin:
         self._pacs_answers.page.connect(self._on_pacs_page)
         #: Where retrieved studies are written; deleted as the window closes.
         self.pacs_retrieved = RetrievedStudies()
+        # What a crashed or killed viewer left behind goes, off the UI thread.
+        threading.Thread(target=remove_stale_folders, name="PACS clean-up",
+                         daemon=True).start()
         self._pacs_retrieving = False
         self.pacs_page.open_requested.connect(self.open_pacs_studies)
         self._pacs_slow = QTimer(self)
@@ -312,7 +316,7 @@ class PacsMixin:
 
         def on_cancel():
             # The dialog stays up, holding the window, until the thread has
-            # stopped: it stops between series, after deleting what it wrote.
+            # stopped: it stops between chunks, after deleting what it wrote.
             cancelled.set()
             dialog.setLabelText("Cancelling…")
             dialog.setCancelButton(None)
@@ -344,10 +348,9 @@ class PacsMixin:
             try:
                 for index, (study, folder) in enumerate(zip(studies, folders)):
                     def report(done, total, index=index):
-                        if cancelled.is_set():
-                            raise RetrieveCancelled
                         answers.progress.emit(index, done, total)
-                    files.append(retrieve_study(client, study.uid, folder, report))
+                    files.append(retrieve_study(client, study.uid, folder, report,
+                                                cancelled.is_set))
             except BaseException as e:      # said on the UI thread
                 error = e
             try:
