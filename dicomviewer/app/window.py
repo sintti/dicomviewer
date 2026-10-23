@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMenuBar,
     QSizePolicy,
     QStackedWidget,
@@ -38,6 +39,7 @@ from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import INTENDED_USE_NOTICE, FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.pacs import PacsMixin
+from dicomviewer.app.presets import PresetsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
@@ -102,7 +104,7 @@ EXPLORER_SHOWN_SETTING = "explorer_shown"
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, QMainWindow,
+    PacsMixin, PresetsMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -251,6 +253,8 @@ class DicomViewerApp(
             self._paint_activity_icons()
         for count, action in getattr(self, "layout_actions", {}).items():
             action.setIcon(icon(LAYOUT_ICONS[count], self._theme["fg"]))
+        if hasattr(self, "presets_button"):
+            self.presets_button.setIcon(icon("layout-preset", self._theme["fg"]))
 
     # ── UI Setup ──────────────────────────────────────────────────────────────
 
@@ -870,6 +874,18 @@ class DicomViewerApp(
             layout_group.addAction(action)
             layout_menu.addAction(action)
             self.layout_actions[count] = action
+        # Presets (step 23): a layout and each slot's scan type, by name.
+        layout_menu.addSeparator()
+        self.save_preset_action = QAction("Save Layout as &Preset…", self)
+        self.save_preset_action.triggered.connect(lambda: self.save_layout_preset())
+        layout_menu.addAction(self.save_preset_action)
+        self.apply_preset_menu = layout_menu.addMenu("&Apply Preset")
+        self.apply_preset_menu.aboutToShow.connect(
+            lambda: self._fill_apply_menu(self.apply_preset_menu))
+        self.delete_preset_menu = layout_menu.addMenu("&Delete Preset")
+        self.delete_preset_menu.aboutToShow.connect(
+            lambda: self._fill_delete_menu(self.delete_preset_menu))
+        self._fill_delete_menu(self.delete_preset_menu)     # enabled only with one
 
         theme_menu = view_menu.addMenu("&Theme")
         theme_group = QActionGroup(self)
@@ -1036,6 +1052,21 @@ class DicomViewerApp(
         # one in force pressed.
         for action in self.layout_actions.values():
             toolbar.addAction(action)
+        # The presets beside the layouts they keep (step 23).
+        self.presets_menu = QMenu(self)
+        self.presets_menu.aboutToShow.connect(lambda: self._fill_presets_menu(self.presets_menu))
+        self.presets_button = QToolButton()
+        self.presets_button.setToolTip("Layout presets")
+        self.presets_button.setAccessibleName("Layout presets")
+        self.presets_button.setMenu(self.presets_menu)
+        self.presets_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.presets_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        toolbar.addWidget(self.presets_button)
+        # And on the PACS page, for the study selected there.
+        self.pacs_preset_menu = QMenu(self)
+        self.pacs_preset_menu.aboutToShow.connect(
+            lambda: self._fill_apply_menu(self.pacs_preset_menu))
+        self.pacs_page.preset_button.setMenu(self.pacs_preset_menu)
         toolbar.addSeparator()
 
         # Hides or shows the tags (step 8), beside the theme toggle as the

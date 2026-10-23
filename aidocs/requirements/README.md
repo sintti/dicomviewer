@@ -167,6 +167,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-055](SRS-055-slot-model.md) | Hold a file and its views in one slot | Implemented |
 | [SRS-056](SRS-056-two-slots.md) | Show two files side by side | Implemented |
 | [SRS-058](SRS-058-four-slots-and-one-large.md) | Show four files, or one large beside two small | Implemented |
+| [SRS-067](SRS-067-layout-presets.md) | Save a slot layout as a preset and apply it to a study | Implemented |
 
 ## Unreachable code
 
@@ -256,6 +257,8 @@ SRS-065 is step 21, a study's series listed by scan type and opened into
 the slots, filed beside SRS-064.
 SRS-066 is step 22, safety and errors: each file's source, images cut short,
 and the PACS session's end, filed beside SRS-065.
+SRS-067 is step 23, layout presets, filed beside the slot layouts
+(SRS-055, SRS-056, SRS-058) under *Application behaviour*.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
