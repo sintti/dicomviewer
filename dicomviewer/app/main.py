@@ -11,8 +11,8 @@ from dicomviewer.app import settings_store
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.diagnostics import (
-    configure_logging, environment_line, get_logger, install_excepthook,
-    set_token_key,
+    LOG_LEVEL_ENV, configure_logging, environment_decides, environment_line,
+    get_logger, install_excepthook, set_log_preferences, set_token_key,
 )
 from dicomviewer.editing import EDITING_ENV, editing_mode
 from dicomviewer.platform import resource_path
@@ -39,7 +39,12 @@ def main():
 
     # Before the window, so that a failure while building it is in the log, and
     # before the hook, so the hook has somewhere to write.
-    configure_logging()
+    # The settings' log detail, unless DICOMVIEWER_LOG_LEVEL says otherwise.
+    store = settings_store.SettingsStore(QSettings("DicomViewer", "DicomViewer"))
+    detailed = store.get(settings_store.LOG_DETAIL) == settings_store.LOG_DETAILED
+    configure_logging(level=None if environment_decides(LOG_LEVEL_ENV) or not detailed
+                      else "debug")
+    set_log_preferences(paths=store.get(settings_store.LOG_PATHS))
     install_excepthook()
     log = get_logger(__name__)
     # The environment is repeated at the head of every session: a log read a

@@ -54,6 +54,15 @@ LAYOUTS = (1, 2, 4, 3)
 #: The bottom panel's tabs, by key; each later design adds its own (D1).
 PROBLEMS_TAB = "problems"
 PANEL_TABS = (PROBLEMS_TAB,)
+#: What an image opens with: the window the file gives, or its full range;
+#: fitted to the slot, or at actual size (SRS-071).
+WINDOW_FROM_FILE, WINDOW_FULL_RANGE = "file", "full"
+INITIAL_WINDOWS = (WINDOW_FROM_FILE, WINDOW_FULL_RANGE)
+SIZE_FIT, SIZE_ACTUAL = "fit", "actual"
+OPEN_SIZES = (SIZE_FIT, SIZE_ACTUAL)
+#: How much the log says.
+LOG_NORMAL, LOG_DETAILED = "normal", "detailed"
+LOG_DETAILS = (LOG_NORMAL, LOG_DETAILED)
 #: Which side of the slots the tool rail docks on.
 LEFT, RIGHT = "left", "right"
 TOOLS_SIDES = (LEFT, RIGHT)
@@ -136,6 +145,15 @@ PROBLEMS_WARNINGS = Setting("bottom_panel/problems_warnings", BOOL, True,
                             label="Problems: show warnings")
 # Files
 RECENT_FILES = Setting("recent_files", LIST, (), label="Recent files")
+RECENT_LIMIT = Setting("recent_files_limit", INT, 10, minimum=0, maximum=20,
+                       label="Recent files to keep")
+RESTORE_SESSION = Setting("restore_session", BOOL, True,
+                          label="Restore window and slot layout on start")
+# Viewing: what an image opens with (the settings dialog, D2)
+INITIAL_WINDOW = Setting("viewing/initial_window", STR, WINDOW_FROM_FILE,
+                         choices=INITIAL_WINDOWS, label="Initial window")
+OPEN_SIZE = Setting("viewing/open_size", STR, SIZE_FIT, choices=OPEN_SIZES,
+                    label="Image size on open")
 # PACS
 PACS_SESSION_MINUTES = Setting(
     "pacs/session_minutes", INT, SESSION_MINUTES_DEFAULT,
@@ -143,7 +161,11 @@ PACS_SESSION_MINUTES = Setting(
     label="PACS session timeout, minutes")
 PACS_SERVERS = Setting(SERVERS_SETTING, STR, "", label="PACS servers (JSON)")
 PACS_CURRENT = Setting(CURRENT_SETTING, STR, "", label="PACS server in use")
-# Diagnostics
+# Diagnostics. The environment variables, when set, decide for the session.
+LOG_DETAIL = Setting("diagnostics/log_detail", STR, LOG_NORMAL, choices=LOG_DETAILS,
+                     label="Log detail")
+LOG_PATHS = Setting("diagnostics/log_paths", BOOL, False,
+                    label="Include file paths in the log")
 TOKEN_KEY = Setting("diagnostics/token_key", STR, "",
                     label="Key for the log's path tokens")
 
@@ -151,8 +173,9 @@ CATALOGUE: tuple[Setting, ...] = (
     VERSION, EDITING, THEME, GEOMETRY, LAYOUT, TOOLS_SIDE, TOOLS_SHOWN,
     EXPLORER_ROOT, EXPLORER_SHOWN, LAYOUT_PRESETS, SPLITTER, TAGS_STATE,
     TAGS_SHOWN, TAGS_WIDTH, PANEL_SHOWN, PANEL_HEIGHT, PANEL_TAB, PROBLEMS_ERRORS,
-    PROBLEMS_WARNINGS, RECENT_FILES, PACS_SESSION_MINUTES, PACS_SERVERS,
-    PACS_CURRENT, TOKEN_KEY,
+    PROBLEMS_WARNINGS, RECENT_FILES, RECENT_LIMIT, RESTORE_SESSION, INITIAL_WINDOW,
+    OPEN_SIZE, PACS_SESSION_MINUTES, PACS_SERVERS, PACS_CURRENT, LOG_DETAIL,
+    LOG_PATHS, TOKEN_KEY,
 )
 #: Kept for the updater (feature idea 5, UPDATER_PLAN step 2c), which adds its
 #: settings under this prefix to the catalogue when it is built.

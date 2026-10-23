@@ -78,6 +78,11 @@ class DicomImagePanel(QWidget):
         self._voi = None
         #: The window and level the file asked for, which Reset goes back to.
         self._default_wl = (self._wc, self._ww)
+        #: What an image opens with (the settings dialog's Viewing): the
+        #: file's own window, or its full range without the file's VOI; and
+        #: fitted, or at actual size. The window keeps them in step.
+        self.full_range_on_open = False
+        self.actual_size_on_open = False
         # The view: the mouse tool, and how the frame is turned and scaled.
         self._tool = WINDOW
         self._zoom = 1.0
@@ -244,6 +249,10 @@ class DicomImagePanel(QWidget):
         if not self._is_color:
             self._voi = prepared.voi
             self._wc, self._ww = prepared.wc, prepared.ww
+            if self.full_range_on_open and self._raw_frames:
+                # Every value from black to white: no window, no VOI LUT.
+                self._voi = None
+                self._wc, self._ww = _auto_window_values(self._raw_frames[0])
             self._default_wl = (self._wc, self._ww)
             self._init_wl_controls()
             self._wl_widget.setVisible(True)
@@ -524,7 +533,7 @@ class DicomImagePanel(QWidget):
 
     def _reset_view(self):
         self._zoom = 1.0
-        self._actual_size = False
+        self._actual_size = self.actual_size_on_open
         self._centre = (0.5, 0.5)
         self._rotation = 0
         self._flipped = False

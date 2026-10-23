@@ -16,8 +16,15 @@ SPLITTER_KEY = settings_store.SPLITTER.key
 class SessionMixin:
     """Restores and saves the session layout, and guards the exit paths."""
 
+    @property
+    def restores_session(self) -> bool:
+        """Whether a window opens where the last one was, its slots as they
+        were (the settings' General); off, at the design's size and layout."""
+        return self.store.get(settings_store.RESTORE_SESSION)
+
     def _restore_geometry(self):
-        geometry = self.store.get(settings_store.GEOMETRY)
+        geometry = (self.store.get(settings_store.GEOMETRY)
+                    if self.restores_session else None)
         if geometry is not None:
             self.restoreGeometry(geometry)
         else:
@@ -31,7 +38,8 @@ class SessionMixin:
 
         Each slot's are its own, slot A's under the keys they always had.
         """
-        splitter_state = self.store.get(settings_store.SPLITTER.for_slot(slot.letter))
+        splitter_state = (self.store.get(settings_store.SPLITTER.for_slot(slot.letter))
+                          if self.restores_session else None)
         if splitter_state is not None:
             slot.splitter.restoreState(splitter_state)
         else:

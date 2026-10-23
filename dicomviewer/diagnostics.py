@@ -127,9 +127,38 @@ _QUOTED = re.compile(
 
 # ── Redaction ────────────────────────────────────────────────────────────────
 
+def environment_decides(name: str) -> bool:
+    """Whether environment variable *name* is set, so decides for the session
+    over the choice kept in the settings (the settings dialog shows it locked)."""
+    return bool(str(os.environ.get(name) or "").strip())
+
+
+#: The settings' choice of whether paths are logged, for when the
+#: environment does not say (set_log_preferences).
+_paths_preferred = False
+
+
 def paths_are_logged() -> bool:
     """Whether this session writes filesystem paths to the log unredacted."""
-    return is_truthy(os.environ.get(LOG_PATHS_ENV))
+    if environment_decides(LOG_PATHS_ENV):
+        return is_truthy(os.environ.get(LOG_PATHS_ENV))
+    return _paths_preferred
+
+
+def set_log_preferences(detailed: bool | None = None, paths: bool | None = None) -> None:
+    """Apply the settings' log detail and path choice, from now on.
+
+    Each gives way to its environment variable when that is set: someone
+    who set it for this launch meant this launch.
+    """
+    global _paths_preferred
+    if paths is not None:
+        _paths_preferred = bool(paths)
+    if detailed is not None and not environment_decides(LOG_LEVEL_ENV):
+        level = logging.DEBUG if detailed else DEFAULT_LEVEL
+        logging.getLogger(ROOT_LOGGER).setLevel(level)
+        if _state is not None:
+            _state.level = level
 
 
 #: Keys the path tokens. Random per process until the application installs

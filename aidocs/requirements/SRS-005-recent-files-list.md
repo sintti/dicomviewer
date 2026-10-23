@@ -40,3 +40,4 @@ across sessions; re-navigating the file system each time is avoidable work.
 - AC-005-5 as revised for audit P2 item 17 is verified by TC-OPEN-16 and TC-OPEN-16b.
 - Persisted through `QSettings("DicomViewer", "DicomViewer")` under the key `recent_files`.
 - Privacy consideration: full paths are stored in plaintext platform settings. See code review finding S4.
+- Amended by [SRS-075](SRS-075-settings-dialog.md): the limit in AC-005-4 is the setting Recent files to keep, 0 to 20 and 10 by default. It caps what the menu lists; up to 20 paths are kept behind it, so raising the limit again lists them.

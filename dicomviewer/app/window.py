@@ -43,6 +43,7 @@ from dicomviewer.app.presets import PresetsMixin
 from dicomviewer.app.problems import ProblemsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
+from dicomviewer.app.settings import SettingsMixin
 from dicomviewer.app import settings_store
 from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.diagnostics import get_logger
@@ -100,7 +101,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, PresetsMixin, ProblemsMixin, QMainWindow,
+    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -163,6 +164,10 @@ class DicomViewerApp(
         self._restore_tools()
         self._restore_explorer()
         self._restore_bottom_panel()
+        self._apply_viewing_settings()
+        # What a setting changed by anyone -- the Settings window, a test --
+        # does to the window.
+        self.store.changed.connect(self._on_setting_changed)
         self.setAcceptDrops(True)
 
     # ── Session mode ──────────────────────────────────────────────────────────
@@ -324,6 +329,8 @@ class DicomViewerApp(
         self.pacs_button.clicked.connect(self.set_pacs_shown)
         rail.addWidget(self.pacs_button)
         rail.addStretch(1)
+        # Settings, at the rail's foot (D2).
+        self._setup_settings_button(rail)
         body.addWidget(self.activity_rail)
 
         # The folder tree, closed at first (step 16).
@@ -494,10 +501,13 @@ class DicomViewerApp(
             slot.tags_panel.filter_bar.hide()
             slot.body.setVisible(not self.slot_grid.folded)
             slot.image_panel.set_tool(self.tool_rail.tool)
+            self._apply_viewing_settings([slot])
             self._restore_slot(slot)
 
     def _restore_layout(self):
-        self.set_slot_layout(self.store.get(settings_store.LAYOUT))
+        self.set_slot_layout(self.store.get(settings_store.LAYOUT)
+                             if self.restores_session else settings_store.LAYOUT.default,
+                             remember=self.restores_session)
 
     def activate_slot(self, slot: Slot, reveal: bool = True):
         """Make *slot* the one the strip loads into and the window describes.
@@ -678,6 +688,7 @@ class DicomViewerApp(
             for mode in (drawn.Mode.Normal, drawn.Mode.Active):
                 drawn.addPixmap(on.pixmap(size), mode, drawn.State.On)
         self.pacs_button.setIcon(drawn)
+        self.settings_button.setIcon(icon("gear", self._theme["rail-fg"], 22))
 
     def _restore_explorer(self):
         root = self.store.get(settings_store.EXPLORER_ROOT)
@@ -803,6 +814,15 @@ class DicomViewerApp(
         self.save_as_action = None
         if self.editing_enabled:
             self._add_save_actions()
+
+        # Every setting, by category (D2). On macOS the role moves it to the
+        # application menu, where that platform keeps Settings.
+        file_menu.addSeparator()
+        self.settings_action = QAction("Se&ttings…", self)
+        self.settings_action.setShortcut("Ctrl+,")
+        self.settings_action.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self.settings_action.triggered.connect(self.show_settings)
+        file_menu.addAction(self.settings_action)
 
         clear_recent = QAction("Clear Recent Files", self)
         clear_recent.triggered.connect(self._clear_recent)

@@ -114,4 +114,5 @@ exists.
 ## Notes
 
 Amends SRS-036: the migration drops the `splitter_state` key it names.
-Feature idea 1's dialog is D2, which reads and writes this store.
+Feature idea 1's dialog is D2, which reads and writes this store: SRS-075,
+which adds six settings to the catalogue.
