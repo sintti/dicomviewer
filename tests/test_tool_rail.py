@@ -81,7 +81,10 @@ def test_TC_TOOL_01_rail_sits_beside_the_slots(qtbot):
     rail = a.tool_rail
     assert rail.width() == railmod.TOOL_RAIL_WIDTH
     assert rail.mapTo(a, rail.rect().topRight()).x() == a.width() - 1
-    assert rail.y() == a.slot_grid.y() and rail.height() == a.slot_grid.height()
+    # In the window's coordinates: the slots share a splitter with the
+    # bottom panel (SRS-074), which is closed here.
+    top = lambda w: w.mapTo(a, w.rect().topLeft()).y()
+    assert top(rail) == top(a.slot_grid) and rail.height() == a.slot_grid.height()
     tools = [b.defaultAction().text() for b in rail.buttons][:4]
     commands = [b.defaultAction().text() for b in rail.buttons][4:]
     assert tools == ["Window/Level", "Zoom", "Pan", "Scroll"]

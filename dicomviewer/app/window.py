@@ -40,6 +40,7 @@ from dicomviewer.app.file_io import INTENDED_USE_NOTICE, FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.pacs import PacsMixin
 from dicomviewer.app.presets import PresetsMixin
+from dicomviewer.app.problems import ProblemsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.app import settings_store
@@ -99,7 +100,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, PresetsMixin, QMainWindow,
+    PacsMixin, PresetsMixin, ProblemsMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -161,6 +162,7 @@ class DicomViewerApp(
         self._restore_layout()
         self._restore_tools()
         self._restore_explorer()
+        self._restore_bottom_panel()
         self.setAcceptDrops(True)
 
     # ── Session mode ──────────────────────────────────────────────────────────
@@ -240,6 +242,8 @@ class DicomViewerApp(
         self.theme_toggle_action.setToolTip(f"Switch to {other.name}")
         if hasattr(self, "tags_toggle_action"):
             self.tags_toggle_action.setIcon(icon("panel-tags", self._theme["fg"]))
+        if hasattr(self, "panel_toggle_action"):
+            self.panel_toggle_action.setIcon(icon("panel-bottom", self._theme["fg"]))
         if hasattr(self, "tool_rail"):
             self.tool_rail.paint_icons()
         if hasattr(self, "tools_toggle_action"):
@@ -382,7 +386,9 @@ class DicomViewerApp(
         self._viewer_row = QHBoxLayout()
         self._viewer_row.setContentsMargins(0, 0, 0, 0)
         self._viewer_row.setSpacing(0)
-        self._viewer_row.addWidget(self.slot_grid, stretch=1)
+        # The slots, with the bottom panel (D1) wherever it is placed.
+        self._setup_bottom_panel()
+        self._place_bottom_panel()
         self._viewer_row.addWidget(self.tool_rail)
         layout.addLayout(self._viewer_row, stretch=1)
 
@@ -408,6 +414,8 @@ class DicomViewerApp(
         self._show_mode()
         self.notice_label = plain_label(INTENDED_USE_NOTICE)
         self.notice_label.hide()
+        # The open file's error and warning counts, which open Problems (D1).
+        self.status_bar.addPermanentWidget(self.problem_counts)
         self.status_bar.addPermanentWidget(self.notice_label)
         self.status_bar.addPermanentWidget(self.mode_label)
 
@@ -440,6 +448,9 @@ class DicomViewerApp(
             lambda state: self._on_tags_state_changed(slot, state))
         slot.tags_dock.focus_leaving.connect(self.file_strip.focus_current)
         slot.header.clicked.connect(lambda: self.activate_slot(slot))
+        # Its findings' counts: that slot, on Problems (D1).
+        slot.header.problems_clicked.connect(self.show_problems)
+        slot.tags_panel.restore_filter_requested.connect(self._restore_filter)
 
     # ── Slots ─────────────────────────────────────────────────────────────────
 
@@ -456,10 +467,13 @@ class DicomViewerApp(
         self._build_slots(count)
         self.slot_grid.arrange(count)
         for slot in self.slots:
-            # One slot needs no telling apart, and looks as it did before.
-            slot.show_header(count > 1)
+            # One slot needs no telling apart, and looks as it did before;
+            # under a maximised bottom panel the headers are what is left.
+            slot.show_header(count > 1 or self.bottom_panel.maximised)
         if self.slots.index(self.active_slot) >= count:
             self.activate_slot(self.slots[0])
+        if self.bottom_panel.maximised:
+            self._fit_folded_slots()        # more or fewer headers to leave room for
         self._show_slot_letters()
         # A click anywhere in a slot makes it active, not only on its header.
         # That takes watching every event in the application, so it is done
@@ -478,6 +492,7 @@ class DicomViewerApp(
             self._wire_slot(slot)
             self._show_placeholder(slot.tag_tree)
             slot.tags_panel.filter_bar.hide()
+            slot.body.setVisible(not self.slot_grid.folded)
             slot.image_panel.set_tool(self.tool_rail.tool)
             self._restore_slot(slot)
 
@@ -506,6 +521,7 @@ class DicomViewerApp(
             old.tags_panel.filter_row.removeWidget(widget)
             slot.tags_panel.filter_row.addWidget(widget, stretch=stretch)
         slot.tags_panel.filter_bar.show()
+        self._move_filter_notice(old, slot)
         self._on_matches_changed(self.tag_tree.match_position, self.tag_tree.match_count)
         self.tags_toggle_action.setChecked(self.tags_dock.visible)
 
@@ -513,6 +529,7 @@ class DicomViewerApp(
         self._show_title()
         self.header_strip.load_dataset(self._dataset)
         self._show_status()
+        self._describe_findings()
         self._update_export_actions()
         self._show_applicable_tools()
         for action in (self.save_action, self.save_as_action):
@@ -852,6 +869,14 @@ class DicomViewerApp(
         self.tags_toggle_action.setToolTip("Hide or show the tags")
         self.tags_toggle_action.triggered.connect(lambda _checked: self.tags_dock.toggle())
         view_menu.addAction(self.tags_toggle_action)
+        # The bottom panel (D1): Problems, for the active slot's file.
+        self.panel_toggle_action = QAction("&Panel", self)
+        self.panel_toggle_action.setCheckable(True)
+        self.panel_toggle_action.setShortcut("Ctrl+J")
+        self.panel_toggle_action.setToolTip(
+            "Hide or show the panel" + key_hint("Ctrl+J"))
+        self.panel_toggle_action.triggered.connect(self.set_bottom_panel_shown)
+        view_menu.addAction(self.panel_toggle_action)
 
         # The title bar's other toggle, and which side the rail docks on.
         self.tools_toggle_action = QAction("T&ool Rail", self)
@@ -1090,6 +1115,7 @@ class DicomViewerApp(
         # design's title bar has its panel toggles.
         toolbar.addAction(self.explorer_toggle_action)
         toolbar.addAction(self.tags_toggle_action)
+        toolbar.addAction(self.panel_toggle_action)
         toolbar.addAction(self.tools_toggle_action)
 
         # The theme toggle sits at the far end, where the design's title bar
@@ -1113,6 +1139,8 @@ class DicomViewerApp(
         # A small tree filters as each key is typed. A large one waits for a
         # pause, so typing a word costs one pass over the tree, not one per
         # letter; clearing the field always applies at once.
+        if not self._clearing_filter:
+            self._forget_cleared_filter()      # edited: the notice has had its say
         rows = sum(slot.tag_tree.row_count for slot in self.slots)
         if text.strip() and rows >= FILTER_DEBOUNCE_ROWS:
             self._filter_timer.start()

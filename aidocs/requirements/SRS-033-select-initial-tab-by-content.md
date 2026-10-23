@@ -36,10 +36,9 @@ every open.
 - Implemented by `DicomViewerApp._setup_ui` and the tab-selection line of `DicomViewerApp.load_file`, driven by the boolean returned from `SectorPanel.load_dataset`.
 - Related: SRS-030, SRS-031 (detection), SRS-023 (image rendering).
 
-## Pending amendment
+## Notes
 
-[SRS-046](SRS-046-validate-the-open-file.md) adds a third tab, Validation, after
-these two. When it is implemented, AC-033-1 becomes three tabs in the order
-Image, Sector Analysis, Validation, and AC-033-6 covers all three. The automatic
-choice in AC-033-2 and AC-033-3 is unchanged: it never selects Validation
-(AC-044-11). Until then the criteria above stand as written.
+SRS-046 once planned a third tab here, Validation. Its findings went to the
+bottom panel instead ([SRS-074](SRS-074-bottom-panel.md), improvements backlog
+R7), so the criteria above stand as written and the automatic choice still
+chooses only between Image and Sector Analysis.

@@ -55,6 +55,7 @@ as before.
   first label; the modality is a second label after it.
 - Every test of a menu or the toolbar goes through `DicomViewerApp.menuBar()`,
   which returns the title bar's menus on every platform.
+- Amended by [SRS-074](SRS-074-bottom-panel.md): another region, the bottom panel (the design's region 9), sits between the workspace and the status bar; the status bar gains the error and warning counts of [SRS-046](SRS-046-validate-the-open-file.md), before the intended-use notice.
 
 ## Notes
 

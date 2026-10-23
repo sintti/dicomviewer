@@ -63,7 +63,7 @@ an inspector, with editing as the exception.
 
 | Item | Why here |
 |---|---|
-| 16 validation | **Rules built** — [SRS-046](requirements/SRS-046-validate-the-open-file.md), 22 rules; the panel is still to come. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
+| 16 validation | **Built** — [SRS-046](requirements/SRS-046-validate-the-open-file.md), 22 rules and the Problems panel. The strongest item on the list, and 12 is now underneath it. The required-element rules per SOP class are left for a second revision. |
 | 20 raw inspector | Small, and it is where 16's findings get investigated. |
 | 10 export | **PDF and PNG done** — [SRS-045](requirements/SRS-045-export-document-and-frames.md). The encapsulated PDF byte for byte, and the frame on screen or every frame as displayed. The tag tree and sector values as CSV/JSON remain. |
 | 1 settings | Do it before 3 and 7 each invent their own keys. 5 has already specified its own, under `update/`, for 1 to absorb. |
@@ -532,7 +532,7 @@ item 14, which is what would make a file set navigable at all.
 
 ### 16. Validation and conformance checking
 
-**Status:** Rules built — [SRS-046](requirements/SRS-046-validate-the-open-file.md) AC-046-1 to 9 and 15 to 17 (16a); the panel (16b) is designed and next in the queue
+**Status:** Built — [SRS-046](requirements/SRS-046-validate-the-open-file.md): the rules (16a) and the Problems panel (16b), in the bottom panel of [SRS-074](requirements/SRS-074-bottom-panel.md). Required elements per SOP class are its next revision
 
 A panel listing what is wrong with the file, in the spirit of `dciodvfy`
 (dicom3tools), which checks a file against the IOD requirements of PS3.3, the

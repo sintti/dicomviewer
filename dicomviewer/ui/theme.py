@@ -76,6 +76,13 @@ HEADER_STRIP = "headerStrip"
 HEADER_CAPTION = "headerCaption"
 SECTOR_NOTE = "sectorNote"       # the note under a sector wheel
 MUTED_TEXT = "mutedText"         # secondary text on a panel or dialog
+TAGS_FILTER_NOTICE = "tagsFilterNotice"   # "Filter … cleared to show this tag"
+BOTTOM_PANEL = "bottomPanel"     # under the slots: Problems, and later tabs (D1)
+BOTTOM_PANEL_BAR = "bottomPanelBar"
+BOTTOM_PANEL_TABS = "bottomPanelTabs"
+TAB_BADGE = "tabBadge"           # the count after a bottom panel tab's name
+PROBLEMS_TABLE = "problemsTable"
+PROBLEMS_FOOTER = "problemsFooter"
 
 
 @dataclass(frozen=True)
@@ -115,6 +122,8 @@ DARK = Theme("dark", "Dark 2026", {
     "overlay-fg": "#d6d6d6",
     "hover": "rgba(127, 127, 127, 0.16)",
     "pressed": "rgba(127, 127, 127, 0.28)",
+    "error-fg": "#f48771",       # error icon and count (D1), 4.5:1 on chrome and editor
+    "warning-fg": "#cca700",     # warning icon and count (D1)
 })
 
 LIGHT = Theme("light", "Quiet Light", {
@@ -142,6 +151,8 @@ LIGHT = Theme("light", "Quiet Light", {
     "overlay-fg": "#d6d6d6",
     "hover": "rgba(127, 127, 127, 0.16)",
     "pressed": "rgba(127, 127, 127, 0.28)",
+    "error-fg": "#a31515",
+    "warning-fg": "#7a5800",
 })
 
 THEMES: dict[str, Theme] = {theme.id: theme for theme in (DARK, LIGHT)}
@@ -439,6 +450,34 @@ QTabBar::tab {{
 }}
 QTabBar::tab:hover {{ background: {t['hover']}; }}
 QTabBar::tab:selected {{ color: {t['fg-strong']}; border-bottom-color: {t['accent']}; }}
+
+QFrame#{TAGS_FILTER_NOTICE} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QFrame#{BOTTOM_PANEL} {{ background: {t['editor-bg']}; border: none; }}
+QFrame#{BOTTOM_PANEL_BAR} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QTabBar#{BOTTOM_PANEL_TABS}::tab {{
+    font-size: 11px; font-weight: 600; padding: 0 12px; height: 33px;
+}}
+QLabel#{TAB_BADGE} {{
+    background: {t['btn-bg']}; color: {t['btn-fg']}; border-radius: 7px;
+    font-size: 10px; font-weight: 600; padding: 0 5px;
+}}
+QTreeWidget#{PROBLEMS_TABLE} {{
+    background: {t['editor-bg']}; color: {t['fg']}; border: none;
+    selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
+}}
+QTreeWidget#{PROBLEMS_TABLE}::item {{ height: 26px; border: none; padding: 0 4px; }}
+QTreeWidget#{PROBLEMS_TABLE}::item:hover {{ background: {t['hover']}; }}
+QTreeWidget#{PROBLEMS_TABLE}::item:selected {{
+    background: {t['selection']}; color: {t['fg-strong']};
+}}
+QLabel#{PROBLEMS_FOOTER} {{
+    background: {t['editor-bg']}; color: {t['fg-muted']}; font-size: 12px;
+    border-top: 1px solid {t['border']}; padding: 4px 12px;
+}}
 
 QFrame#{HEADER_STRIP} {{
     background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};

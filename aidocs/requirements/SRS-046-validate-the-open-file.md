@@ -5,8 +5,8 @@
 | **ID** | SRS-046 |
 | **Category** | Verification |
 | **Verification method** | Test |
-| **Source** | `dicomviewer/core/validate.py` (rules, Qt-free), `dicomviewer/app/file_io.py`, `dicomviewer/app/document.py`, `dicomviewer/diagnostics.py`, `dicomviewer/ui/problems_dialog.py`, `dicomviewer/app/window.py`. The panel is still to come. |
-| **Status** | Implemented in part: the rules, AC-046-1 to 9 and 15 to 17. The panel, AC-046-10 to 14, is specified. |
+| **Source** | `dicomviewer/core/validate.py` (rules, Qt-free), `dicomviewer/app/file_io.py`, `dicomviewer/app/document.py`, `dicomviewer/diagnostics.py`, `dicomviewer/ui/problems_dialog.py`, `dicomviewer/app/window.py`; the panel: `dicomviewer/ui/problems_view.py`, `dicomviewer/app/problems.py`, `dicomviewer/ui/tag_tree.py`, `dicomviewer/ui/tags_panel.py`, `dicomviewer/app/slot.py`. |
+| **Status** | Implemented |
 
 > Written as SRS-044 (2026-09-23) and renumbered SRS-046 when merged:
 > SRS-044 had meanwhile been given to the updater, and SRS-045 to export.
@@ -14,14 +14,15 @@
 > Built in two halves after the UI redesign (aidocs/IMPROVEMENTS_TRIAGE.md):
 > the rules first, as R2 (feature idea 16a), and the panel later, as R7
 > (16b), to the design in `aidocs/design/improvements/D1-validation-panel.md`.
-> That design puts the findings in a bottom panel rather than the third tab
-> AC-046-10 and 11 describe; R7 rewords those criteria when it lands.
+> That design puts the findings in a bottom panel ([SRS-074](SRS-074-bottom-panel.md))
+> rather than a third tab beside the image; R7 replaced AC-046-10 to 14 with
+> the design's wording.
 
 ## Requirement
 
 The system shall check every opened dataset against a fixed, published
 catalogue of encoding and consistency rules; shall list each violation with its
-severity, rule and location in a Validation panel, stating what was checked
+severity, rule and location in a Problems panel, stating what was checked
 when nothing was found; shall make the element a finding concerns the current
 row of the tag tree on request; and shall do so without modifying the dataset
 and without any element value reaching the log or the diagnostics report.
@@ -49,8 +50,9 @@ health**: a panel that says "no problems" after checking twenty-two rules invite
 the reading that the file is conformant, which nothing here establishes. So the
 empty state names what was checked and what was not. Second, **the panel never
 takes focus on its own**: vendor files routinely carry findings, and raising
-the panel on every open would bury the image under noise. The count in the tab
-label is the signal; the reader chooses when to look.
+the panel on every open would bury the image under noise. The counts in the
+status bar, the slot header and the tab label are the signal; the reader
+chooses when to look.
 
 **Deliberately excluded:**
 
@@ -124,27 +126,28 @@ PIX-04 does not run when PIX-02 or PIX-03 did. One fault, one finding.
 | AC-046-7 | Pixel Data is never decoded for validation. PIX-04 reads only its stored length, and a pixel element whose value is not present in memory is checked from its declared length. |
 | AC-046-8 | An element that raises on access yields a DEC-01 finding and every other element is still checked. A rule that raises on an element is recorded as a warning in the log — naming the rule and the tag, never the value — and the remaining rules still run on that element and on the rest of the dataset; the panel states how many checks could not be completed. |
 | AC-046-9 | Validation does not modify the dataset: it does not mark the session modified, and a dataset saved after validation is byte-for-byte what it would have been without it. |
-| AC-046-10 | The right-hand panel gains a third tab, **Validation**, after Image and Sector Analysis. Its label carries the number of findings when there are any and no number when there are none; its tooltip gives the error and warning counts separately. |
-| AC-046-11 | The Validation tab never becomes current on its own: the automatic tab choice of SRS-033 still chooses only between Image and Sector Analysis. |
-| AC-046-12 | The panel lists findings errors first, then warnings, each group in document order, with columns for severity, rule, location and message. A message may quote the offending value, truncated as the tag tree truncates values (SRS-011). |
-| AC-046-13 | When there are no findings the panel says so and names what was checked — the number of rules — and what was not: the required-element rules of the file's SOP class. It never states or implies that the file is conformant. |
-| AC-046-14 | Activating a finding that has an element location makes that element's row current in the tag tree and scrolls it into view, expanding its ancestors. If an active filter hides the row, the filter is cleared first and the user can see that it was. A finding with no element location — a file-level finding, or an element found missing — offers no jump. |
+| AC-046-10 | The status bar shows the open file's error and warning counts with their icons, 0 included; the slot header shows them when there is at least one finding; the Problems tab label carries the total. Tooltips give errors and warnings separately. |
+| AC-046-11 | Loading a file never opens the bottom panel, never changes its current tab, and never moves focus. SRS-033's automatic tab choice is unchanged. |
+| AC-046-12 | Problems lists errors first, then warnings, each group in document order, with columns for severity (icon and word), rule, location and message. A message may quote the offending value, truncated as the tags panel truncates values. |
+| AC-046-13 | With no findings, Problems says so, naming the number of rules run and that the SOP class's required elements were not checked. It never states or implies conformance. A footer with the same facts is shown under a non-empty list. |
+| AC-046-14 | Activating a finding with an element location selects that element in the active slot's tags panel, scrolling it into view, expanding its ancestors, and opening the panel if it is a rail or hidden. If the filter hides the row, the filter is cleared and a notice with Restore says so. A finding with no element location offers no jump. |
 | AC-046-15 | In an editing session, validation re-runs after every edit, from the tag tree or a sector wheel, so the findings describe the dataset as edited. An edit that introduces a violation — `n/a` into a DS element under SRS-020, say — produces its finding. |
 | AC-046-16 | Each validation writes one entry to the log at info level stating the counts of errors and warnings and the number of findings per rule ID. No element value, and no message that could contain one, is written to the log. |
 | AC-046-17 | The diagnostics report of SRS-042 gains a Validation section for the open file, listing each finding's severity, rule ID and location and never its message or any value, bounded to a fixed number of lines that states how many were omitted. A file with no findings says so rather than omitting the section. |
 
 ## Traceability
 
-- Verified by `tests/test_validation.py`, `TC-VAL-01` to `TC-VAL-13` with
-  lettered variants, each citing the acceptance criterion it covers. AC-046-10
-  to 14 have no tests yet; they come with the panel. As with SRS-039 onwards these IDs will
+- Verified by `tests/test_validation.py`, `TC-VAL-01` to `TC-VAL-15` with
+  lettered variants, and AC-046-10 to 14 by `tests/test_problems_panel.py`,
+  `TC-PROB-01` to `TC-PROB-11`, each citing the acceptance criterion it
+  covers. As with SRS-039 onwards these IDs will
   not be added to [`../TEST_CASES.md`](../TEST_CASES.md), which is closed at
   Round 3; the cases live with the tests.
 - AC-046-2 and AC-046-3 together are the catalogue's contract: one test per
   rule proving it fires, and one per reference dataset proving no rule fires
   where it should not. A rule without both is not done.
-- On implementation, AC-033-1 ("exactly two tabs") is amended to three, and
-  SRS-033 gains a note that its automatic choice excludes Validation.
+- SRS-033 is not amended after all: the findings are in the bottom panel
+  (SRS-074), not a third tab beside the image, and AC-033-1 stands.
 
 ## Notes
 
@@ -162,6 +165,27 @@ Values the reader deferred are not read in for validation. The open file's
 result is `Document.validation`; an image or PDF file has none. The diagnostics
 section is `ValidationResult.report_lines()`, passed to `diagnostics_report`
 by the Recent Problems dialog.
+
+**As built (R7).** The panel is the bottom panel's Problems tab (SRS-074),
+drawn to design D1. `ProblemsView` lists the active slot's findings, sorted
+by severity with document order kept inside each; the location shows `›`
+between steps. The Errors and Warnings toggles hide a severity and are kept
+in the settings. The status bar's counts (`ProblemCounts`) toggle the panel
+on Problems; a slot header's counts activate the slot and open it. Each
+element row a finding is about carries the error or warning mark before its
+name, the worse one when there are several, and its tooltip lists them
+(`DicomTagTree.set_findings`). The marks, counts and list are refreshed on
+each load and after each edit, the list keeping its current row. Two readings
+of the design:
+
+- **Status bar colours.** The `error-fg` and `warning-fg` tokens pass on
+  `chrome-bg` and `editor-bg` in both themes (TC-PROB-11) but not on the
+  light theme's purple status bar (1.3:1 and 1.1:1). The status bar's icons
+  are therefore drawn in `status-fg`; the icons' shapes and the tooltip's
+  words tell errors from warnings there.
+- **No jump.** A finding at `File`, one about a missing element, and one
+  about an element the tags panel does not list (the File Meta Information,
+  which the panel leaves out) offer no jump; the row's tooltip says which.
 
 Three readings the catalogue left open:
 

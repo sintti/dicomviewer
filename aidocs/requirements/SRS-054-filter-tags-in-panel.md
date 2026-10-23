@@ -70,6 +70,7 @@ inherit it.
   and AC-014-11 (cleared on load), [SRS-041](SRS-041-search-across-the-dataset.md)
   AC-041-11 (how nothing matching is said), and
   [SRS-052](SRS-052-tags-panel.md) AC-052-3 (what a heading counts).
+- Amended by [SRS-046](SRS-046-validate-the-open-file.md) (R7): a jump to a finding that the filter hides clears the filter and says so under the field, with Restore.
 
 ## Also in this change
 

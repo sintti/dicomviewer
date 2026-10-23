@@ -183,6 +183,8 @@ class FileIoMixin:
 
         self.status_bar.clearMessage()      # a session-ended notice, say
         self._show_status()
+        # The counts are the whole signal: the panel is not opened (D1).
+        self._mark_findings()
         # A retrieved study, opened from the PACS page or stepped to in the
         # strip, is in a folder that goes when the window closes.
         if recent and not self.pacs_retrieved.holds(path):
@@ -218,6 +220,8 @@ class FileIoMixin:
                 action.setEnabled(False)
         self.status_bar.clearMessage()
         self._show_status()
+        self._forget_cleared_filter()
+        self._mark_findings()
         if recent and not self.pacs_retrieved.holds(path):
             self._add_to_recent(path)
         self._scan_folder(path)
@@ -254,6 +258,7 @@ class FileIoMixin:
         typing is applied now rather than to the old tree.
         """
         self._filter_timer.stop()
+        self._forget_cleared_filter()          # a new file: the notice was about the old
         self.tag_tree.populate(ds)
         if self.filter_box.text().strip():
             self.tag_tree.filter(self.filter_box.text())
@@ -311,6 +316,8 @@ class FileIoMixin:
             if action is not None:
                 action.setEnabled(False)
         self._show_status()
+        self._forget_cleared_filter()
+        self._mark_findings()
         self._folder_files = []
         self._folder_index = -1
         self._folder_scan = None
@@ -375,6 +382,8 @@ class FileIoMixin:
             # the sector item, so the item a wheel click writes to is found
             # again rather than remembered.
             self._sector_panel.reload()
+        # The marks, counts and Problems list follow; the current row is kept.
+        self._mark_findings()
 
     def _show_title(self):
         """Title the window with the open file, marked • while it has unsaved edits."""
