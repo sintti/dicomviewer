@@ -75,3 +75,7 @@ per session rather than once per visit to the folder.
 
 **Edits are not in the picture.** The preview is of the file on disk; it is not
 redrawn after an edit or a save. Neither changes the pixel data the picture shows.
+
+Amended by SRS-079 (R12, design D6): the strip can be narrowed to a series,
+a study (one preview per series) or the files the Studies view could not
+group, with a scope chip at its left end whose × shows the folder again.

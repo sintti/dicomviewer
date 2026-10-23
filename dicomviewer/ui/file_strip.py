@@ -34,6 +34,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QScrollArea,
     QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -41,7 +43,7 @@ from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.thumbnail import thumbnail_for_path
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.icons import icon
-from dicomviewer.ui.plain_text import plain_tooltip
+from dicomviewer.ui.plain_text import ElidedLabel, plain_label, plain_tooltip
 
 log = get_logger(__name__)
 
@@ -70,6 +72,8 @@ CACHE_SIZE = 400
 SCROLL_SETTLE_MS = 40
 #: The width set aside at the strip's right end for the n / N counter.
 COUNTER_WIDTH = 72
+#: The width of the scope chip at the strip's left end (D6).
+SCOPE_WIDTH = 148
 #: A slot letter's badge (``dv-badge``: min-width 18px, height 16px).
 BADGE_WIDTH = 18
 BADGE_HEIGHT = 16
@@ -326,11 +330,61 @@ class FilePreview(QAbstractButton):
         super().focusOutEvent(event)
 
 
+class ScopeChip(QFrame):
+    """What the strip is narrowed to, a series or a study, at its left end,
+    with a × that shows the whole folder again (D6)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName(themes.FILE_STRIP_SCOPE)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 0, 4, 0)
+        layout.setSpacing(2)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addStretch(1)
+        self.title = ElidedLabel()
+        self.title.setObjectName(themes.FILE_STRIP_SCOPE_TITLE)
+        text.addWidget(self.title)
+        self.detail = plain_label()
+        self.detail.setObjectName(themes.MUTED_TEXT)
+        font = QFont(self.detail.font())
+        font.setPixelSize(11)
+        self.detail.setFont(font)
+        self.detail.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        text.addWidget(self.detail)
+        text.addStretch(1)
+        layout.addLayout(text, stretch=1)
+        self.close_button = QToolButton()
+        self.close_button.setAutoRaise(True)
+        self.close_button.setFixedSize(20, 20)
+        self.close_button.setToolTip("Show the whole folder")
+        self.close_button.setAccessibleName("Show the whole folder")
+        layout.addWidget(self.close_button, alignment=Qt.AlignmentFlag.AlignTop)
+        self.paint_icons()
+
+    def set_text(self, title: str, detail: str):
+        self.title.setText(title)
+        self.detail.setText(detail)
+        self.setAccessibleName(f"Showing {title}, {detail}")
+
+    def paint_icons(self):
+        self.close_button.setIcon(icon("close", themes.active_theme()["fg-muted"]))
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.Type.PaletteChange:
+            self.paint_icons()
+        super().changeEvent(event)
+
+
 class FileStrip(QScrollArea):
     """The row of previews, scrolling sideways."""
 
     #: The path of the preview the user activated.
     file_requested = Signal(str)
+    #: The scope chip's ×: show the whole folder again.
+    scope_closed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -366,6 +420,10 @@ class FileStrip(QScrollArea):
         self.counter.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.counter.setToolTip("Position of the open file within its folder")
         self.counter.hide()
+        # What the strip is narrowed to, in a margin kept at the left end (D6).
+        self.scope = ScopeChip(self)
+        self.scope.close_button.clicked.connect(self.scope_closed)
+        self.scope.hide()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -419,6 +477,19 @@ class FileStrip(QScrollArea):
 
     def clear(self):
         self.set_files([], -1)
+
+    def set_scope(self, title: str | None, detail: str = ""):
+        """Say at the left end what the strip is narrowed to; None: the folder."""
+        if title is None:
+            self.scope.hide()
+        else:
+            self.scope.set_text(title, detail)
+            self.scope.show()
+        self._set_margins()
+
+    @property
+    def scope_shown(self) -> bool:
+        return not self.scope.isHidden()
 
     def set_slot_letters(self, letters: dict[str, tuple[str, ...]]):
         """Badge each preview with the slots showing its file, by path.
@@ -479,8 +550,7 @@ class FileStrip(QScrollArea):
         # can take focus as soon as the list is built.
         body.layout().activate()
         self.counter.setVisible(bool(self._paths))
-        self.setViewportMargins(0, 0, COUNTER_WIDTH if self._paths else 0, 0)
-        self._place_counter()
+        self._set_margins()
         # Pictures once the strip has scrolled to the open file.
         QTimer.singleShot(0, self._reveal_current)
 
@@ -571,10 +641,16 @@ class FileStrip(QScrollArea):
             self.ensureWidgetVisible(self._previews[self._current], 40, 0)
         self._refresh_pictures()
 
+    def _set_margins(self):
+        self.setViewportMargins(SCOPE_WIDTH if self.scope_shown else 0, 0,
+                                COUNTER_WIDTH if self._paths else 0, 0)
+        self._place_counter()
+
     def _place_counter(self):
         viewport = self.viewport().geometry()
         self.counter.setGeometry(viewport.right() + 1, viewport.top(),
                                  COUNTER_WIDTH, viewport.height())
+        self.scope.setGeometry(0, viewport.top(), SCOPE_WIDTH, viewport.height())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

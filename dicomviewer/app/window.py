@@ -48,6 +48,7 @@ from dicomviewer.app.settings import SettingsMixin
 from dicomviewer.app.viewing import ViewingMixin
 from dicomviewer.app import settings_store
 from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
+from dicomviewer.app.studies import StudiesMixin
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
     EDITING_ENV,
@@ -104,7 +105,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
     PacsMixin, PresetsMixin, ProblemsMixin, DifferencesMixin, SettingsMixin, ViewingMixin,
-    QMainWindow,
+    StudiesMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -338,7 +339,7 @@ class DicomViewerApp(
 
         # The folder tree, closed at first (step 16).
         self.explorer = ExplorerPanel()
-        self.explorer.file_requested.connect(self.load_file)
+        self.explorer.file_requested.connect(self._open_from_folders)
         self.explorer.open_folder_requested.connect(self.choose_explorer_folder)
         self.explorer.hide()
         body.addWidget(self.explorer)
@@ -419,6 +420,11 @@ class DicomViewerApp(
         self.modality_label = plain_label()
         self.modality_label.setToolTip("Modality (0008,0060)")
         self.status_bar.addWidget(self.modality_label)
+        # The series the strip is narrowed to, "Series 4" (D6).
+        self.scope_label = plain_label()
+        self.scope_label.setAccessibleName("Strip narrowed to")
+        self.scope_label.hide()
+        self.status_bar.addWidget(self.scope_label)
 
         # Both modes say which one they are, at the quiet end of the status bar:
         # a session that is silent about it is a session in which "why is there
@@ -436,6 +442,8 @@ class DicomViewerApp(
 
         for slot in self.slots:
             self._show_placeholder(slot.tag_tree)
+        # The explorer's Studies view, and the strip narrowed by it (D6).
+        self._setup_studies()
 
     def _wire_slot(self, slot: Slot):
         """Connect a slot's views to the window, which acts on what they ask.
@@ -493,6 +501,7 @@ class DicomViewerApp(
             self._fit_folded_slots()        # more or fewer headers to leave room for
         self._show_slot_letters()
         self._refresh_differences()         # other slots on screen to compare
+        self.explorer.studies.set_slot_letters(SLOT_LETTERS[:count])  # its menus (D6)
         # A click anywhere in a slot makes it active, not only on its header.
         # That takes watching every event in the application, so it is done
         # only while there is more than one slot to choose between.
@@ -558,7 +567,8 @@ class DicomViewerApp(
             if action is not None:
                 action.setEnabled(self._dataset is not None)
         if self.current_file:
-            self._scan_folder(self.current_file)
+            # A strip narrowed to a series stays so (D6), the file ringed if in it.
+            self._scan_folder(self.current_file, keep_scope=True)
         else:
             # An empty slot keeps the strip as it is, to choose a file from.
             self._folder_index = -1
@@ -706,6 +716,7 @@ class DicomViewerApp(
         root = self.store.get(settings_store.EXPLORER_ROOT)
         if root and os.path.isdir(root):
             self.explorer.set_root(root)
+        self._restore_explorer_view()
         self.set_explorer_shown(
             self.store.get(settings_store.EXPLORER_SHOWN), remember=False)
 
@@ -897,6 +908,7 @@ class DicomViewerApp(
         self.explorer_toggle_action.setToolTip("Hide or show the explorer")
         self.explorer_toggle_action.triggered.connect(self.set_explorer_shown)
         view_menu.addAction(self.explorer_toggle_action)
+        self._setup_explorer_view_menu(view_menu)
         self.tags_toggle_action = QAction("&Tags Panel", self)
         self.tags_toggle_action.setCheckable(True)
         self.tags_toggle_action.setChecked(True)

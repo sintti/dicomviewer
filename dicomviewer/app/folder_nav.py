@@ -2,6 +2,7 @@
 
 import os
 import time
+from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -29,22 +30,51 @@ def typing_has_focus() -> bool:
     return isinstance(QApplication.focusWidget(), TEXT_INPUTS)
 
 
+@dataclass(frozen=True)
+class StripScope:
+    """What the strip is narrowed to in place of the folder (D6): a series,
+    a study (one preview per series), or the files the Studies view could
+    not group."""
+
+    title: str
+    detail: str
+    files: tuple[str, ...]
+    #: For a study: each file's series, and each series' caption.
+    series_of: dict | None = None
+    captions: dict | None = None
+    #: Said in the status bar while it is in force: "Series 4".
+    status: str = ""
+
+
 class FolderNavMixin:
     """The ◀ ▶ navigation over the browsable siblings of the open file."""
+
+    #: What the strip is narrowed to, or None for the open file's folder.
+    _strip_scope: StripScope | None = None
 
     #: A folder listing is reused for this long even if the folder's modified
     #: time looks unchanged, which on a network share or FAT volume it can for
     #: a second or two after a file is added.
     FOLDER_SCAN_MAX_AGE_S = 10.0
 
-    def _scan_folder(self, path: str):
+    def _scan_folder(self, path: str, keep_scope: bool = False):
         """Build the sorted list of sibling DICOM files and locate `path` in it.
+
+        While the strip is narrowed to a series or a study (D6), its files are
+        the list instead; a file outside them ends the scope, unless
+        *keep_scope* (another slot made active), when none is ringed.
 
         Browsing a large folder on a network share used to list and stat every
         entry on every ◀ ▶. The listing is now kept while the folder's
         modified time is unchanged (and for at most FOLDER_SCAN_MAX_AGE_S), so
         stepping through it only moves the index.
         """
+        scope = self._strip_scope
+        if scope is not None:
+            if path in scope.files or keep_scope:
+                self._show_scope(path)
+                return
+            self._set_strip_scope(None)
         folder = os.path.dirname(path)
         try:
             stamp = os.stat(folder).st_mtime_ns
@@ -94,18 +124,53 @@ class FolderNavMixin:
         time. Each file's series' first file is kept for the slot badges."""
         files, index = self._folder_files, self._folder_index
         store = getattr(self, "pacs_retrieved", None)
+        scope = self._strip_scope
         self._strip_first_of = {}
-        if not files or store is None or not store.holds(files[0]):
+        if scope is not None and scope.series_of:      # a local study (D6)
+            key_of = scope.series_of.get
+            label_of = lambda path: scope.captions.get(key_of(path))
+        elif files and store is not None and store.holds(files[0]):
+            key_of, label_of = store.series_key, store.series_label_of
+        else:
             return files, index, None
         firsts: dict[str, str] = {}
         for path in files:
-            first = firsts.setdefault(store.series_key(path), path)
+            first = firsts.setdefault(key_of(path), path)
             self._strip_first_of[path] = first
         paths = list(firsts.values())
-        captions = [store.series_label_of(path) or os.path.basename(path) for path in paths]
+        captions = [label_of(path) or os.path.basename(path) for path in paths]
         current = (paths.index(self._strip_first_of[files[index]])
                    if 0 <= index < len(files) else -1)
         return paths, current, captions
+
+    # ── The strip narrowed to a series or a study (D6) ──────────────────────
+
+    def _set_strip_scope(self, scope: "StripScope | None"):
+        """Narrow the strip to *scope*, or back to the folder with None."""
+        self._strip_scope = scope
+        self.file_strip.set_scope(scope.title if scope else None,
+                                  scope.detail if scope else "")
+        self.scope_label.setText(scope.status if scope else "")
+        self.scope_label.setVisible(bool(scope and scope.status))
+
+    def _show_scope(self, path: str | None):
+        """The scope's files in the strip, *path* ringed if it is one."""
+        files = list(self._strip_scope.files)
+        self._folder_scan = None
+        self._folder_files = files
+        self._folder_index = files.index(path) if path in files else -1
+        self._update_nav_state()
+
+    def clear_strip_scope(self):
+        """The chip's ×, Open File, the Folders view: the whole folder again."""
+        if self._strip_scope is None:
+            return
+        self._set_strip_scope(None)
+        if self.current_file:
+            self._scan_folder(self.current_file)
+        else:
+            self._folder_files, self._folder_index = [], -1
+            self._update_nav_state()
 
     def _update_nav_state(self):
         n = len(self._folder_files)

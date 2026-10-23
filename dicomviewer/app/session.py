@@ -68,6 +68,7 @@ class SessionMixin:
             return
         self._save_session_layout()
         self.file_strip.stop()
+        self.explorer.studies.shutdown()
         self._watch_clicks(False)
         self.pacs_retrieved.discard()
         QApplication.instance().quit()
@@ -78,6 +79,7 @@ class SessionMixin:
             return
         self._save_session_layout()
         self.file_strip.stop()
+        self.explorer.studies.shutdown()
         self._watch_clicks(False)
         self.pacs_retrieved.discard()       # retrieved studies are not kept
         super().closeEvent(event)

@@ -43,6 +43,10 @@ EXPLORER = "explorer"
 EXPLORER_HEAD = "explorerHead"
 EXPLORER_LABEL = "explorerLabel"
 EXPLORER_TREE = "explorerTree"
+EXPLORER_PROGRESS = "explorerProgress"     # the Studies view's "Reading headers" block
+EXPLORER_BAR = "explorerBar"               # its thin progress bar
+FILE_STRIP_SCOPE = "fileStripScope"        # the strip's scope chip (D6)
+FILE_STRIP_SCOPE_TITLE = "fileStripScopeTitle"
 PACS_PAGE = "pacsPage"
 PACS_HEAD = "pacsHead"
 PACS_TITLE = "pacsTitle"
@@ -381,6 +385,10 @@ QLabel#{FILE_STRIP_COUNTER} {{
     background: {t['chrome-bg']}; color: {t['caption-fg']}; font-size: 11px;
     border-left: 1px solid {t['border']};
 }}
+QFrame#{FILE_STRIP_SCOPE} {{
+    background: {t['chrome-bg']}; border: none; border-right: 1px solid {t['border']};
+}}
+QLabel#{FILE_STRIP_SCOPE_TITLE} {{ color: {t['fg-strong']}; font-size: 12px; }}
 QScrollArea#{FILE_STRIP} QScrollBar:horizontal {{ height: 8px; background: transparent; }}
 QScrollArea#{FILE_STRIP} QScrollBar::handle:horizontal {{
     background: {t['border-strong']}; border-radius: 4px; min-width: 24px;
@@ -451,6 +459,14 @@ QTreeWidget#{EXPLORER_TREE}::item:hover {{ background: {t['hover']}; }}
 QTreeWidget#{EXPLORER_TREE}::item:selected {{
     background: {t['selection']}; color: {t['fg-strong']};
 }}
+QFrame#{EXPLORER_HEAD} QToolButton:checked {{
+    background: {t['selection']}; border-radius: 4px;
+}}
+QFrame#{EXPLORER_PROGRESS} {{ background: {t['chrome-bg']}; border: none; }}
+QProgressBar#{EXPLORER_BAR} {{
+    background: {t['border']}; border: none; border-radius: 1px;
+}}
+QProgressBar#{EXPLORER_BAR}::chunk {{ background: {t['accent']}; border-radius: 1px; }}
 QWidget#{PACS_PAGE} {{ background: {t['editor-bg']}; }}
 QFrame#{PACS_HEAD} {{
     background: {t['editor-bg']}; border: none; border-bottom: 1px solid {t['border']};

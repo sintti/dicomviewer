@@ -100,6 +100,7 @@ class FileIoMixin:
             "All Files (*)"
         )
         if path:
+            self.clear_strip_scope()        # Open File shows its folder (D6)
             self.load_file(path)
 
     def load_file(self, path: str, recent: bool = True) -> str:
@@ -318,7 +319,9 @@ class FileIoMixin:
         self._show_status()
         self._forget_cleared_filter()
         self._mark_findings()
-        self._folder_files = []
+        # A strip narrowed to a series keeps it, with no file ringed (D6).
+        scope = self._strip_scope
+        self._folder_files = list(scope.files) if scope is not None else []
         self._folder_index = -1
         self._folder_scan = None
         self._update_nav_state()
