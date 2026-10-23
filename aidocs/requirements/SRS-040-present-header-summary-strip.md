@@ -46,7 +46,7 @@ it says what kind of object the file is, not how it is encoded.
 
 | # | Criterion |
 |---|---|
-| AC-040-1 | The strip presents exactly eight fields, in the order Patient, ID, Study date, Modality, SOP class, Laterality, Manufacturer, Model, and presents every one of them for every dataset whether or not the element is present. |
+| AC-040-1 | The strip presents exactly eight fields, in the order Patient, ID, Study date, Modality, SOP class, Laterality, Manufacturer, Model, and presents every one of them for every dataset whether or not the element is present. When the row is too narrow for every field at full width, fields are hidden in the order SRS-069 gives, and Patient, ID, Study date and Modality are never hidden or cut. |
 | AC-040-2 | The fields take their values from Patient's Name `(0010,0010)`, Patient ID `(0010,0020)`, Study Date `(0008,0020)`, Modality `(0008,0060)`, SOP Class UID `(0008,0016)` (shown as SRS-069 says), Image Laterality `(0020,0062)` or Laterality `(0020,0060)`, Manufacturer `(0008,0070)` and Manufacturer's Model Name `(0008,1090)` respectively. |
 | AC-040-3 | An element the dataset does not contain renders as `—`; an element present whose value is empty or whitespace renders as `(empty)`; an element whose value raises on access renders as `<unreadable>` without costing the remaining fields their values. |
 | AC-040-4 | Laterality takes Image Laterality when it carries a value and falls back to Laterality when Image Laterality is absent or empty; `(empty)` is shown only when every candidate element is present and none carries a value. |

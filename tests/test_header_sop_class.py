@@ -3,7 +3,7 @@
 The strip names what kind of object the file is, by its registered name,
 with the UID in the tooltip.
 
-TC-SOP-01 .. TC-SOP-08.
+TC-SOP-01 .. TC-SOP-09.
 """
 
 from __future__ import annotations
@@ -13,7 +13,9 @@ from pydicom.tag import Tag
 
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.core.header import ABSENT, EMPTY, UNREADABLE, header_summary
-from dicomviewer.ui.header_strip import MAX_FIELD_LENGTH, HeaderSummaryStrip
+from dicomviewer.ui.header_strip import (
+    DROP_ORDER, MAX_FIELD_LENGTH, HeaderSummaryStrip,
+)
 from factory import ds_bad_element, ds_min
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -127,14 +129,13 @@ def test_TC_SOP_07_a_uid_that_is_not_a_sop_class_is_shown_as_stored(uid):
 
 # ── TC-SOP-08 ────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("uid", [
-    "1.2.840.10008.5.1.4.1.1.77.1.5.4",   # Ophthalmic Tomography Image Storage
-    MF_TRUE_COLOUR_SC,
-])
-def test_TC_SOP_08_at_minimum_width_only_the_sop_class_is_cut(qtbot, uid):
-    """AC-069-5 — the identity fields keep their full text at 1100 px."""
+LONG_NAME = "Virtanen-Korhonen^Matti Juhani"
+ALWAYS = ("Patient", "ID", "Study date", "Modality")
+
+
+def _realistic(uid=MF_TRUE_COLOUR_SC):
     ds = ds_min()
-    ds.PatientName = "Virtanen^Matti"
+    ds.PatientName = LONG_NAME
     ds.PatientID = "SYN-042"
     ds.StudyDate = "20240305"
     ds.Modality = "OPT"
@@ -142,29 +143,76 @@ def test_TC_SOP_08_at_minimum_width_only_the_sop_class_is_cut(qtbot, uid):
     ds.Manufacturer = "TOPCON"
     ds.ManufacturerModelName = "Maestro2"
     ds.SOPClassUID = uid
+    return ds
 
+
+def _shown_app(qtbot, ds, width, explorer):
     app = DicomViewerApp()
     qtbot.addWidget(app)
+    app.set_explorer_shown(explorer)
     app.header_strip.load_dataset(ds)
-    app.resize(app.minimumWidth(), 700)
+    app.resize(width, 700)
     app.show()
     qtbot.waitExposed(app)
-    assert app.width() == 1100
+    return app
 
-    strip = app.header_strip
+
+def _assert_nothing_clipped(strip, ds):
+    """Every field on show has its full text, but for an elided SOP class."""
     by_label = {f.label: f for f in header_summary(ds)}
     for caption, value in strip._cells:
         label = caption.text().rstrip(":")
-        metrics = value.fontMetrics()
+        if not strip.is_shown(label):
+            continue
         for widget in (caption, value):
-            assert widget.width() >= metrics.horizontalAdvance(
+            assert widget.width() >= widget.fontMetrics().horizontalAdvance(
                 widget.text()), label
-        if label != "SOP class":
+        if label == "SOP class":
+            name = by_label[label].value
+            if value.text() != name:
+                assert value.text().endswith("…")
+                assert name.startswith(value.text()[:-1])
+            assert name in value.toolTip()
+        else:
             assert value.text() == by_label[label].value, label
 
-    sop = strip._cells[[f.label for f in header_summary(None)].index("SOP class")][1]
-    name = by_label["SOP class"].value
-    if sop.text() != name:
-        assert sop.text().endswith("…")
-        assert name.startswith(sop.text()[:-1])
-    assert name in sop.toolTip()
+
+@pytest.mark.parametrize("explorer", [False, True], ids=["explorer-closed",
+                                                         "explorer-open"])
+@pytest.mark.parametrize("uid", [
+    "1.2.840.10008.5.1.4.1.1.77.1.5.4",   # Ophthalmic Tomography Image Storage
+    MF_TRUE_COLOUR_SC,
+])
+def test_TC_SOP_08_at_minimum_width_identity_is_never_cut(qtbot, uid, explorer):
+    """AC-069-5 — at 1100 px fields are hidden in drop order, never clipped."""
+    ds = _realistic(uid)
+    app = _shown_app(qtbot, ds, 1100, explorer)
+    assert app.width() == 1100
+    strip = app.header_strip
+    for label in ALWAYS:
+        assert strip.is_shown(label), label
+    _assert_nothing_clipped(strip, ds)
+    # Hidden fields are a suffix of the drop order: none is hidden while one
+    # earlier in the order is still shown.
+    hidden = [label for label in DROP_ORDER if not strip.is_shown(label)]
+    assert hidden == list(DROP_ORDER[:len(hidden)])
+    if explorer:
+        assert hidden, "an 800 px strip cannot hold all eight fields"
+
+
+# ── TC-SOP-09 ────────────────────────────────────────────────────────────────
+
+def test_TC_SOP_09_hidden_fields_return_when_the_window_widens(qtbot):
+    """AC-069-5 — dropping a field is undone as soon as there is room."""
+    ds = _realistic()
+    app = _shown_app(qtbot, ds, 1100, explorer=True)
+    strip = app.header_strip
+    assert not all(strip.is_shown(label) for label in DROP_ORDER)
+
+    app.set_explorer_shown(False)
+    app.resize(1600, 700)
+    qtbot.waitUntil(lambda: all(strip.is_shown(label) for label in DROP_ORDER))
+    capped = "Multi-frame True Color Secondary Capture Image Storage"[
+        :MAX_FIELD_LENGTH] + "…"
+    qtbot.waitUntil(lambda: strip._cells[4][1].text() == capped)
+    _assert_nothing_clipped(strip, ds)

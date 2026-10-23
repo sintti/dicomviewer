@@ -8,22 +8,26 @@ one — and the tooltip always carries the value in full.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QWidget
 
 from dicomviewer.core.header import header_summary
 from dicomviewer.ui.plain_text import plain_label, plain_tooltip
 from dicomviewer.ui.theme import HEADER_CAPTION, HEADER_STRIP
 
 MAX_FIELD_LENGTH = 48
-#: The field that gives up its width when the row is short (SRS-069). The
-#: others identify the patient and the study and are never cut to fit.
-ELIDED_FIELD = "SOP class"
 #: Pixels between a caption and its value, and between one pair and the next.
 CAPTION_GAP = 6
 PAIR_GAP = 16
-#: The narrowest the elided field gets, in pixels.
-ELIDED_MIN_WIDTH = 40
+#: When the row cannot hold every field, whole fields are hidden in this
+#: order (SRS-069). Patient, ID, Study date and Modality are never hidden or
+#: cut: they say whose scan this is, and a silently shortened name or date is
+#: worse than a missing model.
+DROP_ORDER = ("SOP class", "Model", "Manufacturer", "Laterality")
+#: The field that may be shortened with an ellipsis before it is hidden.
+ELIDED_FIELD = "SOP class"
+#: The fewest characters of it worth showing before the ellipsis.
+ELIDED_MIN_CHARS = 4
 
 
 class HeaderSummaryStrip(QFrame):
@@ -38,22 +42,25 @@ class HeaderSummaryStrip(QFrame):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 4, 10, 4)
-        # A caption sits close to its value and the pairs stand apart; the
-        # tighter inner gap also keeps every pair whole at the window's
-        # minimum width.
-        layout.setSpacing(0)
+        layout.setSpacing(PAIR_GAP)
 
+        # Each caption and value share a holder, so a field hides whole and
+        # the gap beside it goes with it.
         self._cells: list[tuple[QLabel, QLabel]] = []
+        self._pairs: dict[str, QWidget] = {}
         for field in header_summary(None):
             caption = QLabel(f"{field.label}:")
             caption.setObjectName(HEADER_CAPTION)
             value = _ElidingLabel() if field.label == ELIDED_FIELD else plain_label()
-            if self._cells:
-                layout.addSpacing(PAIR_GAP)
-            layout.addWidget(caption)
-            layout.addSpacing(CAPTION_GAP)
-            layout.addWidget(value)
+            pair = QWidget()
+            pair_layout = QHBoxLayout(pair)
+            pair_layout.setContentsMargins(0, 0, 0, 0)
+            pair_layout.setSpacing(CAPTION_GAP)
+            pair_layout.addWidget(caption)
+            pair_layout.addWidget(value)
+            layout.addWidget(pair)
             self._cells.append((caption, value))
+            self._pairs[field.label] = pair
         layout.addStretch(1)
 
         self.load_dataset(None)
@@ -68,26 +75,67 @@ class HeaderSummaryStrip(QFrame):
             tooltip = plain_tooltip(text)
             caption.setToolTip(tooltip)
             value.setToolTip(tooltip)
+        self._fit()
 
+    def is_shown(self, label: str) -> bool:
+        """Whether the field *label* has room in the row (not hidden by DROP_ORDER)."""
+        return not self._pairs[label].isHidden()
 
-def _truncated(text: str) -> str:
-    if len(text) > MAX_FIELD_LENGTH:
-        return text[:MAX_FIELD_LENGTH] + "…"
-    return text
+    def minimumSizeHint(self):
+        # Only the fields that are never dropped bound the strip; the rest
+        # make way rather than push the window wider.
+        hint = super().minimumSizeHint()
+        kept = [label for label in self._pairs if label not in DROP_ORDER]
+        margins = self.layout().contentsMargins()
+        hint.setWidth(self._needed(kept) + margins.left() + margins.right())
+        return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+    def _width(self, label: str, squeezed: bool = False) -> int:
+        caption, value = self._cells[list(self._pairs).index(label)]
+        width = (value.minimumSizeHint() if squeezed else value.sizeHint()).width()
+        return caption.sizeHint().width() + CAPTION_GAP + width
+
+    def _needed(self, labels, squeezed: str = "") -> int:
+        if not labels:
+            return 0
+        return (sum(self._width(label, label == squeezed) for label in labels)
+                + PAIR_GAP * (len(labels) - 1))
+
+    def _fit(self):
+        """Hide fields in DROP_ORDER until the rest fit at their full width."""
+        margins = self.layout().contentsMargins()
+        room = self.width() - margins.left() - margins.right()
+        shown = list(self._pairs)
+        for label in DROP_ORDER:
+            if self._needed(shown) <= room:
+                break
+            if label == ELIDED_FIELD and self._needed(shown, squeezed=label) <= room:
+                break
+            shown.remove(label)
+        for label, pair in self._pairs.items():
+            pair.setHidden(label not in shown)
 
 
 class _ElidingLabel(QLabel):
     """A plain-text label that cuts its text with an ellipsis to fit its width.
 
-    It asks for its whole text but will take as little as
-    ``ELIDED_MIN_WIDTH``, so when the row is short this label shrinks and the
-    labels beside it keep their full text.
+    It asks for its whole text but will take as little as its first
+    ``ELIDED_MIN_CHARS`` characters and the ellipsis, so when the row is
+    short this label shrinks and the labels beside it keep their full text.
     """
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self._full = ""
 
     def setText(self, text: str):
@@ -98,15 +146,22 @@ class _ElidingLabel(QLabel):
     def full_text(self) -> str:
         return self._full
 
+    def _text_width(self, text: str) -> int:
+        margins = self.contentsMargins()
+        return (self.fontMetrics().horizontalAdvance(text)
+                + margins.left() + margins.right())
+
     def sizeHint(self):
         hint = super().sizeHint()
-        hint.setWidth(self.fontMetrics().horizontalAdvance(self._full)
-                      + self.contentsMargins().left() + self.contentsMargins().right())
+        hint.setWidth(self._text_width(self._full))
         return hint
 
     def minimumSizeHint(self):
         hint = super().minimumSizeHint()
-        hint.setWidth(ELIDED_MIN_WIDTH)
+        shortest = self._full
+        if len(shortest) > ELIDED_MIN_CHARS + 1:
+            shortest = shortest[:ELIDED_MIN_CHARS] + "…"
+        hint.setWidth(self._text_width(shortest))
         return hint
 
     def resizeEvent(self, event):
@@ -120,7 +175,17 @@ class _ElidingLabel(QLabel):
     def _elide(self):
         width = self.contentsRect().width()
         text = self._full
-        if self.isVisible() and width > 0:
-            text = self.fontMetrics().elidedText(
+        metrics = self.fontMetrics()
+        # elidedText works in fractional widths and may cut a text that the
+        # integer advance says fits exactly; only cut what does not fit.
+        if self.isVisible() and 0 < width < metrics.horizontalAdvance(text):
+            text = metrics.elidedText(
                 self._full, Qt.TextElideMode.ElideRight, width)
         super().setText(text)
+
+
+def _truncated(text: str) -> str:
+    if len(text) > MAX_FIELD_LENGTH:
+        return text[:MAX_FIELD_LENGTH] + "…"
+    return text
+
