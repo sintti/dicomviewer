@@ -97,6 +97,7 @@ idea 8), and the validation findings (they come with the validation panel).
 - The commands and their enabling: `dicomviewer.app.export.ExportMixin`,
   beside SRS-045's three, enabled after each load and each edit by
   `_update_export_actions`. The write is SRS-045's `write_bytes_atomically`.
+- Amended by [SRS-073](SRS-073-private-dictionary.md): a private element's Name is its private dictionary name.
 
 ## Notes
 

@@ -60,3 +60,4 @@ were rewritten for it; the rows still carry the same four columns.
 
 - Implemented by `DicomTagTree.populate`, `DicomTagTree.__init__`, `DicomViewerApp._show_placeholder`.
 - Each row stores its `DataElement` under `Qt.ItemDataRole.UserRole` on column 0, which is what enables SRS-017.
+- Amended by [SRS-073](SRS-073-private-dictionary.md): a private element's Description is its private dictionary name, looked up by its creator.

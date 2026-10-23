@@ -200,7 +200,10 @@ the three mutation paths re-asking the mode, are what stand in the way.
 
 ## 3. Private dictionaries
 
-**Status:** Idea
+**Status:** In part — DCMTK's `private.dic` is bundled (BSD-3-Clause, with
+its licence) and names private elements in the tags panel and the tag CSV:
+[SRS-073](requirements/SRS-073-private-dictionary.md) (3a). User dictionaries,
+VR conversion and Topcon entries are still to come
 
 **What.** Load private data dictionaries so vendor blocks resolve to readable
 names and VRs instead of unknown elements with raw values.

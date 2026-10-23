@@ -78,5 +78,6 @@ Nothing here starts until the question is answered.
 - **10** Remaining exports (R3): SRS-070.
 - **17a** VOI LUT and actual size (R4): SRS-071.
 - **1a** Settings store (R5): SRS-072.
+- **3a** Private dictionary baseline (R6): SRS-073. DCMTK `private.dic` is BSD-3-Clause (OFFIS); bundled with its licence.
 - **22** Two files side by side: the two-slot layout, SRS-056, and four slots, SRS-058.
 - **17** in part: drag to window, zoom, pan and frame scrolling are the tool rail's, SRS-059.
