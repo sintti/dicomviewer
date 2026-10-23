@@ -316,6 +316,7 @@ class DicomViewerApp(
         self.pacs_page.server_chosen.connect(self.choose_pacs_server)
         self.pacs_page.manage_requested.connect(self.manage_pacs_servers)
         self.pacs_page.test_requested.connect(self.test_pacs_server)
+        self._init_pacs_search()
         self.workspace = QStackedWidget()
         self.workspace.addWidget(self.viewer_page)
         self.workspace.addWidget(self.pacs_page)

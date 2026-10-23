@@ -1,4 +1,4 @@
-"""A DICOMweb client: QIDO-RS search, and later WADO-RS retrieve.
+"""A DICOMweb client: QIDO-RS study search, and later WADO-RS retrieve.
 
 Standard library only (``urllib.request``), so reaching a PACS adds no HTTP
 library to the bundle. Every failure is turned into a :class:`DicomWebError`
@@ -18,6 +18,7 @@ import urllib.request
 from urllib.parse import urlencode, urlsplit
 
 from dicomviewer.diagnostics import get_logger
+from dicomviewer.pacs.query import INCLUDE_FIELDS, Study, StudyQuery, study_from_json
 
 log = get_logger(__name__)
 
@@ -114,6 +115,54 @@ class DicomWebClient:
         self._get_json("studies", {"limit": 1})
         return "Connected"
 
+    def search_studies(self, params: dict[str, str], offset: int, limit: int) -> list[dict]:
+        """One page of a QIDO-RS study search: DICOM JSON datasets."""
+        query = dict(params)
+        query["includefield"] = ",".join(INCLUDE_FIELDS)
+        query["offset"] = str(offset)
+        query["limit"] = str(limit)
+        return self._get_json("studies", query)
+
+
+class StudySearch:
+    """A study search read a page at a time.
+
+    Each page asks the server for up to *page_size* more studies on every
+    patient key the query needs (name and ID), and keeps the ones not seen
+    before. :attr:`has_more` stays true while any key's last page was full.
+    :meth:`next_page` makes requests: call it off the UI thread, one at a time.
+    """
+
+    def __init__(self, client: DicomWebClient, query: StudyQuery, page_size: int = 50):
+        self.client = client
+        self.query = query
+        self.page_size = page_size
+        self._offsets = {key: 0 for key in query.patient_keys()}
+        self._seen: set[str] = set()
+
+    @property
+    def has_more(self) -> bool:
+        return bool(self._offsets)
+
+    def next_page(self) -> list[Study]:
+        """The next studies found. If a request fails, nothing moves on, so
+        asking again asks for the same page."""
+        pages = {key: self.client.search_studies(self.query.params(key), offset,
+                                                 self.page_size)
+                 for key, offset in self._offsets.items()}
+        found: list[Study] = []
+        for key, datasets in pages.items():
+            if len(datasets) < self.page_size:
+                del self._offsets[key]
+            else:
+                self._offsets[key] += len(datasets)
+            for dataset in datasets:
+                study = study_from_json(dataset)
+                if study is not None and study.uid not in self._seen:
+                    self._seen.add(study.uid)
+                    found.append(study)
+        return found
+
 
 def describe(error: Exception, timeout: float = TIMEOUT_S) -> str:
     """What went wrong with a request, as a sentence for the user."""
@@ -124,6 +173,9 @@ def describe(error: Exception, timeout: float = TIMEOUT_S) -> str:
             return "The server did not accept the user name or password (401)."
         if code == 403:
             return "The server does not let this user search it (403)."
+        if code == 400:
+            return ("The server did not accept the search (400). It may not support "
+                    "one of the fields; try with fewer.")
         if code == 404:
             return ("There is no DICOMweb service at this address (404). Check the "
                     "path, for example …/dicom-web.")

@@ -146,6 +146,7 @@ requirements above are: a read-only session builds neither command.
 | ID | Title | Status |
 |---|---|---|
 | [SRS-062](SRS-062-pacs-server-settings.md) | Add a PACS server and test the connection | Implemented |
+| [SRS-063](SRS-063-pacs-study-search.md) | Search a PACS server's studies | Implemented |
 
 ### Application behaviour
 
@@ -245,6 +246,7 @@ navigation* with the strip it fills.
 SRS-062 is step 18, the PACS servers and their connection test, the first
 under a new *PACS* category; step 17 is a decision record,
 `aidocs/design/PACS_ACCESS.md`, with no requirement of its own.
+SRS-063 is step 19, searching the server's studies, filed beside SRS-062.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

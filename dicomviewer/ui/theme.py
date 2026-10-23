@@ -43,6 +43,13 @@ PACS_PAGE = "pacsPage"
 PACS_HEAD = "pacsHead"
 PACS_TITLE = "pacsTitle"
 PACS_PICKER = "pacsPicker"
+PACS_FORM = "pacsForm"
+PACS_FIELD_LABEL = "pacsFieldLabel"
+PACS_RESULTS = "pacsResults"
+PACS_FOOTER = "pacsFooter"
+PACS_DETAILS = "pacsDetails"
+PACS_DETAILS_HEAD = "pacsDetailsHead"
+PACS_DETAIL_TITLE = "pacsDetailTitle"
 FILE_STRIP = "fileStrip"
 FILE_STRIP_BODY = "fileStripBody"
 FILE_STRIP_COUNTER = "fileStripCounter"   # the strip's n / N
@@ -350,6 +357,36 @@ QToolButton#{PACS_PICKER} {{
 }}
 QToolButton#{PACS_PICKER}::menu-indicator {{ image: none; width: 0; }}
 QToolButton#{PACS_PICKER}:hover {{ background: {t['hover']}; }}
+QFrame#{PACS_FORM} {{
+    background: {t['editor-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{PACS_FIELD_LABEL} {{ color: {t['fg-muted']}; font-size: 12px; }}
+QTreeWidget#{PACS_RESULTS} {{
+    background: {t['editor-bg']}; color: {t['fg']}; border: none;
+    selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
+}}
+QTreeWidget#{PACS_RESULTS}::item {{
+    height: 36px; border: none; border-bottom: 1px solid {t['border']};
+    padding: 0 6px;
+}}
+QTreeWidget#{PACS_RESULTS}::item:hover {{ background: {t['hover']}; }}
+QTreeWidget#{PACS_RESULTS}::item:selected {{
+    background: {t['selection']}; color: {t['fg-strong']};
+}}
+QTreeWidget#{PACS_RESULTS} QHeaderView::section {{
+    background: {t['editor-bg']}; color: {t['fg-muted']}; padding: 8px 6px;
+    border: none; border-bottom: 1px solid {t['border']};
+}}
+QFrame#{PACS_FOOTER} {{
+    background: {t['editor-bg']}; border: none; border-top: 1px solid {t['border']};
+}}
+QFrame#{PACS_DETAILS} {{
+    background: {t['chrome-bg']}; border: none; border-left: 1px solid {t['border']};
+}}
+QFrame#{PACS_DETAILS_HEAD} {{
+    background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{PACS_DETAIL_TITLE} {{ color: {t['fg-strong']}; font-size: 15px; font-weight: 600; }}
 QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
     background: {t['chrome-bg']};
 }}

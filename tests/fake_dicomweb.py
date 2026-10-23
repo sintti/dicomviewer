@@ -1,19 +1,72 @@
 """A small DICOMweb server on localhost, for the PACS tests.
 
-Answers QIDO-RS study searches from a list of DICOM JSON studies, checks HTTP
-Basic credentials when it has them, and can be told to fail in the ways a
-real server does: refuse the login, answer with an error, answer something
-that is not DICOM JSON, answer too slowly, or send the client elsewhere.
+Answers QIDO-RS study searches from a list of DICOM JSON studies, matching
+patient name and ID, accession number, modality and date, a page at a time
+with ``offset`` and ``limit``. Checks HTTP Basic credentials when it has
+them, and can be told to fail in the ways a real server does: refuse the
+login, answer with an error, answer something that is not DICOM JSON, answer
+too slowly, or send the client elsewhere.
 """
 
 from __future__ import annotations
 
 import base64
+import fnmatch
 import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+
+#: QIDO-RS keys the fake can match on, and the tags they match.
+_KEYS = {"PatientName": "00100010", "PatientID": "00100020",
+         "AccessionNumber": "00080050", "ModalitiesInStudy": "00080061",
+         "StudyDate": "00080020"}
+
+
+def _values(study: dict, tag: str) -> list[str]:
+    values = study.get(tag, {}).get("Value", [])
+    return [v["Alphabetic"] if isinstance(v, dict) else str(v) for v in values]
+
+
+def _matches(study: dict, query: dict[str, str]) -> bool:
+    for key, tag in _KEYS.items():
+        wanted = query.get(key)
+        if not wanted:
+            continue
+        values = _values(study, tag)
+        if key == "StudyDate":
+            first, _, last = wanted.partition("-")
+            last = last if "-" in wanted else first
+            if not any((not first or v >= first) and (not last or v <= last) for v in values):
+                return False
+        elif key == "ModalitiesInStudy":
+            if wanted not in values:
+                return False
+        elif not any(fnmatch.fnmatchcase(v.upper(), wanted.upper()) for v in values):
+            return False
+    return True
+
+
+def study(uid: str, patient: str = "", patient_id: str = "", date: str = "",
+          modalities: tuple[str, ...] = (), description: str = "", accession: str = "",
+          series: int = 1, images: int = 1, **extra) -> dict:
+    """One study as a QIDO-RS search answers it, in DICOM JSON."""
+    data = {
+        "0020000D": {"vr": "UI", "Value": [uid]},
+        "00100010": {"vr": "PN", "Value": [{"Alphabetic": patient}]} if patient
+        else {"vr": "PN"},
+        "00100020": {"vr": "LO", "Value": [patient_id]},
+        "00080020": {"vr": "DA", "Value": [date]},
+        "00080061": {"vr": "CS", "Value": list(modalities)},
+        "00081030": {"vr": "LO", "Value": [description]},
+        "00080050": {"vr": "SH", "Value": [accession]},
+        "00201206": {"vr": "IS", "Value": [series]},
+        "00201208": {"vr": "IS", "Value": [images]},
+    }
+    for tag, (vr, value) in extra.items():
+        data[tag] = {"vr": vr, "Value": [value]}
+    return data
 
 
 class FakeDicomWeb:
@@ -59,8 +112,11 @@ class FakeDicomWeb:
                     return self._answer(404, b"", "text/plain")
                 if not fake.studies:
                     return self._answer(204, b"", "application/dicom+json")
-                limit = int(parse_qs(parts.query).get("limit", ["100"])[0])
-                body = json.dumps(fake.studies[:limit]).encode()
+                query = {k: v[0] for k, v in parse_qs(parts.query).items()}
+                offset = int(query.get("offset", "0"))
+                limit = int(query.get("limit", "100"))
+                found = [s for s in fake.studies if _matches(s, query)]
+                body = json.dumps(found[offset:offset + limit]).encode()
                 self._answer(200, body, "application/dicom+json")
 
             def _answer(self, status, body, kind):
