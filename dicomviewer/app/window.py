@@ -472,6 +472,8 @@ class DicomViewerApp(
             slot.show_header(count > 1 or self.bottom_panel.maximised)
         if self.slots.index(self.active_slot) >= count:
             self.activate_slot(self.slots[0])
+        if self.bottom_panel.maximised:
+            self._fit_folded_slots()        # more or fewer headers to leave room for
         self._show_slot_letters()
         # A click anywhere in a slot makes it active, not only on its header.
         # That takes watching every event in the application, so it is done
@@ -490,7 +492,7 @@ class DicomViewerApp(
             self._wire_slot(slot)
             self._show_placeholder(slot.tag_tree)
             slot.tags_panel.filter_bar.hide()
-            slot.body.setVisible(not self.bottom_panel.maximised)
+            slot.body.setVisible(not self.slot_grid.folded)
             slot.image_panel.set_tool(self.tool_rail.tool)
             self._restore_slot(slot)
 

@@ -206,6 +206,30 @@ def test_TC_PANEL_06_maximise(qtbot, tmp_path):
     assert not a.bottom_panel.maximised and slot.body.isVisible()
 
 
+@pytest.mark.parametrize("layout", [4, 3])
+def test_TC_PANEL_06b_maximise_with_the_slots_stacked(qtbot, tmp_path, layout):
+    """AC-074-6: in a window too narrow for two columns the slots stack; a
+    maximised panel still gets all but their headers."""
+    a = _app(qtbot)
+    a.resize(1100, 700)
+    a.set_slot_layout(layout)
+    qtbot.waitUntil(lambda: a.slot_grid.stacked)
+    a.load_file(str(_topcon(tmp_path)))
+    a.show_problems()
+    qtbot.waitUntil(lambda: a.bottom_panel.height() == DEFAULT_HEIGHT)
+    total = sum(a._viewer_column.sizes())
+    a.bottom_panel.set_maximised(True)
+    heads = sum(s.header.height() for s in a.slots[:layout]) + (layout - 1)
+    assert a._viewer_column.sizes() == [heads, total - heads]
+    a.set_slot_layout(2)                                    # fewer headers
+    heads = 2 * a.slots[0].header.height() + 1
+    assert a._viewer_column.sizes() == [heads, total - heads]
+    a.bottom_panel.set_maximised(False)
+    qtbot.waitUntil(lambda: a.bottom_panel.height() == DEFAULT_HEIGHT)
+    assert all(s.minimumHeight() == 0 or s.minimumHeight() > s.header.height()
+               for s in a.slots[:2])
+
+
 # ── TC-PANEL-07 ──────────────────────────────────────────────────────────────
 
 def test_TC_PANEL_07_where_it_sits(qtbot):

@@ -152,30 +152,38 @@ class ProblemsMixin:
     def _on_panel_maximised(self, maximised: bool):
         """Maximised, the panel takes the slots' height; they keep their
         headers, to choose which slot it describes."""
-        for slot in self.slots:
-            slot.body.setVisible(not maximised)
+        self.slot_grid.set_folded(maximised)
         for slot in self.slots[:self.slot_layout]:
             slot.show_header(maximised or self.slot_layout > 1)
         if maximised:
             self.bottom_panel.setMaximumHeight(_NO_MAXIMUM)
-            grid = self.slot_grid.widget()
-            for slot in self.slots:         # laid out now, for their new height
-                slot.layout().activate()
-            grid.layout().activate()
-            heads = grid.minimumSizeHint().height()
-            # As short as the headers: a scroll area would keep room for more.
-            self.slot_grid.setMinimumHeight(heads)
-            total = sum(self._viewer_column.sizes())
-            self._viewer_column.setSizes([heads, max(total - heads, 0)])
+            self._fit_folded_slots()
         else:
             self.slot_grid.setMinimumHeight(0)
             self._clamp_bottom_panel()
             self._size_bottom_panel()
 
+    def _fit_folded_slots(self):
+        """Under a maximised panel, the slot grid is as tall as its headers in
+        the arrangement in force (side by side, or stacked), and the panel
+        has the rest."""
+        grid = self.slot_grid.widget()
+        for slot in self.slots:             # laid out now, for their new height
+            slot.layout().activate()
+        grid.layout().activate()
+        heads = grid.minimumSizeHint().height()
+        # As short as the headers: a scroll area would keep room for more.
+        self.slot_grid.setMinimumHeight(heads)
+        total = sum(self._viewer_column.sizes())
+        self._viewer_column.setSizes([heads, max(total - heads, 0)])
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "bottom_panel"):
-            self._clamp_bottom_panel()
+            if self.bottom_panel.maximised:
+                self._fit_folded_slots()
+            else:
+                self._clamp_bottom_panel()
 
     def _restore_bottom_panel(self):
         self.bottom_panel.set_current(self.store.get(settings_store.PANEL_TAB))

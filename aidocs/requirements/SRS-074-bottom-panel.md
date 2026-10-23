@@ -78,7 +78,7 @@ owner); the Bytes, Differences and Changes tabs, which are their own items.
 
 ## Traceability
 
-- Verified by `tests/test_problems_panel.py`, `TC-PANEL-01` … `TC-PANEL-07`,
+- Verified by `tests/test_problems_panel.py`, `TC-PANEL-01` … `TC-PANEL-07` (with 06b),
   each citing the criterion it covers. As with the other post-Round-3
   requirements these IDs are not in [`../TEST_CASES.md`](../TEST_CASES.md),
   which is closed.

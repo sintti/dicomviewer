@@ -356,6 +356,9 @@ class SlotGrid(KeyPassingScrollArea):
         self.layout_count = 1
         #: Whether the slots are in one column because the window is narrow.
         self.stacked = False
+        #: Whether the slots are folded to their headers, under a maximised
+        #: bottom panel (D1): then a stacked slot needs no useful height.
+        self.folded = False
         for slot in slots:
             self.adopt(slot)
 
@@ -393,11 +396,18 @@ class SlotGrid(KeyPassingScrollArea):
             row, column, span = (index, 0, 1) if self.stacked else cells[index]
             # Stacked, the slots would share the height until none was of
             # use: they keep a useful height and the column scrolls instead.
-            slot.setMinimumHeight(STACKED_MIN_HEIGHT if self.stacked else 0)
+            slot.setMinimumHeight(STACKED_MIN_HEIGHT if self.stacked and not self.folded else 0)
             self._grid.addWidget(slot, row, column, span, 1)
             self._grid.setRowStretch(row, 1)
             self._grid.setColumnStretch(column, 1 if self.stacked else stretches[column])
             slot.show()
+
+    def set_folded(self, folded: bool):
+        """Fold every slot to its header, or open them again."""
+        self.folded = folded
+        for slot in self.slots:
+            slot.body.setVisible(not folded)
+        self._place()
 
     def reveal(self, slot: Slot):
         """Scroll *slot* into view, if the column has scrolled it out."""
