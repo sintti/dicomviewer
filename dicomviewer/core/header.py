@@ -77,10 +77,18 @@ def _as_iso_date(text: str) -> str:
     return text
 
 
-def _uid_name(text: str) -> str:
-    """The registered name of a UID; an unregistered or private UID as stored."""
+# The UID dictionary also names transfer syntaxes, frames of reference and
+# the like; only these kinds of entry name what kind of object a file is.
+_SOP_CLASS_TYPES = frozenset({"SOP Class", "Meta SOP Class"})
+
+
+def _sop_class_name(text: str) -> str:
+    """The registered name of a SOP class UID; any other UID as stored."""
     try:
-        name = UID(text).name
+        uid = UID(text)
+        if uid.type not in _SOP_CLASS_TYPES:
+            return text
+        name = uid.name
     except Exception:                   # noqa: BLE001 - odd UID text
         return text
     return name or text
@@ -88,7 +96,7 @@ def _uid_name(text: str) -> str:
 
 def _presented(keyword: str, text: str) -> str:
     if keyword == "SOPClassUID":
-        return _uid_name(text)
+        return _sop_class_name(text)
     if keyword == "StudyDate":
         return _as_iso_date(text)
     if keyword == "PatientName":

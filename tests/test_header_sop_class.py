@@ -3,7 +3,7 @@
 The strip names what kind of object the file is, by its registered name,
 with the UID in the tooltip.
 
-TC-SOP-01 .. TC-SOP-06.
+TC-SOP-01 .. TC-SOP-08.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 from pydicom.tag import Tag
 
+from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.core.header import ABSENT, EMPTY, UNREADABLE, header_summary
 from dicomviewer.ui.header_strip import MAX_FIELD_LENGTH, HeaderSummaryStrip
 from factory import ds_bad_element, ds_min
@@ -110,3 +111,60 @@ def test_TC_SOP_06_absent_empty_and_unreadable_apply_unchanged():
     bad._dict[Tag(0x0008, 0x0016)] = raw.__class__(
         Tag(0x0008, 0x0016), "DS", 4, b"1,5 ", 0, True, True)
     assert _field(bad).value == UNREADABLE
+
+
+# ── TC-SOP-07 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("uid", ["1.2.840.10008.1.2.1", "1.2.840.10008.1.2.4.50"])
+def test_TC_SOP_07_a_uid_that_is_not_a_sop_class_is_shown_as_stored(uid):
+    """AC-069-3 — a transfer syntax or other registered UID is not named."""
+    ds = ds_min()
+    ds.SOPClassUID = uid
+    field = _field(ds)
+    assert field.value == uid
+    assert field.stored == ""
+
+
+# ── TC-SOP-08 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("uid", [
+    "1.2.840.10008.5.1.4.1.1.77.1.5.4",   # Ophthalmic Tomography Image Storage
+    MF_TRUE_COLOUR_SC,
+])
+def test_TC_SOP_08_at_minimum_width_only_the_sop_class_is_cut(qtbot, uid):
+    """AC-069-5 — the identity fields keep their full text at 1100 px."""
+    ds = ds_min()
+    ds.PatientName = "Virtanen^Matti"
+    ds.PatientID = "SYN-042"
+    ds.StudyDate = "20240305"
+    ds.Modality = "OPT"
+    ds.ImageLaterality = "R"
+    ds.Manufacturer = "TOPCON"
+    ds.ManufacturerModelName = "Maestro2"
+    ds.SOPClassUID = uid
+
+    app = DicomViewerApp()
+    qtbot.addWidget(app)
+    app.header_strip.load_dataset(ds)
+    app.resize(app.minimumWidth(), 700)
+    app.show()
+    qtbot.waitExposed(app)
+    assert app.width() == 1100
+
+    strip = app.header_strip
+    by_label = {f.label: f for f in header_summary(ds)}
+    for caption, value in strip._cells:
+        label = caption.text().rstrip(":")
+        metrics = value.fontMetrics()
+        for widget in (caption, value):
+            assert widget.width() >= metrics.horizontalAdvance(
+                widget.text()), label
+        if label != "SOP class":
+            assert value.text() == by_label[label].value, label
+
+    sop = strip._cells[[f.label for f in header_summary(None)].index("SOP class")][1]
+    name = by_label["SOP class"].value
+    if sop.text() != name:
+        assert sop.text().endswith("…")
+        assert name.startswith(sop.text()[:-1])
+    assert name in sop.toolTip()
