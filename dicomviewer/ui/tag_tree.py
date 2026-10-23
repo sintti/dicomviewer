@@ -489,6 +489,36 @@ class DicomTagTree(QTreeWidget):
         self._match_index = -1
         self._emit_matches()
 
+    @property
+    def filter_text(self) -> str:
+        """The filter applied to the rows, lower-cased; empty when none is."""
+        return self._filter_text
+
+    def shown_elements(self) -> set[int] | None:
+        """``id()`` of each element whose row the filter leaves showing, or
+        None when no filter is applied and every row shows.
+
+        For an export of what the reader is looking at: a row counts as
+        showing when neither it nor any row above it is hidden.
+        """
+        if not self._filter_text:
+            return None
+        shown: set[int] = set()
+
+        def visit(item):
+            if item.isHidden():
+                return
+            element = item.data(0, Qt.ItemDataRole.UserRole)
+            if element is not None:
+                shown.add(id(element))
+            for i in range(item.childCount()):
+                visit(item.child(i))
+
+        root = self.invisibleRootItem()
+        for i in range(root.childCount()):
+            visit(root.child(i))
+        return shown
+
     def reapply_filter(self):
         """Re-run the active filter, e.g. after a row's value changed.
 

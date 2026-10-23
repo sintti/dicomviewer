@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 
 from pydicom.datadict import dictionary_VM, dictionary_VR, tag_for_keyword
 from pydicom.dataelem import RawDataElement
+from pydicom.multival import MultiValue
 from pydicom.tag import Tag
 from pydicom.uid import UID, UID_dictionary
 
@@ -437,7 +438,9 @@ class _Run:
         if not known:
             return                      # unknown public tag: not a finding
         allowed = set(known.split(" or "))
-        if e.stored_vr not in allowed:
+        # An element made in memory may still carry the dictionary's own
+        # ambiguous VR, "OB or OW", until it is written.
+        if not set(e.stored_vr.split(" or ")) <= allowed:
             self.add("VR-01", WARNING, e.path,
                      f"Stored as {e.stored_vr}; the dictionary allows {known}.")
 
@@ -629,14 +632,17 @@ def _element_texts(elem, vr: str) -> list[str]:
     value = elem.value
     if value is None or value == "":
         return []
-    values = [value] if isinstance(value, (str, bytes)) or not hasattr(value, "__iter__") \
-        else list(value)
+    # Only a MultiValue (or a list) holds several values: a PersonName is
+    # iterable too, character by character, and is one value.
+    values = list(value) if isinstance(value, (MultiValue, list, tuple)) else [value]
     if vr in SINGLE_TEXT_VRS:
         values = [value] if not isinstance(value, list) else values
     texts = []
     for v in values:
+        # DS and IS keep the text they were read from; a PersonName's
+        # original_string is its encoded bytes, so it is read as str().
         text = getattr(v, "original_string", None)
-        if text is None:
+        if not isinstance(text, str):
             text = v.decode("latin-1") if isinstance(v, bytes) else str(v)
         texts.append(text.rstrip("\0 ") if vr == "UI" else text.rstrip(" "))
     return texts
