@@ -172,6 +172,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-056](SRS-056-two-slots.md) | Show two files side by side | Implemented |
 | [SRS-058](SRS-058-four-slots-and-one-large.md) | Show four files, or one large beside two small | Implemented |
 | [SRS-067](SRS-067-layout-presets.md) | Save a slot layout as a preset and apply it to a study | Implemented |
+| [SRS-072](SRS-072-typed-settings-store.md) | Keep the settings in one typed store | Implemented |
 
 ## Unreachable code
 
@@ -277,6 +278,8 @@ SRS-070 is R3, feature idea 10's tags and sector values, filed under
 *Export* beside SRS-045, the idea's first half.
 SRS-071 is R4, feature idea 17's VOI LUT and actual size, filed under
 *Image viewing* beside SRS-028, which it amends with SRS-027 and SRS-059.
+SRS-072 is R5, feature idea 1's settings store, filed under *Application
+behaviour* beside SRS-036, whose old splitter key it drops.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

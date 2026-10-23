@@ -50,3 +50,4 @@ review's D1 concerns unsaved edits on quit, not settings persistence.
 
 - Implemented by `DicomViewerApp._restore_geometry` and `DicomViewerApp.closeEvent`, via `QSettings` keys `geometry` and `splitter_state`.
 - Note: `closeEvent` performs no unsaved-change check, which is the shutdown path called out in the known deviation of SRS-009.
+- Amended by [SRS-072](SRS-072-typed-settings-store.md): the keys are read and written through the settings store, and its migration drops `splitter_state`, which the tags-right layout replaced with `splitter_state_tags_right`.

@@ -42,6 +42,7 @@ from dicomviewer.app.pacs import PacsMixin
 from dicomviewer.app.presets import PresetsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
+from dicomviewer.app import settings_store
 from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
@@ -63,21 +64,14 @@ from dicomviewer.ui.icons import icon
 from dicomviewer.ui.pacs import PacsPage
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
-from dicomviewer.ui.tags_panel import (
-    HIDDEN,
-    STATES,
-    TAGS_PANEL_MIN_WIDTH,
-    TAGS_SHOWN_SETTING,
-    TAGS_STATE_SETTING,
-    TAGS_WIDTH_SETTING,
-)
+from dicomviewer.ui.tags_panel import HIDDEN, TAGS_PANEL_MIN_WIDTH
 from dicomviewer.ui.tool_rail import ToolRail
 from dicomviewer.version import APP_NAME as _APP_NAME
 
 log = get_logger(__name__)
 
 #: Where the File menu's Enable Editing choice is remembered between sessions.
-EDITING_SETTING = "editing_enabled"
+EDITING_SETTING = settings_store.EDITING.key
 
 #: A tag tree this many rows or larger waits FILTER_DEBOUNCE_MS after the last
 #: keystroke before filtering; a smaller one filters as each key is typed.
@@ -87,20 +81,20 @@ FILTER_DEBOUNCE_MS = 150
 #: The layouts the switcher offers, by how many slots each shows, in the
 #: switcher's order (redesign steps 11 and 13): one, two, a 2 by 2 grid, and
 #: one large beside two small. Where the chosen layout is remembered.
-LAYOUTS = (1, 2, 4, 3)
+LAYOUTS = settings_store.LAYOUTS
 LAYOUT_NAMES = {1: "&One Slot", 2: "&Two Slots", 4: "&Four Slots",
                 3: "One &Large, Two Small"}
 LAYOUT_ICONS = {1: "layout-1", 2: "layout-2", 4: "layout-4", 3: "layout-1-2"}
-LAYOUT_SETTING = "slot_layout"
+LAYOUT_SETTING = settings_store.LAYOUT.key
 #: Which side of the slots the tool rail docks on, and whether it is shown.
-LEFT, RIGHT = "left", "right"
-TOOLS_SIDES = (LEFT, RIGHT)
+LEFT, RIGHT = settings_store.LEFT, settings_store.RIGHT
+TOOLS_SIDES = settings_store.TOOLS_SIDES
 TOOLS_SIDE_NAMES = {LEFT: "&Left", RIGHT: "&Right"}
-TOOLS_SIDE_SETTING = "tools_side"
-TOOLS_SHOWN_SETTING = "tools_shown"
+TOOLS_SIDE_SETTING = settings_store.TOOLS_SIDE.key
+TOOLS_SHOWN_SETTING = settings_store.TOOLS_SHOWN.key
 #: The folder chosen in the explorer, and whether the explorer is open.
-EXPLORER_ROOT_SETTING = "explorer_root"
-EXPLORER_SHOWN_SETTING = "explorer_shown"
+EXPLORER_ROOT_SETTING = settings_store.EXPLORER_ROOT.key
+EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 
 class DicomViewerApp(
@@ -137,19 +131,20 @@ class DicomViewerApp(
     def __init__(self):
         super().__init__()
         self.settings = QSettings("DicomViewer", "DicomViewer")
+        #: The settings, typed and checked (SRS-072): every read and write goes
+        #: through it, and a stored layout from an older version is migrated.
+        self.store = settings_store.SettingsStore(self.settings, self)
         # Resolved before anything is built, because what gets built depends on
         # it: with editing off the mutation commands are never created, so
         # there is nothing greyed-out for the user to ask about. Made the
         # session's mode here too, so that the mutation paths, which ask it for
         # themselves, get the answer these menus were built from.
-        stored = (self.settings.value(EDITING_SETTING, type=bool)
-                  if self.settings.contains(EDITING_SETTING) else None)
+        stored = self.store.stored(settings_store.EDITING)
         self._editing_mode = set_editing_mode(
             resolve_editing(session_environment(), stored))
         # Applied before anything is built, so no widget is ever drawn in the
         # platform's own colours first and then repainted.
-        self._theme = themes.theme_named(
-            self.settings.value(themes.THEME_SETTING, themes.DEFAULT_THEME, type=str))
+        self._theme = themes.theme_named(self.store.get(settings_store.THEME))
         themes.apply_theme(QApplication.instance(), self._theme)
         # Sibling DICOM files in the current file's folder, for ◀ ▶ browsing
         self._folder_files: list[str] = []
@@ -199,7 +194,7 @@ class DicomViewerApp(
 
         self._editing_mode = set_editing_mode(
             EditingMode(enabled=enabled, source="menu"))
-        self.settings.setValue(EDITING_SETTING, enabled)
+        self.store.set(settings_store.EDITING, enabled)
         self.editing_action.setChecked(enabled)
         for slot in self.slots:
             slot.set_editable(enabled)
@@ -227,7 +222,7 @@ class DicomViewerApp(
         """
         self._theme = themes.theme_named(theme_id)
         themes.apply_theme(QApplication.instance(), self._theme)
-        self.settings.setValue(themes.THEME_SETTING, self._theme.id)
+        self.store.set(settings_store.THEME, self._theme.id)
         self.theme_actions[self._theme.id].setChecked(True)
         self._show_theme_toggle()
         log.info("Theme: %s", self._theme.name)
@@ -472,7 +467,7 @@ class DicomViewerApp(
         self._watch_clicks(count > 1)
         self.layout_actions[count].setChecked(True)
         if remember:
-            self.settings.setValue(LAYOUT_SETTING, count)
+            self.store.set(settings_store.LAYOUT, count)
 
     def _build_slots(self, count: int):
         """Build the slots up to *count*, as the first two were built."""
@@ -487,12 +482,7 @@ class DicomViewerApp(
             self._restore_slot(slot)
 
     def _restore_layout(self):
-        count = self.settings.value(LAYOUT_SETTING, 1)
-        try:
-            count = int(count)
-        except (TypeError, ValueError):
-            count = 1
-        self.set_slot_layout(count if count in LAYOUTS else 1)
+        self.set_slot_layout(self.store.get(settings_store.LAYOUT))
 
     def activate_slot(self, slot: Slot, reveal: bool = True):
         """Make *slot* the one the strip loads into and the window describes.
@@ -603,14 +593,14 @@ class DicomViewerApp(
         self.tools_side_actions[side].setChecked(True)
         self._show_tools_toggle()
         if remember:
-            self.settings.setValue(TOOLS_SIDE_SETTING, side)
+            self.store.set(settings_store.TOOLS_SIDE, side)
 
     def set_tools_shown(self, shown: bool, remember: bool = True):
         """Show or hide the tool rail. Hidden, the mouse tool stays in force."""
         self.tool_rail.setVisible(bool(shown))
         self.tools_toggle_action.setChecked(bool(shown))
         if remember:
-            self.settings.setValue(TOOLS_SHOWN_SETTING, bool(shown))
+            self.store.set(settings_store.TOOLS_SHOWN, bool(shown))
 
     def _show_tools_toggle(self):
         """The toggle's icon draws the rail on the side it docks on."""
@@ -618,10 +608,8 @@ class DicomViewerApp(
         self.tools_toggle_action.setIcon(icon(name, self._theme["fg"]))
 
     def _restore_tools(self):
-        side = self.settings.value(TOOLS_SIDE_SETTING, RIGHT, type=str)
-        self.set_tools_side(side if side in TOOLS_SIDES else RIGHT, remember=False)
-        self.set_tools_shown(
-            self.settings.value(TOOLS_SHOWN_SETTING, True, type=bool), remember=False)
+        self.set_tools_side(self.store.get(settings_store.TOOLS_SIDE), remember=False)
+        self.set_tools_shown(self.store.get(settings_store.TOOLS_SHOWN), remember=False)
 
     # ── The explorer (step 16) ───────────────────────────────────────────────
 
@@ -643,7 +631,7 @@ class DicomViewerApp(
         if shown:
             self._show_in_explorer()
         if remember:
-            self.settings.setValue(EXPLORER_SHOWN_SETTING, shown)
+            self.store.set(settings_store.EXPLORER_SHOWN, shown)
 
     def choose_explorer_folder(self):
         """Ask for the folder to explore: the one the user gives access to."""
@@ -652,7 +640,7 @@ class DicomViewerApp(
         folder = QFileDialog.getExistingDirectory(self, "Open Folder", start)
         if folder:
             self.explorer.set_root(folder)
-            self.settings.setValue(EXPLORER_ROOT_SETTING, self.explorer.root)
+            self.store.set(settings_store.EXPLORER_ROOT, self.explorer.root)
 
     def _show_in_explorer(self):
         """Highlight the active slot's file; only while the explorer is open."""
@@ -675,11 +663,11 @@ class DicomViewerApp(
         self.pacs_button.setIcon(drawn)
 
     def _restore_explorer(self):
-        root = self.settings.value(EXPLORER_ROOT_SETTING, "", type=str)
+        root = self.store.get(settings_store.EXPLORER_ROOT)
         if root and os.path.isdir(root):
             self.explorer.set_root(root)
         self.set_explorer_shown(
-            self.settings.value(EXPLORER_SHOWN_SETTING, False, type=bool), remember=False)
+            self.store.get(settings_store.EXPLORER_SHOWN), remember=False)
 
     def _on_tool_chosen(self, tool: str):
         """One mouse tool for every slot: what a drag on any image does."""
@@ -724,7 +712,7 @@ class DicomViewerApp(
             confirmed = (self._confirm_discard_if_modified(reload=True) if reload
                          else self._confirm_discard_if_modified())
             if not confirmed:
-                self.settings.setValue(LAYOUT_SETTING, self.slot_layout)
+                self.store.set(settings_store.LAYOUT, self.slot_layout)
                 return False
         if self.slot_layout != layout:
             self.set_slot_layout(layout)
@@ -1196,23 +1184,23 @@ class DicomViewerApp(
         """
         if slot is self.active_slot:
             self.tags_toggle_action.setChecked(state != HIDDEN)
-        self.settings.setValue(slot.setting(TAGS_STATE_SETTING), state)
-        self.settings.setValue(slot.setting(TAGS_SHOWN_SETTING),
-                               slot.tags_dock.shown_state)
+        self.store.set(settings_store.TAGS_STATE.for_slot(slot.letter), state)
+        self.store.set(settings_store.TAGS_SHOWN.for_slot(slot.letter),
+                       slot.tags_dock.shown_state)
         self._save_tags_width(slot)
 
     def _save_tags_width(self, slot: Slot | None = None):
         for slot in [slot] if slot is not None else self.slots:
             if slot.tags_dock.panel_width >= TAGS_PANEL_MIN_WIDTH:
-                self.settings.setValue(slot.setting(TAGS_WIDTH_SETTING),
-                                       slot.tags_dock.panel_width)
+                self.store.set(settings_store.TAGS_WIDTH.for_slot(slot.letter),
+                               slot.tags_dock.panel_width)
 
     def _restore_tags_state(self, slot: Slot):
-        state = self.settings.value(slot.setting(TAGS_STATE_SETTING))
-        if state in STATES:
+        state = self.store.get(settings_store.TAGS_STATE.for_slot(slot.letter))
+        if state is not None:
             slot.tags_dock.restore(
-                state, self.settings.value(slot.setting(TAGS_SHOWN_SETTING)),
-                self.settings.value(slot.setting(TAGS_WIDTH_SETTING)))
+                state, self.store.get(settings_store.TAGS_SHOWN.for_slot(slot.letter)),
+                self.store.get(settings_store.TAGS_WIDTH.for_slot(slot.letter)))
 
     # ── Drag & Drop ───────────────────────────────────────────────────────────
 

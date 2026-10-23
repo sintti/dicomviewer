@@ -7,6 +7,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QMessageBox
 
+from dicomviewer.app import settings_store
 from dicomviewer.app.application import DicomApplication
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.diagnostics import (
@@ -100,22 +101,22 @@ def main():
 
 
 #: Where the path-token key is kept, in the application's settings.
-TOKEN_KEY_SETTING = "diagnostics/token_key"
+TOKEN_KEY_SETTING = settings_store.TOKEN_KEY.key
 
 
 def _install_token_key(settings=None) -> bytes:
     """This installation's path-token key, made on first use and kept."""
     import secrets
 
-    settings = settings or QSettings("DicomViewer", "DicomViewer")
-    stored = settings.value(TOKEN_KEY_SETTING, "", type=str)
+    store = settings_store.SettingsStore(settings or QSettings("DicomViewer", "DicomViewer"))
+    stored = store.get(settings_store.TOKEN_KEY)
     try:
         key = bytes.fromhex(stored)
     except ValueError:
         key = b""
     if len(key) != 32:
         key = secrets.token_bytes(32)
-        settings.setValue(TOKEN_KEY_SETTING, key.hex())
+        store.set(settings_store.TOKEN_KEY, key.hex())
     return key
 
 

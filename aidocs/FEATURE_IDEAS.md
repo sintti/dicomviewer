@@ -126,7 +126,9 @@ an inspector, with editing as the exception.
 
 ## 1. Settings architecture and a settings view
 
-**Status:** Idea
+**Status:** In part — the typed store is
+[SRS-072](requirements/SRS-072-typed-settings-store.md) (1a); the dialog is
+designed (D2) and in the queue
 
 **What.** One typed settings store with defaults, persistence, change
 notification and schema migration — plus a dialog grouping settings by category
