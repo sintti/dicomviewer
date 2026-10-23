@@ -62,3 +62,4 @@ triggering the AC-027-4 fallback. A value such as `"128.0"` therefore becomes
 - AC-027-8 (audit P1 item 12) is verified by TC-IMG-57, TC-IMG-58 and TC-OPEN-29.
 - Related: SRS-026 (interactive control), SRS-024 (photometric interpretation).
 - Amended by [SRS-071](SRS-071-voi-lut-and-actual-size.md): with no window, a VOI LUT Sequence gives the default window (its output range), and an enhanced image's window is read from its functional groups.
+- Amended by [SRS-075](SRS-075-settings-dialog.md): with Initial window set to the full pixel range, a greyscale image opens windowed over its first frame's full range, with no VOI LUT, whatever the file gives.

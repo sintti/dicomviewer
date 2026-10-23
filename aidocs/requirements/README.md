@@ -175,6 +175,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-067](SRS-067-layout-presets.md) | Save a slot layout as a preset and apply it to a study | Implemented |
 | [SRS-072](SRS-072-typed-settings-store.md) | Keep the settings in one typed store | Implemented |
 | [SRS-074](SRS-074-bottom-panel.md) | Show a bottom panel under the slots | Implemented |
+| [SRS-075](SRS-075-settings-dialog.md) | Show the settings in one window | Implemented |
 
 ## Unreachable code
 
@@ -288,6 +289,9 @@ SRS-073 is R6, feature idea 3's private dictionary baseline, filed under
 SRS-074 is R7's shell half, the bottom panel of design D1, filed under
 *Application behaviour* beside the shell (SRS-048) and slots it sits among;
 R7's other half is SRS-046's panel, AC-046-10 to 14.
+SRS-075 is R8, feature idea 1b's settings window (design D2), filed under
+*Application behaviour* beside SRS-072, the store it shows; it amends
+SRS-005, SRS-027, SRS-028, SRS-036 and SRS-042.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -83,6 +83,15 @@ BOTTOM_PANEL_TABS = "bottomPanelTabs"
 TAB_BADGE = "tabBadge"           # the count after a bottom panel tab's name
 PROBLEMS_TABLE = "problemsTable"
 PROBLEMS_FOOTER = "problemsFooter"
+SETTINGS_DIALOG = "settingsDialog"       # the Settings window (D2)
+SETTINGS_SEARCH = "settingsSearch"
+SETTINGS_CATEGORIES = "settingsCategories"
+SETTINGS_PAGE = "settingsPage"
+SETTINGS_TITLE = "settingsTitle"
+SETTINGS_ROW = "settingsRow"             # [changed="true"]: the accent bar
+SETTINGS_LABEL = "settingsLabel"
+SETTINGS_DESCRIPTION = "settingsDescription"
+SETTINGS_FOOTER = "settingsFooter"
 
 
 @dataclass(frozen=True)
@@ -478,6 +487,33 @@ QLabel#{PROBLEMS_FOOTER} {{
     background: {t['editor-bg']}; color: {t['fg-muted']}; font-size: 12px;
     border-top: 1px solid {t['border']}; padding: 4px 12px;
 }}
+
+QDialog#{SETTINGS_DIALOG} {{ background: {t['editor-bg']}; }}
+QFrame#{SETTINGS_SEARCH}, QFrame#{SETTINGS_FOOTER} {{
+    background: {t['chrome-bg']}; border: none;
+}}
+QFrame#{SETTINGS_SEARCH} {{ border-bottom: 1px solid {t['border']}; }}
+QFrame#{SETTINGS_FOOTER} {{ border-top: 1px solid {t['border']}; }}
+QListWidget#{SETTINGS_CATEGORIES} {{
+    background: {t['chrome-bg']}; color: {t['fg']}; border: none;
+    border-right: 1px solid {t['border']}; outline: none;
+}}
+QListWidget#{SETTINGS_CATEGORIES}::item {{ border: none; border-left: 2px solid transparent; }}
+QListWidget#{SETTINGS_CATEGORIES}::item:hover {{ background: {t['hover']}; }}
+QListWidget#{SETTINGS_CATEGORIES}::item:selected {{
+    background: {t['selection']}; color: {t['fg-strong']};
+    border-left: 2px solid {t['accent']};
+}}
+QListWidget#{SETTINGS_CATEGORIES} QLabel {{ background: transparent; }}
+QScrollArea#{SETTINGS_PAGE}, QWidget#{SETTINGS_PAGE} {{ background: {t['editor-bg']}; }}
+QLabel#{SETTINGS_TITLE} {{ color: {t['fg-strong']}; font-size: 15px; font-weight: 600; }}
+QFrame#{SETTINGS_ROW} {{
+    background: transparent; border: none; border-bottom: 1px solid {t['border']};
+    border-left: 2px solid transparent;
+}}
+QFrame#{SETTINGS_ROW}[changed="true"] {{ border-left: 2px solid {t['accent']}; }}
+QLabel#{SETTINGS_LABEL} {{ color: {t['fg-strong']}; }}
+QLabel#{SETTINGS_DESCRIPTION} {{ color: {t['fg-muted']}; font-size: 12px; }}
 
 QFrame#{HEADER_STRIP} {{
     background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};

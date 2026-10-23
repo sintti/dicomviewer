@@ -110,6 +110,10 @@ sees it.
 - Presented by `dicomviewer.ui.problems_dialog.ProblemsDialog`, opened from
   `DicomViewerApp.show_problems_dialog` with the context
   `DicomViewerApp._dataset_context` holds for the open file.
+- Amended by [SRS-075](SRS-075-settings-dialog.md): log detail and paths in
+  the log are also settings, applied at once and at start;
+  `DICOMVIEWER_LOG_LEVEL` and `DICOMVIEWER_LOG_PATHS`, when set, decide over
+  them for the session.
 
 ## Notes
 

@@ -37,3 +37,4 @@ preserving aspect ratio keeps measurements visually proportionate.
 - Implemented by `DicomImagePanel._update_display` and `DicomImagePanel.resizeEvent`.
 - Scaling is applied to the rendered pixmap for display only; the underlying frame data is unmodified.
 - Amended by [SRS-071](SRS-071-voi-lut-and-actual-size.md): View › Actual Size shows the image one image pixel to one screen point instead, and View › Fit to Window fits it again.
+- Amended by [SRS-075](SRS-075-settings-dialog.md): with Image size on open set to actual size, an image opens at actual size rather than fitted.

@@ -11,7 +11,10 @@ from dicomviewer.ui.plain_text import plain_tooltip
 class RecentFilesMixin:
     """Reads, updates and renders the recent-files menu."""
 
-    MAX_RECENT = 10
+    @property
+    def recent_limit(self) -> int:
+        """How many recent files are kept (the settings dialog's General)."""
+        return self.store.get(settings_store.RECENT_LIMIT)
 
     def _get_recent(self) -> list[str]:
         return self.store.get(settings_store.RECENT_FILES)
@@ -24,7 +27,7 @@ class RecentFilesMixin:
         # Not checked against the disk here: a missing entry is dropped when it
         # is chosen (_forget_recent), so a path on a disconnected share cannot
         # stall every open.
-        self.store.set(settings_store.RECENT_FILES, recent[:self.MAX_RECENT])
+        self.store.set(settings_store.RECENT_FILES, recent[:self.recent_limit])
         self._update_recent_menu()
 
     def _forget_recent(self, path: str):
@@ -33,6 +36,13 @@ class RecentFilesMixin:
         if path in recent:
             recent.remove(path)
             self.store.set(settings_store.RECENT_FILES, recent)
+            self._update_recent_menu()
+
+    def _trim_recent(self):
+        """Keep no more than the limit, after the limit was lowered."""
+        recent = self._get_recent()
+        if len(recent) > self.recent_limit:
+            self.store.set(settings_store.RECENT_FILES, recent[:self.recent_limit])
             self._update_recent_menu()
 
     def _clear_recent(self):
