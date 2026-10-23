@@ -4,9 +4,8 @@ Feature 18, the "generalise the sector wheels" bullet. Canvas board: **D8 ·
 Sector layouts, ETDRS first (18)**. Thickness maps stay with item 4;
 laterality in the header strip is already done (SRS-040).
 
-> **Open with Erkka:** whether figures mirror for the left eye. This brief
-> uses the recommended answer (fundus view, below) and will be updated if the
-> answer differs.
+> **Decided by Erkka, 2026-10-23:** figures mirror for the left eye (the
+> fundus view, below).
 
 ## Layout definitions
 
@@ -65,7 +64,7 @@ centre subfield has a dashed outline in `overlay-fg`, as the value read most
 often. Full names: Centre (CST), Inner superior/nasal/inferior/temporal, Outer
 superior/nasal/inferior/temporal. Missing values show "n/a", as SRS-020 allows.
 
-**Orientation (recommended, pending).** `fundus` layouts are drawn as in a
+**Orientation.** `fundus` layouts are drawn as in a
 fundus image: nasal toward the optic disc, so on the right for OD and on the
 left for OS. This applies to RNFL-12 and Macula-6 too, which today always put
 nasal on the right. With no laterality: nasal on the right, and the badge says
@@ -90,7 +89,7 @@ Report)."
 | AC-2 | An ETDRS grid in a Macular Grid Thickness and Volume Report is detected and drawn with its nine subfield values, centre point thickness and volume when present. |
 | AC-3 | Each card shows layout, quantity, unit, eye (or "Eye not recorded") and source. |
 | AC-4 | Every value shown in a figure is also in the card's table, with full subfield names. |
-| AC-5 | Figures with `fundus` orientation put nasal toward the disc for the recorded eye (pending the decision); with no laterality, nasal is on the right. |
+| AC-5 | Figures with `fundus` orientation put nasal toward the disc for the recorded eye; with no laterality, nasal is on the right. |
 | AC-6 | Values from writable sources are editable from the figure and the table in an editing session; SR-sourced values are read-only and say so. |
 | AC-7 | A file with no sector data says which layouts and sources were looked for. |
 

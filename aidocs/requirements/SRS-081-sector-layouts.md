@@ -137,11 +137,10 @@ and SRS-033 (an ETDRS report counts as sector data).
 
 **Readings of the design.**
 
-- **Mirroring for the left eye.** This is still to be decided by the product
-  owner. D8's recommended answer, the fundus view, is built for now. The
-  choice is made in one place, `MIRROR_LEFT_EYE` with `nasal_on_right` in
-  `sectors/layouts.py`. Setting it to `False` keeps nasal on the right for
-  both eyes and changes nothing else.
+- **Mirroring for the left eye.** Decided by Erkka on 2026-10-23: a left
+  eye's figure is mirrored, D8's recommended fundus view. The choice is made
+  in one place, `MIRROR_LEFT_EYE` with `nasal_on_right` in
+  `sectors/layouts.py`.
 - The brief's `rings_mm` is "the outer radius of each ring" with the values
   1, 3 and 6. Those are the ETDRS circles' diameters. Here `rings` gives the
   drawn radii as shares of the figure's, and `rings_mm` the diameters for the
