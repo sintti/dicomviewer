@@ -440,8 +440,12 @@ class PacsPage(QWidget):
         self.open_all_button.clicked.connect(
             lambda: self.selected and self.series
             and self.open_series_requested.emit(self.selected, self.series[:MAX_OPEN]))
+        # Its menu, of the layout presets, is the window's (step 23).
+        self.preset_button = QPushButton("Open with a layout preset")
+        self.preset_button.setFixedHeight(32)
         actions.addWidget(self.open_study_button)
         actions.addWidget(self.open_all_button)
+        actions.addWidget(self.preset_button)
         layout.addWidget(self.detail_actions)
         self.show_study(None)
         return self.details
