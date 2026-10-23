@@ -406,6 +406,86 @@ def ds_topcon(kind):
     raise ValueError(f"unknown ds_topcon kind: {kind!r}")
 
 
+# ── Macular Grid Thickness and Volume Report (TID 2100) ──────────────────────
+
+#: Subfield codes in ETDRS-9 order (C, IS, IN, II, IT, OS, ON, OI, OT).
+ETDRS_CODES = ["57109-1", "57110-9", "57111-7", "57112-5", "57113-3",
+               "57114-1", "57115-8", "57116-6", "57117-4"]
+ETDRS_VALUES = [262.0, 320.0, 318.0, 315.0, 305.0, 280.0, 295.0, 270.0, 265.0]
+
+
+def _code_item(value, scheme, meaning):
+    item = Dataset()
+    item.CodeValue = value
+    item.CodingSchemeDesignator = scheme
+    item.CodeMeaning = meaning
+    return item
+
+
+def _num(code, value, unit="um"):
+    item = Dataset()
+    item.RelationshipType = "CONTAINS"
+    item.ValueType = "NUM"
+    item.ConceptNameCodeSequence = Sequence([_code_item(code, "LN", code)])
+    if value is not None:
+        measured = Dataset()
+        measured.NumericValue = str(value)
+        measured.MeasurementUnitsCodeSequence = Sequence([_code_item(unit, "UCUM", unit)])
+        item.MeasuredValueSequence = Sequence([measured])
+    else:
+        item.MeasuredValueSequence = Sequence([])
+    return item
+
+
+def etdrs_measurement(eye="R", values=None, centre_point=258.0, volume=8.61,
+                      laterality_scheme="SCT"):
+    """A TID 2101 container: Finding Site (Eye) with its Laterality, the nine
+    subfields, the centre point thickness and the total volume."""
+    values = ETDRS_VALUES if values is None else values
+    eyes = {"SCT": {"R": "24028007", "L": "7771000"}, "SRT": {"R": "G-A100", "L": "G-A101"}}
+    names = {"SCT": "272741003", "SRT": "G-C171"}
+    laterality = Dataset()
+    laterality.RelationshipType = "HAS CONCEPT MOD"
+    laterality.ValueType = "CODE"
+    laterality.ConceptNameCodeSequence = Sequence([
+        _code_item(names[laterality_scheme], laterality_scheme, "Laterality")])
+    laterality.ConceptCodeSequence = Sequence([
+        _code_item(eyes[laterality_scheme][eye], laterality_scheme,
+                   "Right" if eye == "R" else "Left")])
+    site = Dataset()
+    site.RelationshipType = "HAS CONCEPT MOD"
+    site.ValueType = "CODE"
+    site.ConceptNameCodeSequence = Sequence([_code_item("363698007", "SCT", "Finding Site")])
+    site.ConceptCodeSequence = Sequence([_code_item("81745001", "SCT", "Eye")])
+    site.ContentSequence = Sequence([laterality])
+    container = Dataset()
+    container.RelationshipType = "CONTAINS"
+    container.ValueType = "CONTAINER"
+    container.ConceptNameCodeSequence = Sequence([_code_item("121070", "DCM", "Findings")])
+    items = [site] + [_num(code, value) for code, value in zip(ETDRS_CODES, values)]
+    if centre_point is not None:
+        items.append(_num("57108-3", centre_point))
+    if volume is not None:
+        items.append(_num("57118-2", volume, "mm3"))
+    container.ContentSequence = Sequence(items)
+    return container
+
+
+def ds_etdrs_report(*measurements):
+    """A Macular Grid Thickness and Volume Report holding *measurements*
+    (a right eye's by default)."""
+    ds = ds_min()
+    ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.88.33"     # Comprehensive SR
+    if getattr(ds, "file_meta", None) is not None:
+        ds.file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+    ds.Modality = "SR"
+    ds.ValueType = "CONTAINER"
+    ds.ConceptNameCodeSequence = Sequence([
+        _code_item("111690", "DCM", "Macular Grid Thickness and Volume Report")])
+    ds.ContentSequence = Sequence(list(measurements) or [etdrs_measurement()])
+    return ds
+
+
 # ── Encapsulated PDF ──────────────────────────────────────────────────────────
 
 def _minimal_pdf(pages=1):

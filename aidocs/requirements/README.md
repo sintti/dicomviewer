@@ -126,6 +126,7 @@ a session may not be one.
 | [SRS-031](SRS-031-detect-and-display-macula-6-sectors.md) | Detect and display Macula-6 sector data | Implemented |
 | [SRS-032](SRS-032-edit-sector-value-by-clicking-wheel.md) | Edit a sector value by clicking the wheel | Deviation |
 | [SRS-033](SRS-033-select-initial-tab-by-content.md) | Select the initial right-hand tab by content | Implemented |
+| [SRS-081](SRS-081-sector-layouts.md) | Draw sector values from layout definitions, ETDRS first | Implemented |
 
 ### Saving
 
@@ -310,6 +311,9 @@ it amends SRS-049, SRS-061 and SRS-067.
 SRS-080 is R13, feature idea 11's undo, redo and Changes tab (design D7),
 filed under *Tag editing* beside SRS-022, the modified state it now derives;
 it amends SRS-009, SRS-022, SRS-032, SRS-043, SRS-048 and SRS-074.
+SRS-081 is R14, feature idea 18's sector layouts and the ETDRS grid (design
+D8), filed under *Sector analysis* beside the wheels it generalises; it
+amends SRS-030, SRS-031, SRS-032 and SRS-033.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

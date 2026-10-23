@@ -1,77 +1,159 @@
-"""Sector wheel widgets: the shared painting base and the two layouts."""
+"""Sector figures, each drawn from a layout definition (D8, SRS-081).
+
+One widget draws every layout -- rings, sectors, labels and values -- from a
+:class:`~dicomviewer.sectors.layouts.Layout`. ``RNFL12Widget`` and
+``Macula6Widget`` are that widget with the two Topcon layouts, as the wheels
+of SRS-030 to 032 always were.
+"""
 
 import math
 
-from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from dicomviewer.sectors.layouts import (
+    MACULA_6, RNFL_12, Layout, ring_radii, sector_at, shown_deg,
+)
+from dicomviewer.ui import theme as themes
 
-class SectorWheel(QWidget):
-    """Base class for sector wheel widgets."""
+#: Room around a framed figure for the S / I / N / T letters outside it.
+COMPASS_MARGIN = 18
 
-    TITLE = ""
-    N = 0
+
+class SectorFigure(QWidget):
+    """A layout's figure: click a sector to edit it, where the panel allows."""
+
+    LAYOUT: Layout | None = None
     SECTOR_COLOR = QColor(62, 98, 132)
     SECTOR_EMPTY_COLOR = QColor(45, 45, 45)
+    CENTRE_COLOR = QColor(42, 42, 42)
 
-    sector_clicked = Signal(int)   # emits sector index on left-click
+    sector_clicked = Signal(int)   # emits the value index on left-click
+    #: After the values or the total change.
+    changed = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, layout: Layout | None = None, parent=None):
         super().__init__(parent)
+        self.layout_def = layout or self.LAYOUT
+        self.N = self.layout_def.count
+        self.TITLE = self.layout_def.title
         self._values: list = [None] * self.N
-        self._total: float | None = None
+        self._total: float | str | None = None
+        self._labels: list[str] = list(self.layout_def.labels)
         self._editable = True
+        #: Nasal on the left: a left eye's fundus figure (D8).
+        self._mirrored = False
+        #: In a card: no title of its own, and the S / I / N / T letters.
+        self._framed = False
         self.setMinimumSize(160, 180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
+    # ── State ────────────────────────────────────────────────────────────────
+
     def set_editable(self, editable: bool):
         """Whether clicking a sector offers to change it.
 
-        The cursor goes with the gesture: a pointing hand over a wheel that
+        The cursor goes with the gesture: a pointing hand over a figure that
         cannot be edited advertises an action the session does not have.
         """
         self._editable = editable
         self.setCursor(Qt.CursorShape.PointingHandCursor if editable
                        else Qt.CursorShape.ArrowCursor)
 
+    def set_framed(self, framed: bool):
+        """Drawn in a card: the card's header names it, and the letters
+        outside the figure say which side is which."""
+        self._framed = framed
+        self.update()
+
+    def set_mirrored(self, mirrored: bool):
+        """Nasal on the left, as a left eye's fundus image has it."""
+        self._mirrored = mirrored
+        self.update()
+
+    @property
+    def mirrored(self) -> bool:
+        return self._mirrored
+
+    def sector_label(self, index: int) -> str:
+        """The label of sector *index*, or its number when it has none."""
+        if 0 <= index < len(self._labels) and self._labels[index]:
+            return self._labels[index]
+        return str(index)
+
     def value(self, index: int):
         """The value shown in sector *index*: a float, the n/a marker, or None."""
         return self._values[index] if 0 <= index < len(self._values) else None
 
     def values(self) -> list:
-        """A copy of every sector's value, in wheel order."""
+        """A copy of every sector's value, in layout order."""
         return list(self._values)
+
+    def total(self):
+        return self._total
 
     def set_values(self, values: list):
         self._values = list(values[: self.N])
         while len(self._values) < self.N:
             self._values.append(None)
         self.update()
+        self.changed.emit()
 
     def set_total(self, value: float | None):
         self._total = value
         self.update()
+        self.changed.emit()
 
     def clear(self):
         self._values = [None] * self.N
         self._total = None
         self.update()
+        self.changed.emit()
+
+    # ── Geometry ─────────────────────────────────────────────────────────────
+
+    def _geometry(self):
+        """Return (cx, cy, r, title_h) for the current widget size."""
+        if self._framed:
+            m = COMPASS_MARGIN
+            side = min(self.width(), self.height()) - m * 2
+            return self.width() // 2, self.height() // 2, max(side, 0) // 2, 0
+        title_h = 20
+        m = 8
+        side = min(self.width() - m * 2, self.height() - m * 2 - title_h)
+        r = side // 2
+        return self.width() // 2, title_h + m + r, r, title_h
 
     def _color(self, i: int) -> QColor:
         v = self._values[i] if i < len(self._values) else None
         return self.SECTOR_COLOR if v is not None else self.SECTOR_EMPTY_COLOR
 
-    def _geometry(self):
-        """Return (cx, cy, r, title_h) for the current widget size."""
-        title_h = 20
-        m = 8
-        side = min(self.width() - m * 2, self.height() - m * 2 - title_h)
-        r = side // 2
-        cx = self.width() // 2
-        cy = title_h + m + r
-        return cx, cy, r, title_h
+    def _fill(self, i: int) -> QColor:
+        """One neutral fill per ring, lighter toward the centre."""
+        color = self._color(i)
+        if color == self.SECTOR_EMPTY_COLOR:
+            return color
+        rings = len(self.layout_def.rings)
+        return color.lighter(100 + 14 * (rings - 1 - self.layout_def.ring_of(i)))
+
+    def _qt_deg(self, clock: float) -> float:
+        """A clockwise-from-12 angle as Qt's counter-clockwise-from-3 one, drawn."""
+        return 90 - shown_deg(clock, self._mirrored)
+
+    def mousePressEvent(self, event):
+        if not self._editable or event.button() != Qt.MouseButton.LeftButton:
+            return
+        cx, cy, r, _ = self._geometry()
+        if r <= 0:
+            return
+        index = sector_at(self.layout_def, event.position().x() - cx,
+                          event.position().y() - cy, r, self._mirrored)
+        if index is not None:
+            self.sector_clicked.emit(index)
+
+    # ── Painting ─────────────────────────────────────────────────────────────
 
     def _draw_title(self, p: QPainter, w: int, title_h: int):
         p.setPen(QColor(190, 190, 190))
@@ -91,224 +173,159 @@ class SectorWheel(QWidget):
         fm = p.fontMetrics()
         tw = fm.horizontalAdvance(text)
         th = fm.height()
-        p.drawText(
-            QRectF(tx - tw / 2 - 2, ty - th / 2, tw + 4, th),
-            Qt.AlignmentFlag.AlignCenter,
-            text,
-        )
+        p.drawText(QRectF(tx - tw / 2 - 2, ty - th / 2, tw + 4, th),
+                   Qt.AlignmentFlag.AlignCenter, text)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cx, cy, r, th = self._geometry()
+        if not self._framed:
+            self._draw_title(p, self.width(), th)
+        if r < 10:
+            p.end()
+            return
+        layout = self.layout_def
+        radii = ring_radii(layout, r)
+        self._draw_rings(p, cx, cy, radii)
+        if layout.centre == "total" and layout.sectors[0] == 0 and self._total is not None:
+            self._draw_centre_total(p, cx, cy, radii[0])
+        if r >= 30:
+            self._draw_texts(p, cx, cy, r, radii)
+            if self._framed:
+                self._draw_compass(p, cx, cy, r)
+        p.end()
+
+    def _draw_rings(self, p: QPainter, cx: int, cy: int, radii: list):
+        layout = self.layout_def
+        lines = QPen(QColor(0, 0, 0))
+        lines.setWidthF(1.2)
+        for ring in reversed(range(len(radii))):
+            rr = radii[ring]
+            rect = QRectF(cx - rr, cy - rr, rr * 2, rr * 2)
+            n = layout.sectors[ring]
+            first = layout.first_of(ring)
+            if n == 0:
+                p.setBrush(QBrush(self.CENTRE_COLOR))
+                p.setPen(QPen(QColor(200, 200, 200, 160), 0.8))
+                p.drawEllipse(rect)
+                continue
+            p.setPen(Qt.PenStyle.NoPen)
+            if n == 1:
+                p.setBrush(QBrush(self._fill(first)))
+                p.drawEllipse(rect)
+            else:
+                sweep = 1 if self._mirrored else -1
+                for i in range(first, first + n):
+                    start, width = layout.span(i)
+                    p.setBrush(QBrush(self._fill(i)))
+                    p.drawPie(rect, int(self._qt_deg(start) * 16), int(sweep * width * 16))
+                inner = radii[ring - 1] if ring > 0 else 0
+                p.setPen(lines)
+                for i in range(first, first + n):
+                    a = math.radians(self._qt_deg(layout.span(i)[0]))
+                    p.drawLine(int(cx + inner * math.cos(a)), int(cy - inner * math.sin(a)),
+                               int(cx + rr * math.cos(a)), int(cy - rr * math.sin(a)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(120, 120, 120) if ring == len(radii) - 1 else lines.color(),
+                          1 if ring == len(radii) - 1 else 1.2))
+            p.drawEllipse(rect)
+        if layout.sectors[0] == 1:
+            # The centre subfield is the value read most often (D8).
+            dashed = QPen(themes.color("overlay-fg"), 1, Qt.PenStyle.DashLine)
+            p.setPen(dashed)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            rr = radii[0]
+            p.drawEllipse(QRectF(cx - rr, cy - rr, rr * 2, rr * 2))
+
+    def _draw_centre_total(self, p: QPainter, cx: int, cy: int, ir: float):
+        ft = QFont()
+        ft.setPixelSize(max(6, int(ir) * 2 // 3))
+        ft.setBold(True)
+        p.setFont(ft)
+        p.setPen(QColor(220, 220, 220))
+        total = self._total
+        text = f"{total:.0f}" if isinstance(total, (int, float)) else str(total)
+        p.drawText(QRectF(cx - ir, cy - ir, ir * 2, ir * 2), Qt.AlignmentFlag.AlignCenter, text)
+
+    def _draw_texts(self, p: QPainter, cx: int, cy: int, r: int, radii: list):
+        layout = self.layout_def
+        label_font = QFont()
+        label_font.setPixelSize(max(6, r // layout.label_px))
+        label_font.setBold(True)
+        value_font = QFont()
+        value_font.setPixelSize(max(7, r // layout.value_px))
+        for i in range(self.N):
+            ring = layout.ring_of(i)
+            whole = layout.sectors[ring] == 1
+            angle = self._qt_deg(layout.centre_deg(i))
+            if layout.label_frac is not None and self._labels[i] and not whole:
+                p.setFont(label_font)
+                self._draw_label(p, cx, cy, r, layout.label_frac, angle,
+                                 self._labels[i], QColor(255, 255, 255, 210))
+            text = layout.format(self._values[i])
+            if not text:
+                continue
+            if whole:
+                frac = 0.0
+            elif layout.value_frac is not None:
+                frac = layout.value_frac
+            else:
+                inner = radii[ring - 1] if ring > 0 else 0
+                frac = (inner + radii[ring]) / 2 / r
+            p.setFont(value_font)
+            self._draw_label(p, cx, cy, r, frac, angle, text, QColor(255, 255, 255))
+
+    def _draw_compass(self, p: QPainter, cx: int, cy: int, r: int):
+        """S / I / N / T outside the outer ring; nasal where the eye puts it."""
+        font = QFont()
+        font.setPixelSize(10)
+        font.setBold(True)
+        p.setFont(font)
+        nasal, temporal = ("T", "N") if self._mirrored else ("N", "T")
+        frac = (r + COMPASS_MARGIN / 2) / r
+        for text, angle in (("S", 90), ("I", 270), (nasal, 0), (temporal, 180)):
+            self._draw_label(p, cx, cy, r, frac, angle, text, QColor(190, 190, 190))
 
 
-class RNFL12Widget(SectorWheel):
+#: The base every figure shares, as SRS-030 to 032 name it.
+SectorWheel = SectorFigure
+
+
+class RNFL12Widget(SectorFigure):
     """12-sector RNFL thickness wheel (clock-face, CW from 12 o'clock).
 
-    Sector order (sector 0 = 12→1 o'clock, clockwise):
+    Sector order (sector 0 = 12 o'clock, clockwise for a right eye):
         S, SN, NS, N, NI, IN, I, IT, TI, T, TS, ST
     Matches Topcon TSNIT JSON keys 12_S … 12_ST.
     """
 
-    TITLE = "RNFL-12"
-    N = 12
-    # Abbreviated anatomical labels, clockwise from 12 o'clock
-    SECTOR_LABELS = ["S", "SN", "NS", "N", "NI", "IN", "I", "IT", "TI", "T", "TS", "ST"]
+    LAYOUT = RNFL_12
+    TITLE = RNFL_12.title
+    N = RNFL_12.count
+    SECTOR_LABELS = list(RNFL_12.labels)
 
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self._sector_labels: list[str] = list(self.SECTOR_LABELS)
-
-    def sector_label(self, index: int) -> str:
-        """The label drawn in sector *index*, or its number when it has none."""
-        if 0 <= index < len(self._sector_labels):
-            return self._sector_labels[index]
-        return str(index)
+        super().__init__(self.LAYOUT, parent)
 
     def set_sector_labels(self, labels: list[str]):
-        self._sector_labels = list(labels[: self.N])
-        while len(self._sector_labels) < self.N:
-            self._sector_labels.append("")
+        self._labels = list(labels[: self.N])
+        while len(self._labels) < self.N:
+            self._labels.append("")
         self.update()
 
     def clear(self):
+        self._labels = list(self.SECTOR_LABELS)
         super().clear()
-        self._sector_labels = list(self.SECTOR_LABELS)
-
-    def mousePressEvent(self, event):
-        if not self._editable or event.button() != Qt.MouseButton.LeftButton:
-            return
-        cx, cy, r, _ = self._geometry()
-        dx = event.position().x() - cx
-        dy = event.position().y() - cy
-        if math.hypot(dx, dy) > r:
-            return
-        # atan2(-dy, dx) gives Qt CCW angle from 3 o'clock; convert to CW from top
-        clock = (90 - math.degrees(math.atan2(-dy, dx)) + 360) % 360
-        # Sectors are centred at hour positions; boundaries at half-hours (+15° offset)
-        self.sector_clicked.emit(int((clock + 15) / 30) % self.N)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        cx, cy, r, th = self._geometry()
-        self._draw_title(p, self.width(), th)
-
-        if r < 10:
-            p.end()
-            return
-
-        rect = QRectF(cx - r, cy - r, r * 2, r * 2)
-
-        # Draw 12 pie sectors, each centred on its clock-hour position.
-        # Offset +15° (CCW) so sector boundaries fall at half-hour marks.
-        # e.g. I is centred at 6 o'clock → spans 5:30–6:30.
-        for i in range(self.N):
-            start_16 = int((105 - i * 30) * 16)  # Qt CCW from 3 o'clock
-            span_16 = int(-30 * 16)               # negative = clockwise
-            p.setBrush(QBrush(self._color(i)))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.drawPie(rect.toRect(), start_16, span_16)
-
-        # Dividing lines at half-hour marks
-        pen = QPen(QColor(255, 255, 255, 140))
-        pen.setWidthF(0.8)
-        p.setPen(pen)
-        for i in range(self.N):
-            a = math.radians(105 - i * 30)
-            p.drawLine(cx, cy, int(cx + r * math.cos(a)), int(cy - r * math.sin(a)))
-
-        # Outer ring
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(120, 120, 120), 1))
-        p.drawEllipse(rect)
-
-        if r >= 30:
-            for i in range(self.N):
-                center_deg = 90 - i * 30  # sector centre = exact hour position
-
-                # Sector label near outer edge
-                lbl_name = self._sector_labels[i] if i < len(self._sector_labels) else ""
-                if lbl_name:
-                    fn = QFont()
-                    fn.setPixelSize(max(5, r // 11))
-                    fn.setBold(True)
-                    p.setFont(fn)
-                    self._draw_label(p, cx, cy, r, 0.80, center_deg,
-                                     lbl_name, QColor(255, 255, 255, 200))
-
-                # Numeric value at mid-radius
-                v = self._values[i] if i < len(self._values) else None
-                if v is not None:
-                    fv = QFont()
-                    fv.setPixelSize(max(7, r // 8))
-                    p.setFont(fv)
-                    vlbl = f"{v:.0f}" if isinstance(v, (int, float)) else str(v)
-                    self._draw_label(p, cx, cy, r, 0.56, center_deg,
-                                     vlbl, QColor(255, 255, 255))
-
-        p.end()
 
 
-class Macula6Widget(SectorWheel):
-    """6-sector Macula GCL wheel with S/NS/NI/I/TI/TS labels and fovea circle."""
+class Macula6Widget(SectorFigure):
+    """6-sector Macula wheel with S/NS/NI/I/TI/TS labels and the fovea circle."""
 
-    TITLE = "Macula-6"
-    N = 6
-    LABELS = ["S", "NS", "NI", "I", "TI", "TS"]
-    # (Qt startAngle °, spanAngle °) — CCW from 3 o'clock, positive = CCW
-    SECTORS = [
-        (60, 60),   # S   — 11→1 o'clock
-        (0, 60),    # NS  — 1→3 o'clock
-        (300, 60),  # NI  — 3→5 o'clock
-        (240, 60),  # I   — 5→7 o'clock
-        (180, 60),  # TI  — 7→9 o'clock
-        (120, 60),  # TS  — 9→11 o'clock
-    ]
-    # Centre angle for each sector label (Qt CCW degrees)
-    LABEL_ANG = [90, 30, 330, 270, 210, 150]
+    LAYOUT = MACULA_6
+    TITLE = MACULA_6.title
+    N = MACULA_6.count
+    LABELS = list(MACULA_6.labels)
 
-    def mousePressEvent(self, event):
-        if not self._editable or event.button() != Qt.MouseButton.LeftButton:
-            return
-        cx, cy, r, _ = self._geometry()
-        ir = max(6, int(r * 0.20))
-        dx = event.position().x() - cx
-        dy = event.position().y() - cy
-        d = math.hypot(dx, dy)
-        if d > r or d <= ir:   # outside ring or inside fovea
-            return
-        clock = (90 - math.degrees(math.atan2(-dy, dx)) + 360) % 360
-        # Sector boundaries at 30°, 90°, 150°, 210°, 270°, 330° CW from top
-        self.sector_clicked.emit(int((clock + 30) / 60) % self.N)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        cx, cy, r, th = self._geometry()
-        self._draw_title(p, self.width(), th)
-
-        if r < 10:
-            p.end()
-            return
-
-        rect = QRectF(cx - r, cy - r, r * 2, r * 2)
-
-        # Sectors
-        for i, (start, span) in enumerate(self.SECTORS):
-            p.setBrush(QBrush(self._color(i)))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.drawPie(rect.toRect(), start * 16, span * 16)
-
-        # Dividing lines at sector boundaries
-        pen = QPen(QColor(255, 255, 255, 140))
-        pen.setWidthF(0.8)
-        p.setPen(pen)
-        for start, _ in self.SECTORS:
-            a = math.radians(start)
-            p.drawLine(cx, cy, int(cx + r * math.cos(a)), int(cy - r * math.sin(a)))
-
-        # Outer ring
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(120, 120, 120), 1))
-        p.drawEllipse(rect)
-
-        # Inner fovea circle (~17 % of r, matching SVG ratio 5/29)
-        ir = max(6, int(r * 0.20))
-        inner_rect = QRectF(cx - ir, cy - ir, ir * 2, ir * 2)
-        p.setBrush(QBrush(QColor(42, 42, 42)))
-        p.setPen(QPen(QColor(200, 200, 200, 160), 0.8))
-        p.drawEllipse(inner_rect)
-
-        # Total value inside fovea circle
-        if self._total is not None:
-            ft = QFont()
-            ft.setPixelSize(max(6, ir * 2 // 3))
-            ft.setBold(True)
-            p.setFont(ft)
-            p.setPen(QColor(220, 220, 220))
-            tlbl = f"{self._total:.0f}" if isinstance(self._total, (int, float)) else str(self._total)
-            p.drawText(
-                QRectF(cx - ir, cy - ir, ir * 2, ir * 2),
-                Qt.AlignmentFlag.AlignCenter,
-                tlbl,
-            )
-
-        if r >= 30:
-            for i, la in enumerate(self.LABEL_ANG):
-                # Sector abbreviation near outer edge
-                fn = QFont()
-                fn.setPixelSize(max(6, r // 9))
-                fn.setBold(True)
-                p.setFont(fn)
-                self._draw_label(p, cx, cy, r, 0.76, la,
-                                 self.LABELS[i], QColor(255, 255, 255, 220))
-
-                # Value between label and fovea
-                v = self._values[i] if i < len(self._values) else None
-                if v is not None:
-                    fv = QFont()
-                    fv.setPixelSize(max(7, r // 7))
-                    p.setFont(fv)
-                    vlbl = f"{v:.1f}" if isinstance(v, float) else str(v)
-                    self._draw_label(p, cx, cy, r, 0.50, la, vlbl, QColor(255, 255, 255))
-
-        p.end()
+    def __init__(self, parent=None):
+        super().__init__(self.LAYOUT, parent)
