@@ -71,3 +71,7 @@ folds it.
   `app/folder_nav.py`; the `rail-fg` and `rail-fg-on` tokens and explorer
   rules in `ui/theme.py`; and the `files`, `folder`, `file`, `refresh`,
   chevron and `panel-explorer` icons in `ui/icons.py`.
+
+Amended by SRS-079 (R12, design D6): the heading gains Folders and Studies
+toggles before Refresh, and Refresh reads the headers again while Studies is
+shown.

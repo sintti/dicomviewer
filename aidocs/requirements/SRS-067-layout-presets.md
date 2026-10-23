@@ -76,3 +76,7 @@ deletes a preset by name.
   `app/presets.py`; the menu entries and title bar button in
   `app/window.py`; `PacsPage.preset_button` in `ui/pacs.py`; and the
   `layout-preset` icon in `ui/icons.py`.
+
+Amended by SRS-079 (R12, design D6): applied on the viewer to a study the
+explorer's Studies view has grouped, a preset takes the study's series from
+that grouping, subfolders included.

@@ -215,7 +215,7 @@ class ProblemsMixin:
         slot.refresh_header()
         if slot is self.active_slot:
             self._describe_findings()
-        self._differences_changed()     # either file of the pair (D5)
+        self._differences_changed(slot)     # either file of the pair (D5)
 
     def _describe_findings(self):
         """The status bar's counts, the Problems tab and the panel's context,

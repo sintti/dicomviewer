@@ -110,13 +110,20 @@ class PresetsMixin:
             self._note("Open a file of the study first: the preset is filled from its study.")
             return False
         study_uid = str(ds.get("StudyInstanceUID", "") or "")
-        files = list(self._folder_files) or [self.current_file]
-        try:
-            series, firsts = run_in_background(
-                self, "Reading the study's series…", lambda: study_series(files, study_uid))
-        except Exception as e:
-            log.error("Reading a study's series failed: %s: %s", type(e).__name__, e)
-            series, firsts = [], {}
+        # The study as the explorer's Studies view grouped it, subfolders
+        # and all (D6); else read from the strip's files.
+        grouped = self._grouped_study_series(study_uid)
+        if grouped is not None:
+            series, firsts = grouped
+        else:
+            files = list(self._folder_files) or [self.current_file]
+            try:
+                series, firsts = run_in_background(
+                    self, "Reading the study's series…",
+                    lambda: study_series(files, study_uid))
+            except Exception as e:
+                log.error("Reading a study's series failed: %s: %s", type(e).__name__, e)
+                series, firsts = [], {}
         if not series:                      # the open file at least
             self._note("The study's series could not be read from its folder.")
             return False

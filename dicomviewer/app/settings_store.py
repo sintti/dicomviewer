@@ -38,6 +38,8 @@ from dicomviewer.pacs.servers import CURRENT_SETTING, SERVERS_SETTING
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.bottom_panel import DEFAULT_HEIGHT as PANEL_DEFAULT_HEIGHT
 from dicomviewer.ui.bottom_panel import MIN_HEIGHT as PANEL_MIN_HEIGHT
+from dicomviewer.ui.explorer import FOLDERS as EXPLORER_FOLDERS
+from dicomviewer.ui.explorer import VIEWS as EXPLORER_VIEWS
 from dicomviewer.ui.pacs import (
     SESSION_MINUTES_DEFAULT, SESSION_MINUTES_MAX, SESSION_MINUTES_MIN,
 )
@@ -122,6 +124,8 @@ TOOLS_SIDE = Setting("tools_side", STR, RIGHT, choices=TOOLS_SIDES,
 TOOLS_SHOWN = Setting("tools_shown", BOOL, True, label="Tool rail shown")
 EXPLORER_ROOT = Setting("explorer_root", STR, "", label="Explorer folder")
 EXPLORER_SHOWN = Setting("explorer_shown", BOOL, False, label="Explorer shown")
+EXPLORER_VIEW = Setting("explorer_view", STR, EXPLORER_FOLDERS, choices=EXPLORER_VIEWS,
+                        label="Explorer: folders or studies")
 LAYOUT_PRESETS = Setting(PRESETS_SETTING, STR, "",
                          label="Layout presets (JSON)")
 # Each slot's own
@@ -181,7 +185,7 @@ TOKEN_KEY = Setting("diagnostics/token_key", STR, "",
 
 CATALOGUE: tuple[Setting, ...] = (
     VERSION, EDITING, THEME, GEOMETRY, LAYOUT, TOOLS_SIDE, TOOLS_SHOWN,
-    EXPLORER_ROOT, EXPLORER_SHOWN, LAYOUT_PRESETS, SPLITTER, TAGS_STATE,
+    EXPLORER_ROOT, EXPLORER_SHOWN, EXPLORER_VIEW, LAYOUT_PRESETS, SPLITTER, TAGS_STATE,
     TAGS_SHOWN, TAGS_WIDTH, PANEL_SHOWN, PANEL_HEIGHT, PANEL_TAB, PROBLEMS_ERRORS,
     PROBLEMS_WARNINGS, RECENT_FILES, RECENT_LIMIT, RESTORE_SESSION, INITIAL_WINDOW,
     OPEN_SIZE, PIXEL_PROBE, WINDOW_PRESETS, BUILT_IN_PRESETS, DIFF_IGNORE, PACS_SESSION_MINUTES, PACS_SERVERS, PACS_CURRENT, LOG_DETAIL,

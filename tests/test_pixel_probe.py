@@ -401,4 +401,18 @@ def test_TC_PROBE_11_a_long_path_gives_way_to_the_probe(qtbot, tmp_path, layout)
     assert path in status.toolTip()
     shown = QLabel.text(status)
     assert "…" in shown and len(shown) < len(status.text())
+    # Only the path is cut: the size and the tag count stay whole while
+    # they fit; with no room for them as well, they are shown from the size.
+    tail = status.text()[len(path):]
+    assert tail.endswith("top-level tags")
+    metrics = status.fontMetrics()
+    if status.contentsRect().width() > metrics.horizontalAdvance("…" + tail):
+        assert shown.endswith(tail) and "…" in shown[:-len(tail)]
+    else:
+        assert shown.startswith(tail.strip(" |")[:6]) and path[:8] not in shown
+    a.resize(1700, 700)
+    QApplication.processEvents()
+    assert status.width() < metrics.horizontalAdvance(status.text())
+    shown = QLabel.text(status)
+    assert shown.endswith(tail) and "…" in shown[:-len(tail)]
     assert a.mode_label.width() >= a.mode_label.sizeHint().width()

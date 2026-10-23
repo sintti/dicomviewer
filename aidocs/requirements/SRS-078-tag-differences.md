@@ -47,7 +47,9 @@ the tab.
   text, and a multi-valued element is compared value by value. A DS of "1.0"
   and one of "1" are the same number.
 - **Pixel Data.** Pixel Data is compared by its length, then a SHA-256 of its
-  bytes, and never decoded ("…bytes, other content" / "other length").
+  bytes, and never decoded ("…bytes, other content" / "other length"). A
+  file's digest is kept while it stays open and unedited, so stepping through
+  a folder in one slot hashes only the file opened, not the other slot's.
 - **File Meta Information.** It is compared too, ahead of the dataset.
 
 **The tab.**
@@ -120,17 +122,18 @@ either compared file.
 
 ## Traceability
 
-- Verified by `tests/test_tag_diff.py`, `TC-DIFF-01` … `TC-DIFF-14`, each
+- Verified by `tests/test_tag_diff.py`, `TC-DIFF-01` … `TC-DIFF-16`, each
   citing the criterion it covers. As with the other post-Round-3
   requirements these IDs are not in [`../TEST_CASES.md`](../TEST_CASES.md),
   which is closed.
 - The comparison: `core.tag_diff` (`compare`, `DiffRow`, `IgnoreList`,
-  `summarise`, `diff_csv`, `parse_tag`), free of Qt; the CSV through
+  `summarise`, `diff_csv`, `parse_tag`, `pixel_digest`), free of Qt; the CSV through
   `core.tag_export.csv_bytes` and `value_text`.
 - The tab: `ui.diff_view.DiffView`, `DiffTable` and `IgnoreListDialog`.
 - The window: `app.differences.DifferencesMixin` (`diff_pair`,
   `choose_diff_other`, `_refresh_differences`, `_show_diff_row`,
-  `edit_diff_ignore`, `export_differences_csv`, `compare_action`), kept
+  `edit_diff_ignore`, `export_differences_csv`, `compare_action`,
+  `_pixel_digest`), kept
   current from `_mark_findings`, `activate_slot`, `set_slot_layout` and
   `set_bottom_panel_shown`.
 - The settings: `DIFF_IGNORE`, and `DIFFERENCES_TAB` among `PANEL_TABS`, in

@@ -374,9 +374,10 @@ class PacsMixin:
             return False
         return self._open_in_slots([files[0][one.uid][0] for one in series])
 
-    def _open_in_slots(self, paths: list[str]) -> bool:
+    def _open_in_slots(self, paths: list[str], recent: bool = False) -> bool:
         """Open each of *paths* in a slot: one in the active slot, more in
-        as many slots, A first. The PACS page gives way to the viewer."""
+        as many slots, A first. The PACS page gives way to the viewer. Only
+        local files (*recent*) go on the recent files."""
         self.set_pacs_shown(False)
         if len(paths) > 1:
             self.set_slot_layout(len(paths), remember=False)
@@ -385,7 +386,7 @@ class PacsMixin:
             targets = [self.active_slot]
         for slot, path in zip(targets, paths):
             self.activate_slot(slot)
-            if self.load_file(path, recent=False) == CANCELLED:
+            if self.load_file(path, recent=recent) == CANCELLED:
                 break           # kept unsaved edits: the rest stay closed too
         self.activate_slot(targets[0])
         return True

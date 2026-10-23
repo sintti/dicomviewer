@@ -83,5 +83,6 @@ Nothing here starts until the question is answered.
 - **1b** Settings dialog (R8): SRS-075. D4's pixel probe and presets add their rows to its Viewing page.
 - **17b** Pixel probe and window presets (R10): SRS-077.
 - **9** Tag diff (R11): SRS-078, the bottom panel's Differences tab.
+- **14** Study and series grouping (R12): SRS-079, the explorer's Studies view. DICOMDIR reading is a later step.
 - **22** Two files side by side: the two-slot layout, SRS-056, and four slots, SRS-058.
 - **17** in part: drag to window, zoom, pan and frame scrolling are the tool rail's, SRS-059.

@@ -39,9 +39,11 @@ by Rescale Type (or Modality LUT Type), else `Rescaled`; and `Shown`, the
 grey 0 to 255 after the VOI LUT, the window and the view's inversion. A
 colour image says `R G B` as drawn instead; palette colour says `Stored`, the
 index, then `R G B`. Off the pixels it is blank and keeps its width. When the
-status bar is short of room, the open file's path and size give way instead,
-cut in the middle with the whole of it in their tooltip, so the probe (and
-the items right of it) keep their width down to the window's smallest. View ›
+status bar is short of room, the open file's path gives way instead, cut in
+the middle with the whole of it in its tooltip, so the probe (and the items
+right of it) keep their width down to the window's smallest. The file's size
+and tag count after the path stay whole while there is room for them; with
+none, they are shown alone, from the size. View ›
 Pixel Probe and Settings › Viewing › Pixel probe are one setting, on by
 default, applied at once.
 

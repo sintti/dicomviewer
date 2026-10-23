@@ -483,7 +483,9 @@ phone home" is a question that must be answerable in one sentence.
 
 ### 14. Study/series hierarchy and DICOMDIR
 
-**Status:** Idea
+**Status:** In part — the smallest useful version is built, the explorer's
+Studies view, [SRS-079](requirements/SRS-079-study-series-grouping.md)
+(design D6); `DICOMDIR` reading is still to come
 
 Every general viewer (MicroDicom, Weasis, Slicer) presents a folder as
 Patient → Study → Series → Image rather than as a flat file list, either by

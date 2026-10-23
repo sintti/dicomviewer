@@ -10,13 +10,16 @@ open: a closed panel is compared when it opens.
 from __future__ import annotations
 
 import os
+import weakref
 
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QFileDialog
 
 from dicomviewer.app import settings_store as ss
 from dicomviewer.core.export import same_file, write_bytes_atomically
-from dicomviewer.core.tag_diff import IgnoreList, compare, diff_csv, summarise
+from dicomviewer.core.tag_diff import (
+    IgnoreList, compare, diff_csv, pixel_digest, summarise,
+)
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.platform import key_hint
 from dicomviewer.ui.diff_view import DiffView, IgnoreListDialog
@@ -50,6 +53,9 @@ class DifferencesMixin:
         #: The last comparison: the pair's key, and its rows.
         self._diff_rows: tuple[tuple, list] | None = None
         self._diff_stale = True
+        #: Each dataset's Pixel Data digest, by its id, with a weak reference
+        #: to it: a file stepped past is not hashed again for each comparison.
+        self._pixel_digests: dict[int, tuple[weakref.ref, tuple[int, str]]] = {}
 
     def _setup_compare_action(self, view_menu):
         """View › Compare Tags, which opens the panel on Differences."""
@@ -107,10 +113,31 @@ class DifferencesMixin:
 
     # ── Keeping it current ───────────────────────────────────────────────────
 
-    def _differences_changed(self):
-        """A file was opened, edited or closed, or the slots changed."""
+    def _differences_changed(self, slot=None):
+        """A file was opened, edited or closed in *slot*, or the slots changed.
+
+        The digest kept for *slot*'s file goes: an edit may have changed it.
+        """
         self._diff_stale = True
+        ds = slot.document.dataset if slot is not None else None
+        if ds is not None:
+            self._pixel_digests.pop(id(ds), None)
         self._refresh_differences()
+
+    def _pixel_digest(self, ds, element) -> tuple[int, str]:
+        """*ds*'s Pixel Data digest, kept until its file is edited or goes."""
+        kept = self._pixel_digests.get(id(ds))
+        if kept is not None and kept[0]() is ds:
+            return kept[1]
+        # Those of files no longer open go; an id may be a new file's.
+        self._pixel_digests = {key: entry for key, entry in self._pixel_digests.items()
+                               if entry[0]() is not None}
+        digest = pixel_digest(element)
+        try:
+            self._pixel_digests[id(ds)] = (weakref.ref(ds), digest)
+        except TypeError:               # a dataset that cannot be referred to weakly
+            pass
+        return digest
 
     def _refresh_differences(self):
         """Compare again if the panel is open; else when it opens."""
@@ -130,7 +157,8 @@ class DifferencesMixin:
                id(other.document.dataset))
         if self._diff_stale or self._diff_rows is None or self._diff_rows[0] != key:
             try:
-                rows = compare(active.document.dataset, other.document.dataset)
+                rows = compare(active.document.dataset, other.document.dataset,
+                               digest=self._pixel_digest)
             except Exception as e:      # noqa: BLE001 - never costs the window
                 log.error("Tag comparison failed: %s: %s", type(e).__name__, e)
                 self._diff_rows = None

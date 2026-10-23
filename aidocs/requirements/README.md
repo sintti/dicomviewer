@@ -60,6 +60,7 @@ acceptance criteria are the definition of done.
 | [SRS-051](SRS-051-long-folders-preview-cache.md) | Make previews only in view, keep them, and count n / N on the strip | Implemented |
 | [SRS-057](SRS-057-slot-letters-on-previews.md) | Show on the file strip which file is in which slot | Implemented |
 | [SRS-061](SRS-061-explorer-panel.md) | Browse folders in an explorer panel | Implemented |
+| [SRS-079](SRS-079-study-series-grouping.md) | Group a folder's files by patient, study and series | Implemented |
 | [SRS-068](SRS-068-images-and-pdfs.md) | Open ordinary images and PDFs beside the scans | Implemented |
 
 ### Tag browsing
@@ -302,6 +303,9 @@ amends SRS-026, SRS-027, SRS-048, SRS-059, SRS-071 and SRS-075.
 SRS-078 is R11, feature idea 9's tag differences (design D5), filed under
 *Tag browsing* beside the tags panel whose rows it selects; it amends
 SRS-070, SRS-074 and SRS-075.
+SRS-079 is R12, feature idea 14's study and series grouping (design D6),
+filed under *Folder navigation* beside the explorer whose second view it is;
+it amends SRS-049, SRS-061 and SRS-067.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

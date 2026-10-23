@@ -8,6 +8,9 @@ above either. The open file's folder is unfolded and the file highlighted;
 choosing a file opens it, which in another folder refreshes the file strip.
 Folders are read when unfolded, so a large tree costs nothing until it is
 looked at.
+
+The heading switches between that tree, Folders, and Studies (D6), which
+groups the files under the same folder by patient, study and series.
 """
 
 from __future__ import annotations
@@ -17,14 +20,15 @@ import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QToolButton, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QButtonGroup, QFrame, QHBoxLayout, QLabel, QStackedWidget, QToolButton,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from dicomviewer.core.paths import is_browsable, natural_key
 from dicomviewer.diagnostics import get_logger, path_for_log
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.icons import icon
+from dicomviewer.ui.study_browser import StudyBrowser
 
 log = get_logger(__name__)
 
@@ -38,6 +42,9 @@ PATH_ROLE = Qt.ItemDataRole.UserRole
 FOLDER_ROLE = Qt.ItemDataRole.UserRole + 1
 #: A folder not yet read has this one child, so that it can be unfolded.
 _UNREAD = "…"
+#: The explorer's two views (D6).
+FOLDERS, STUDIES = "folders", "studies"
+VIEWS = (FOLDERS, STUDIES)
 
 
 def _inside(path: str, folder: str) -> bool:
@@ -55,6 +62,8 @@ class ExplorerPanel(QWidget):
     file_requested = Signal(str)
     #: The Open Folder button was pressed.
     open_folder_requested = Signal()
+    #: The heading switched to FOLDERS or STUDIES.
+    view_changed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -64,6 +73,7 @@ class ExplorerPanel(QWidget):
         self.setAccessibleName("Explorer")
         self._root: str | None = None       # the folder the user chose
         self._current: str | None = None    # the file on screen
+        self._view = FOLDERS
 
         self.head = QFrame()
         self.head.setObjectName(themes.EXPLORER_HEAD)
@@ -82,8 +92,22 @@ class ExplorerPanel(QWidget):
         self.open_button = self._head_button("Open folder", "Choose the folder to explore")
         self.open_button.clicked.connect(self.open_folder_requested)
         head.addWidget(self.open_button)
+        # Folders or Studies: exactly one pressed (D6).
+        self.view_buttons: dict[str, QToolButton] = {}
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        for view, name, hint in (
+                (FOLDERS, "Folders", "Show the folders and their files"),
+                (STUDIES, "Studies", "Group the files by patient, study and series")):
+            button = self._head_button(name, hint)
+            button.setCheckable(True)
+            button.setChecked(view == FOLDERS)
+            button.clicked.connect(lambda _checked=False, v=view: self.set_view(v))
+            group.addButton(button)
+            head.addWidget(button)
+            self.view_buttons[view] = button
         self.refresh_button = self._head_button("Refresh folder", "Read the folders again")
-        self.refresh_button.clicked.connect(self.refresh)
+        self.refresh_button.clicked.connect(self.refresh_view)
         head.addWidget(self.refresh_button)
 
         self.tree = QTreeWidget()
@@ -101,11 +125,16 @@ class ExplorerPanel(QWidget):
         self.tree.itemClicked.connect(self._on_chosen)
         self.tree.itemActivated.connect(self._on_activated)
 
+        self.studies = StudyBrowser()
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.tree)
+        self.pages.addWidget(self.studies)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 1, 0)       # the border on the right
         layout.setSpacing(0)
         layout.addWidget(self.head)
-        layout.addWidget(self.tree, stretch=1)
+        layout.addWidget(self.pages, stretch=1)
         self.paint_icons()
 
     def _head_button(self, name: str, hint: str) -> QToolButton:
@@ -128,6 +157,56 @@ class ExplorerPanel(QWidget):
         """Explore *folder*, which the user chose, and show it."""
         self._root = os.path.abspath(folder) if folder else None
         self.refresh()
+        self._follow_studies(again=True)
+
+    # ── Folders or Studies (D6) ──────────────────────────────────────────────
+
+    @property
+    def view(self) -> str:
+        return self._view
+
+    def set_view(self, view: str):
+        """Show the FOLDERS tree or the STUDIES grouping."""
+        if view not in VIEWS:
+            raise ValueError(f"not an explorer view: {view!r}")
+        self.view_buttons[view].setChecked(True)
+        changed = view != self._view
+        self._view = view
+        self.pages.setCurrentWidget(self.studies if view == STUDIES else self.tree)
+        self.refresh_button.setToolTip(
+            "Read the headers again" if view == STUDIES else "Refresh folder")
+        self._follow_studies()
+        if changed:
+            self.view_changed.emit(view)
+
+    def studies_folder(self) -> str | None:
+        """The folder Studies groups: the chosen one, else the open file's."""
+        if self._root and os.path.isdir(self._root):
+            return self._root
+        return os.path.dirname(self._current) if self._current else None
+
+    def _follow_studies(self, again: bool = False):
+        """Studies, while it is shown, groups the folder in force; *again*
+        reads it again even if it is the same one."""
+        if self._view != STUDIES or self.isHidden():
+            return
+        folder = self.studies_folder()
+        if again and folder and folder == self.studies.folder:
+            self.studies.rescan()
+        else:
+            self.studies.set_folder(folder)
+        self.studies.select_file(self._current)
+
+    def refresh_view(self):
+        """The heading's Refresh: the folders, or the headers, read again."""
+        if self._view == STUDIES:
+            self._follow_studies(again=True)
+        else:
+            self.refresh()
+
+    def reveal(self, path: str):
+        """Unfold the folders down to *path* and select it (Show in Folders)."""
+        self._highlight(os.path.abspath(path))
 
     def roots(self) -> list[str]:
         """The top folders: the chosen one, and the open file's if outside it."""
@@ -143,14 +222,14 @@ class ExplorerPanel(QWidget):
     def show_file(self, path: str | None):
         """Unfold *path*'s folder and highlight it: the file on screen."""
         path = os.path.abspath(path) if path else None
-        if path == self._current and self._item_for(path) is not None:
-            return
-        old_roots = self.roots()
-        self._current = path
-        if self.roots() != old_roots or not self.tree.topLevelItemCount():
-            self.refresh()
-        else:
-            self._highlight()
+        if not (path == self._current and self._item_for(path) is not None):
+            old_roots = self.roots()
+            self._current = path
+            if self.roots() != old_roots or not self.tree.topLevelItemCount():
+                self.refresh()
+            else:
+                self._highlight()
+        self._follow_studies()
 
     def refresh(self):
         """Read the folders again, keeping what was unfolded."""
@@ -236,10 +315,11 @@ class ExplorerPanel(QWidget):
         return next((item for item in self._items()
                      if item.data(0, PATH_ROLE) == path), None)
 
-    def _highlight(self):
-        """Unfold the folders down to the open file, and select it."""
+    def _highlight(self, path: str | None = None):
+        """Unfold the folders down to *path* (the open file's by default),
+        and select it."""
         self.tree.clearSelection()
-        path = self._current
+        path = path or self._current
         if not path:
             return
         level = [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
@@ -287,8 +367,11 @@ class ExplorerPanel(QWidget):
         theme = themes.active_theme()
         self.open_button.setIcon(icon("folder", theme["fg-muted"]))
         self.refresh_button.setIcon(icon("refresh", theme["fg-muted"]))
+        self.view_buttons[FOLDERS].setIcon(icon("folders", theme["fg-muted"]))
+        self.view_buttons[STUDIES].setIcon(icon("list-tree", theme["fg-muted"]))
         for item in self._items():
             self._paint_item(item)
+        self.studies.paint_icons()
 
     def changeEvent(self, event):
         if event.type() == event.Type.PaletteChange:

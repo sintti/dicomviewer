@@ -100,6 +100,7 @@ class FileIoMixin:
             "All Files (*)"
         )
         if path:
+            self.clear_strip_scope()        # Open File shows its folder (D6)
             self.load_file(path)
 
     def load_file(self, path: str, recent: bool = True) -> str:
@@ -318,7 +319,9 @@ class FileIoMixin:
         self._show_status()
         self._forget_cleared_filter()
         self._mark_findings()
-        self._folder_files = []
+        # A strip narrowed to a series keeps it, with no file ringed (D6).
+        scope = self._strip_scope
+        self._folder_files = list(scope.files) if scope is not None else []
         self._folder_index = -1
         self._folder_scan = None
         self._update_nav_state()
@@ -416,15 +419,14 @@ class FileIoMixin:
             file_size = f"{os.path.getsize(self.current_file):,} bytes"
         except OSError:
             file_size = "size unknown"
+        # Short of room, only the path is cut: the size and count stay whole.
         if self._dataset is None:               # an image or a PDF
             self.modality_label.setText("")
-            self.status_label.setText(
-                f"{self.current_file}   |   {file_size}   |   {self.document.label}")
-            return
-        self.modality_label.setText(_modality(self._dataset))
-        self.status_label.setText(
-            f"{self.current_file}   |   {file_size}   |   "
-            f"{len(self._dataset)} top-level tags")
+            tail = f"   |   {file_size}   |   {self.document.label}"
+        else:
+            self.modality_label.setText(_modality(self._dataset))
+            tail = f"   |   {file_size}   |   {len(self._dataset)} top-level tags"
+        self.status_label.setText(self.current_file + tail, keep=tail)
 
     def save_file(self):
         if self._dataset is None:

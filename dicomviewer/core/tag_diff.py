@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass, field
 
 from pydicom.multival import MultiValue
@@ -171,20 +172,40 @@ def _comparable(element):
     return _one(value)
 
 
+class _NaN:
+    """Stands for a NaN, so that NaN in both files compares the same."""
+
+    def __repr__(self):
+        return "nan"
+
+
+_NAN = _NaN()
+
+
 def _one(value):
     if isinstance(value, (bytes, bytearray)):
         return bytes(value)
+    if isinstance(value, float) and math.isnan(value):
+        return _NAN
     if isinstance(value, (int, float, str)):
         return value
     return str(value)                   # a PersonName, a Tag, …
 
 
-def _pixel_text(element) -> tuple[int, str]:
+def pixel_digest(element) -> tuple[int, str]:
+    """Pixel Data's length and the SHA-256 of its bytes, never decoded."""
     try:
         data = bytes(element.value or b"")
     except Exception:                   # noqa: BLE001 - SRS-013
         return -1, "<unreadable>"
     return len(data), hashlib.sha256(data).hexdigest()
+
+
+def _pixel_length(element) -> int:
+    try:
+        return len(element.value or b"")
+    except Exception:                   # noqa: BLE001 - SRS-013
+        return -1
 
 
 def _text(element) -> str:
@@ -193,7 +214,7 @@ def _text(element) -> str:
     return value_text(element)
 
 
-def _pair(path, name, vr, a, b) -> list[DiffRow]:
+def _pair(path, name, vr, a, b, digests=None) -> list[DiffRow]:
     """The rows of one element held by both files."""
     if vr == "SQ" and a is not None and b is not None and \
             getattr(b, "VR", None) == "SQ":
@@ -208,7 +229,7 @@ def _pair(path, name, vr, a, b) -> list[DiffRow]:
         kind = CHANGED if n_a != n_b else SAME
         return [DiffRow(kind, path, name, vr, _count(n_a), _count(n_b))] + rows
     if path[-1] == PIXEL_DATA and len(path) == 1 and a is not None and b is not None:
-        (len_a, hash_a), (len_b, hash_b) = _pixel_text(a), _pixel_text(b)
+        (len_a, hash_a), (len_b, hash_b) = digests or (pixel_digest(a), pixel_digest(b))
         if (len_a, hash_a) == (len_b, hash_b):
             return [DiffRow(SAME, path, name, vr, f"{len_a:,} bytes", f"{len_b:,} bytes")]
         other = "other content" if len_a == len_b else "other length"
@@ -233,7 +254,7 @@ def _one_side(path, ds, element, kind) -> list[DiffRow]:
     name = _name(ds, element, tag)
     text = _count(len(_items(element))) if vr == "SQ" else _text(element)
     if tag == PIXEL_DATA and len(path) == 1 and element is not None:
-        text = f"{_pixel_text(element)[0]:,} bytes"
+        text = f"{_pixel_length(element):,} bytes"
     row = DiffRow(kind, path, name, vr, text if kind == A_ONLY else None,
                   text if kind == B_ONLY else None)
     rows = [row]
@@ -245,7 +266,7 @@ def _one_side(path, ds, element, kind) -> list[DiffRow]:
     return rows
 
 
-def _compare(a_ds, b_ds, prefix=()) -> list[DiffRow]:
+def _compare(a_ds, b_ds, prefix=(), digest=None) -> list[DiffRow]:
     rows = []
     for tag in sorted(set(a_ds.keys()) | set(b_ds.keys())):
         path = prefix + (int(tag),)
@@ -253,7 +274,12 @@ def _compare(a_ds, b_ds, prefix=()) -> list[DiffRow]:
         if in_a and in_b:
             a, b = _element(a_ds, tag), _element(b_ds, tag)
             vr = getattr(a, "VR", None) or getattr(b, "VR", "") or ""
-            rows += _pair(path, _name(a_ds, a, tag) or _name(b_ds, b, tag), vr, a, b)
+            digests = None
+            if digest is not None and not prefix and int(tag) == PIXEL_DATA \
+                    and a is not None and b is not None:
+                digests = digest(a_ds, a), digest(b_ds, b)
+            rows += _pair(path, _name(a_ds, a, tag) or _name(b_ds, b, tag), vr, a, b,
+                          digests)
         elif in_a:
             rows += _one_side(path, a_ds, _element(a_ds, tag), A_ONLY)
         else:
@@ -261,8 +287,13 @@ def _compare(a_ds, b_ds, prefix=()) -> list[DiffRow]:
     return rows
 
 
-def compare(a_ds, b_ds) -> list[DiffRow]:
-    """Every element of either file, File Meta Information first, as rows."""
+def compare(a_ds, b_ds, digest=None) -> list[DiffRow]:
+    """Every element of either file, File Meta Information first, as rows.
+
+    *digest*, given, is asked for each file's Pixel Data digest as
+    ``digest(dataset, element)``, so that a caller can keep the digest of a
+    file it compares again; by default it is :func:`pixel_digest`.
+    """
     a_meta = getattr(a_ds, "file_meta", None)
     b_meta = getattr(b_ds, "file_meta", None)
     rows = []
@@ -270,7 +301,7 @@ def compare(a_ds, b_ds) -> list[DiffRow]:
         from pydicom.dataset import Dataset
         rows += _compare(a_meta if a_meta is not None else Dataset(),
                          b_meta if b_meta is not None else Dataset())
-    return rows + _compare(a_ds, b_ds)
+    return rows + _compare(a_ds, b_ds, digest=digest)
 
 
 # ── what is shown ────────────────────────────────────────────────────────────
