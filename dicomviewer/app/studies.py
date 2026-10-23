@@ -30,8 +30,9 @@ def study_scope(study: StudyGroup) -> StripScope:
     """One preview per series, each under its series' name."""
     series_of = {path: one.key for one in study.series for path in one.files}
     captions = {one.key: one.caption for one in study.series}
-    n = len(study.series)
-    return StripScope(study.caption, f"{n} series · {len(study.files)} files",
+    n, files = len(study.series), len(study.files)
+    return StripScope(study.caption,
+                      f"{n} series · {files} file{'' if files == 1 else 's'}",
                       study.files, series_of, captions)
 
 

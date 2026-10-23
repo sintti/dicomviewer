@@ -432,7 +432,7 @@ looking at" is the expected behaviour.
 
 ## 11. Undo/redo for edits
 
-**Status:** Idea
+**Status:** Done — [SRS-080](requirements/SRS-080-undo-redo-changes.md): a history per slot, the Edit menu, and the Changes tab with Revert File
 
 A real edit history (Qt's undo stack) rather than the current
 modified/unmodified flag, plus a visible list of pending changes and a "revert to

@@ -91,6 +91,8 @@ class SlotHeader(QAbstractButton):
         self.source = ""
         self.errors = 0
         self.warnings = 0
+        #: Unsaved changes in the file (D7).
+        self.changes = 0
         #: Where the counts were last drawn; empty when they were not.
         self.counts_rect = QRect()
         self.setFixedHeight(SLOT_HEADER_HEIGHT)
@@ -115,13 +117,25 @@ class SlotHeader(QAbstractButton):
         self._describe()
         self.update()
 
+    def show_changes(self, changes: int):
+        """The file's unsaved changes, said after its description (D7)."""
+        self.changes = changes
+        self._describe()
+        self.update()
+
+    @property
+    def changes_text(self) -> str:
+        n = self.changes
+        return f"{n} unsaved change{'' if n == 1 else 's'}" if n and self.name else ""
+
     def _describe(self):
         what = f"{self.name}, {self.source}" if self.name and self.source else (
             self.name or "empty")
         problems = (f", {counts_text(self.errors, self.warnings)}"
                     if self.errors or self.warnings else "")
-        self.setAccessibleName(
-            f"Slot {self.letter}, {what}{problems}{', active' if self.active else ''}")
+        changes = f", {self.changes_text}" if self.changes_text else ""
+        self.setAccessibleName(f"Slot {self.letter}, {what}{changes}{problems}"
+                               f"{', active' if self.active else ''}")
 
     def event(self, event):
         if event.type() == QEvent.Type.ToolTip and self.counts_rect.contains(event.pos()):
@@ -216,10 +230,12 @@ class SlotHeader(QAbstractButton):
             x += p.fontMetrics().horizontalAdvance(name) + 8
             room = right - x
             font.setWeight(QFont.Weight.Normal)
-        if self.series or not self.name:
+        if self.series or not self.name or self.changes_text:
             p.setFont(font)
             p.setPen(color("fg-muted"))
             series = self.series if self.name else "No file: choose one in the strip"
+            if self.changes_text:
+                series = " · ".join(t for t in (series, self.changes_text) if t)
             series = p.fontMetrics().elidedText(series, Qt.TextElideMode.ElideRight, room)
             p.drawText(QRect(x, 1, max(room, 0), self.height() - 1),
                        Qt.AlignmentFlag.AlignVCenter, series)
@@ -318,12 +334,14 @@ class Slot(QWidget):
         doc = self.document
         if not doc.path:
             self.header.show_counts(0, 0)
+            self.header.show_changes(0)
             self.header.show_file("", "")
             return
         result = doc.validation
         self.header.show_counts(result.errors if result is not None else 0,
                                 result.warnings if result is not None else 0)
         name = ("• " if doc.modified else "") + os.path.basename(doc.path)
+        self.header.show_changes(doc.unsaved_steps if doc.modified else 0)
         series = doc.label          # an image or a PDF: what it is
         if doc.dataset is not None:
             try:

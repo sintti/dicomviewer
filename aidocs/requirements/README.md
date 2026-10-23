@@ -100,6 +100,7 @@ a session may not be one.
 | [SRS-020](SRS-020-accept-na-marker-in-numeric-tags.md) | Accept the "n/a" marker in numeric elements | Implemented |
 | [SRS-021](SRS-021-edit-sequences-as-dicom-json.md) | Edit sequence elements as DICOM JSON | Deviation |
 | [SRS-022](SRS-022-indicate-unsaved-modifications.md) | Indicate unsaved modifications | Implemented |
+| [SRS-080](SRS-080-undo-redo-changes.md) | Undo, redo and review a file's changes | Implemented |
 
 ### Image viewing
 
@@ -306,6 +307,9 @@ SRS-070, SRS-074 and SRS-075.
 SRS-079 is R12, feature idea 14's study and series grouping (design D6),
 filed under *Folder navigation* beside the explorer whose second view it is;
 it amends SRS-049, SRS-061 and SRS-067.
+SRS-080 is R13, feature idea 11's undo, redo and Changes tab (design D7),
+filed under *Tag editing* beside SRS-022, the modified state it now derives;
+it amends SRS-009, SRS-022, SRS-032, SRS-043, SRS-048 and SRS-074.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

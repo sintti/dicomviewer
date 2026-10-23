@@ -1,5 +1,6 @@
 """The sector panel: shows the wheels for a dataset and writes edits back."""
 
+import copy
 import math
 
 from PySide6.QtCore import Qt, Signal
@@ -35,6 +36,9 @@ class SectorPanel(QWidget):
         # wheels themselves stay readable either way -- this panel's first job
         # is showing the numbers, and only its second is correcting them.
         self._editable = editable
+        #: The last edit, for the history (D7): the payload's value before it,
+        #: the sector's name, and the sector's value before and after.
+        self.last_edit: tuple | None = None
         # What each wheel shows and where it came from, so a click knows
         # where to write back.
         self._macula: SectorData | None = None
@@ -177,6 +181,7 @@ class SectorPanel(QWidget):
         try:
             json_elem = self._dataset[SECTOR_SEQUENCE].value[source.item_index][SECTOR_PAYLOAD]
             raw = json_elem.value
+            before = copy.deepcopy(raw)
             # Preserve the element's original payload type: (3F93,1023) is UN in
             # real Topcon files, whose value must stay bytes or save_as raises.
             was_bytes = isinstance(raw, (bytes, bytearray))
@@ -193,5 +198,6 @@ class SectorPanel(QWidget):
         new_values = widget.values()
         new_values[sector_idx] = new_val
         widget.set_values(new_values)
+        self.last_edit = (before, display_label, current, new_val)
         self.data_modified.emit(json_elem)
 

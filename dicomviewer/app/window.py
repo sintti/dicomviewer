@@ -39,6 +39,7 @@ from dicomviewer.app.differences import DifferencesMixin
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import INTENDED_USE_NOTICE, FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
+from dicomviewer.app.history import HistoryMixin
 from dicomviewer.app.pacs import PacsMixin
 from dicomviewer.app.presets import PresetsMixin
 from dicomviewer.app.problems import ProblemsMixin
@@ -105,7 +106,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
     PacsMixin, PresetsMixin, ProblemsMixin, DifferencesMixin, SettingsMixin, ViewingMixin,
-    StudiesMixin, QMainWindow,
+    StudiesMixin, HistoryMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -211,9 +212,12 @@ class DicomViewerApp(
             slot.set_editable(enabled)
         if enabled:
             self._add_save_actions()
+            self._add_edit_menu()
         else:
             self._remove_save_actions()
+            self._remove_edit_menu()
         self._show_mode()
+        self._show_changes()
         log.info("Mode: %s (from %s)",
                  self._editing_mode.label, self._editing_mode.source)
         return True
@@ -400,6 +404,7 @@ class DicomViewerApp(
         # The slots, with the bottom panel (D1) wherever it is placed.
         self._setup_bottom_panel()
         self._setup_differences()
+        self._setup_changes()
         self._place_bottom_panel()
         self._viewer_row.addWidget(self.tool_rail)
         layout.addLayout(self._viewer_row, stretch=1)
@@ -458,8 +463,8 @@ class DicomViewerApp(
             return run
 
         slot.document.edited.connect(in_slot(self._on_document_edited))
-        slot.sector_panel.data_modified.connect(
-            in_slot(lambda element: self._mark_modified(slot.sector_panel, element)))
+        # A wheel's edit is a step on the slot's history (D7), as a tag's is.
+        self._wire_slot_history(slot)
         # Connected in either mode: a read-only tree does not emit, and
         # _on_edit_requested refuses for itself, so the mode can be switched
         # without rewiring.
@@ -561,6 +566,8 @@ class DicomViewerApp(
         self._show_status()
         self._describe_findings()
         self._refresh_differences()         # another pair, or the same one
+        self._show_history_actions()        # its own history (D7)
+        self._show_changes()
         self._update_export_actions()
         self._show_applicable_tools()
         for action in (self.save_action, self.save_as_action):
@@ -835,8 +842,6 @@ class DicomViewerApp(
         self._save_actions_end = file_menu.addSeparator()
         self.save_action = None
         self.save_as_action = None
-        if self.editing_enabled:
-            self._add_save_actions()
 
         # Every setting, by category (D2). On macOS the role moves it to the
         # application menu, where that platform keeps Settings.
@@ -864,6 +869,7 @@ class DicomViewerApp(
 
         # View
         view_menu = menubar.addMenu("&View")
+        self._view_menu = view_menu
 
         # The filter field is the search box; this is the shortcut that reaches
         # it, so the core inspector gesture does not require the mouse.
@@ -1002,6 +1008,11 @@ class DicomViewerApp(
         self.problems_action = QAction("Recent &Problems…", self)
         self.problems_action.triggered.connect(self.show_problems_dialog)
         help_menu.addAction(self.problems_action)
+
+        # Save, and the Edit menu between File and View (D7): editing only.
+        if self.editing_enabled:
+            self._add_save_actions()
+            self._add_edit_menu()
 
     def _add_save_actions(self):
         """Build Save and Save As, under the mode switch."""

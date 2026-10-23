@@ -60,6 +60,8 @@ patients, 4 studies"; a long folder name gives way, the counts do not.
 
 - **Not leaves.** Files are not rows: the strip lists them.
 - **Missing values.** Shown as "(no description)", "(no date)", "(no name)".
+- **Narrow rows.** The right side takes at most a third of the row; a longer
+  one is cut, whole in its tooltip, so the date before it keeps its room.
 - **Order.** Patients by name, studies newest first, series by number.
 - **Folding.** Patients and scan types start unfolded and studies folded;
   what the reader unfolds or folds stays so as the rows fill in.
@@ -119,7 +121,7 @@ menu key:
 
 ## Traceability
 
-- Verified by `tests/test_study_grouping.py`, `TC-STUDY-01` … `TC-STUDY-10`,
+- Verified by `tests/test_study_grouping.py`, `TC-STUDY-01` … `TC-STUDY-11`,
   each citing the criterion it covers. As with the other post-Round-3
   requirements these IDs are not in [`../TEST_CASES.md`](../TEST_CASES.md),
   which is closed.
