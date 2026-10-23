@@ -15,6 +15,7 @@ import threading
 from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressDialog
 
+from dicomviewer.app import settings_store
 from dicomviewer.app.background import run_in_background
 from dicomviewer.app.file_io import CANCELLED
 from dicomviewer.diagnostics import get_logger
@@ -32,18 +33,12 @@ from dicomviewer.pacs.servers import (
     get_password,
     set_password,
 )
-from dicomviewer.ui.pacs import (
-    MAX_OPEN,
-    SESSION_MINUTES_DEFAULT,
-    SESSION_MINUTES_MAX,
-    SESSION_MINUTES_MIN,
-    PacsServersDialog,
-)
+from dicomviewer.ui.pacs import MAX_OPEN, PacsServersDialog
 
 log = get_logger(__name__)
 
 #: Minutes without activity after which the PACS session ends.
-SESSION_SETTING = "pacs/session_minutes"
+SESSION_SETTING = settings_store.PACS_SESSION_MINUTES.key
 
 
 def connect(parent, server, password: str) -> str:
@@ -180,7 +175,7 @@ class PacsMixin:
             self, session_minutes=self.pacs_session_minutes)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
-        self.settings.setValue(SESSION_SETTING, dialog.session_minutes)
+        self.store.set(settings_store.PACS_SESSION_MINUTES, dialog.session_minutes)
         if self._pacs_idle.isActive():
             self._pacs_idle.start(self.pacs_session_minutes * 60_000)
         before = store.current()
@@ -520,11 +515,7 @@ class PacsMixin:
     @property
     def pacs_session_minutes(self) -> int:
         """How long the PACS session lasts without activity (the setting)."""
-        try:
-            minutes = int(self.settings.value(SESSION_SETTING, SESSION_MINUTES_DEFAULT))
-        except (TypeError, ValueError):
-            minutes = SESSION_MINUTES_DEFAULT
-        return min(max(minutes, SESSION_MINUTES_MIN), SESSION_MINUTES_MAX)
+        return self.store.get(settings_store.PACS_SESSION_MINUTES)
 
     @property
     def pacs_session_open(self) -> bool:

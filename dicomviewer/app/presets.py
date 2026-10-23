@@ -10,11 +10,11 @@ lacks is left empty, and the status bar says which.
 from PySide6.QtWidgets import QInputDialog, QLineEdit, QMenu, QMessageBox
 
 from dicomviewer.app.background import run_in_background
+from dicomviewer.app import settings_store
 from dicomviewer.app.file_io import CANCELLED
 from dicomviewer.core.presets import (
     EMPTY,
     NAME_LIMIT,
-    PRESETS_SETTING,
     LayoutPreset,
     dataset_kind,
     match,
@@ -36,10 +36,10 @@ class PresetsMixin:
     # ── The presets ──────────────────────────────────────────────────────────
 
     def layout_presets(self) -> list[LayoutPreset]:
-        return presets_from_json(self.settings.value(PRESETS_SETTING, "", type=str))
+        return presets_from_json(self.store.get(settings_store.LAYOUT_PRESETS))
 
     def _store_presets(self, presets: list[LayoutPreset]):
-        self.settings.setValue(PRESETS_SETTING, presets_to_json(presets))
+        self.store.set(settings_store.LAYOUT_PRESETS, presets_to_json(presets))
 
     def current_layout_preset(self, name: str) -> LayoutPreset:
         """The layout on screen as a preset called *name*."""

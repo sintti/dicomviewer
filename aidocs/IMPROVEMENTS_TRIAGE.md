@@ -77,5 +77,6 @@ Nothing here starts until the question is answered.
 - **16a** Validation rules (R2): SRS-046, AC-046-1 to 9 and 15 to 17.
 - **10** Remaining exports (R3): SRS-070.
 - **17a** VOI LUT and actual size (R4): SRS-071.
+- **1a** Settings store (R5): SRS-072.
 - **22** Two files side by side: the two-slot layout, SRS-056, and four slots, SRS-058.
 - **17** in part: drag to window, zoom, pan and frame scrolling are the tool rail's, SRS-059.

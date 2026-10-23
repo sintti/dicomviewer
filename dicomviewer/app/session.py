@@ -2,21 +2,23 @@
 
 from PySide6.QtWidgets import QApplication
 
+from dicomviewer.app import settings_store
 from dicomviewer.ui.tags_panel import TAGS_PANEL_WIDTH
 from dicomviewer.ui.theme import ACTIVITY_RAIL_WIDTH
 
 #: Where the image | tags split is kept. The tag tree used to sit on the left
 #: under "splitter_state"; that state would now size the panels the wrong way
-#: round, so the new layout starts from its default under a new key.
-SPLITTER_KEY = "splitter_state_tags_right"
+#: round, so the new layout starts from its default under a new key, and the
+#: settings migration drops the old one.
+SPLITTER_KEY = settings_store.SPLITTER.key
 
 
 class SessionMixin:
     """Restores and saves the session layout, and guards the exit paths."""
 
     def _restore_geometry(self):
-        geometry = self.settings.value("geometry")
-        if geometry:
+        geometry = self.store.get(settings_store.GEOMETRY)
+        if geometry is not None:
             self.restoreGeometry(geometry)
         else:
             self.resize(1400, 800)
@@ -29,8 +31,8 @@ class SessionMixin:
 
         Each slot's are its own, slot A's under the keys they always had.
         """
-        splitter_state = self.settings.value(slot.setting(SPLITTER_KEY))
-        if splitter_state:
+        splitter_state = self.store.get(settings_store.SPLITTER.for_slot(slot.letter))
+        if splitter_state is not None:
             slot.splitter.restoreState(splitter_state)
         else:
             # The tags panel at its design width, the image taking the rest.
@@ -41,9 +43,10 @@ class SessionMixin:
         self._restore_tags_state(slot)
 
     def _save_session_layout(self):
-        self.settings.setValue("geometry", self.saveGeometry())
+        self.store.set(settings_store.GEOMETRY, self.saveGeometry())
         for slot in self.slots:
-            self.settings.setValue(slot.setting(SPLITTER_KEY), slot.splitter.saveState())
+            self.store.set(settings_store.SPLITTER.for_slot(slot.letter),
+                           slot.splitter.saveState())
         self._save_tags_width()
 
     def _quit(self):

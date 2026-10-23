@@ -4,6 +4,7 @@ import os
 
 from PySide6.QtGui import QAction
 
+from dicomviewer.app import settings_store
 from dicomviewer.ui.plain_text import plain_tooltip
 
 
@@ -13,7 +14,7 @@ class RecentFilesMixin:
     MAX_RECENT = 10
 
     def _get_recent(self) -> list[str]:
-        return self.settings.value("recent_files", [], type=list)
+        return self.store.get(settings_store.RECENT_FILES)
 
     def _add_to_recent(self, path: str):
         recent = self._get_recent()
@@ -23,7 +24,7 @@ class RecentFilesMixin:
         # Not checked against the disk here: a missing entry is dropped when it
         # is chosen (_forget_recent), so a path on a disconnected share cannot
         # stall every open.
-        self.settings.setValue("recent_files", recent[:self.MAX_RECENT])
+        self.store.set(settings_store.RECENT_FILES, recent[:self.MAX_RECENT])
         self._update_recent_menu()
 
     def _forget_recent(self, path: str):
@@ -31,11 +32,11 @@ class RecentFilesMixin:
         recent = self._get_recent()
         if path in recent:
             recent.remove(path)
-            self.settings.setValue("recent_files", recent)
+            self.store.set(settings_store.RECENT_FILES, recent)
             self._update_recent_menu()
 
     def _clear_recent(self):
-        self.settings.setValue("recent_files", [])
+        self.store.set(settings_store.RECENT_FILES, [])
         self._update_recent_menu()
 
     def _update_recent_menu(self):
