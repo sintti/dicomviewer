@@ -629,7 +629,8 @@ mapping stays with item 18.
 
 ### 20. Raw element inspector
 
-**Status:** Idea
+**Status:** Built — [SRS-076](requirements/SRS-076-raw-element-inspector.md),
+the bottom panel's Bytes tab (design D3)
 
 A hex/byte view for binary, UN and undecodable elements, showing declared length,
 actual length and a best-effort text rendering. Binary elements are correctly not

@@ -237,6 +237,8 @@ class ProblemsMixin:
         self.bottom_panel.set_badge(PROBLEMS, len(result.findings) if result is not None else 0)
         name = os.path.basename(doc.path) if doc.path else "no file"
         self.bottom_panel.set_context(f"Slot {slot.letter} · {name}")
+        # The panel's other tabs describe the same slot.
+        self._describe_bytes()
 
     def _jump_to_finding(self, finding):
         """Select *finding*'s element in the active slot's tags panel.

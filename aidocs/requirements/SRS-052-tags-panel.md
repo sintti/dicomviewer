@@ -71,3 +71,4 @@ the panel, and also matches the names shown here, with step 9.
   -8 and -11, and [SRS-015](SRS-015-expand-and-collapse-tree.md) AC-015-4: the
   tree's top level is now the headings.
 - Amended by [SRS-046](SRS-046-validate-the-open-file.md) (R7): a row a validation finding is about carries the error or warning mark before its name, and its findings in its tooltip.
+- Amended by [SRS-076](SRS-076-raw-element-inspector.md) (R9): each element row has a menu (right button, menu key, Shift+F10) with Inspect Bytes, Copy Tag, Copy Value and, in an editing session, Edit Value….

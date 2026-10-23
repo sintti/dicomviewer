@@ -80,6 +80,7 @@ acceptance criteria are the definition of done.
 | [SRS-052](SRS-052-tags-panel.md) | Show the tags in a grouped panel beside the image | Implemented |
 | [SRS-053](SRS-053-fold-tags-panel.md) | Fold the tags panel to a rail, or hide it | Implemented |
 | [SRS-054](SRS-054-filter-tags-in-panel.md) | Filter the tags from the panel, and keep the filter across files | Implemented |
+| [SRS-076](SRS-076-raw-element-inspector.md) | Show an element's value as bytes | Implemented |
 
 ### Tag editing
 
@@ -292,6 +293,9 @@ R7's other half is SRS-046's panel, AC-046-10 to 14.
 SRS-075 is R8, feature idea 1b's settings window (design D2), filed under
 *Application behaviour* beside SRS-072, the store it shows; it amends
 SRS-005, SRS-027, SRS-028, SRS-036 and SRS-042.
+SRS-076 is R9, feature idea 20's raw element inspector (design D3), filed
+under *Tag browsing* beside the tags panel it opens from; it is the bottom
+panel's (SRS-074) second tab, and amends SRS-013, SRS-018, SRS-038 and SRS-052.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

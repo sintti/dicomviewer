@@ -86,6 +86,7 @@ owner); the Bytes, Differences and Changes tabs, which are their own items.
   Maximise, Close, Esc). Its place, size, focus and settings:
   `dicomviewer.app.problems.ProblemsMixin`. A slot's foldable body:
   `Slot.body`.
+- Amended by [SRS-076](SRS-076-raw-element-inspector.md) (R9): Bytes is the panel's second tab.
 - The settings: `PANEL_SHOWN`, `PANEL_HEIGHT`, `PANEL_TAB`, `PROBLEMS_ERRORS`,
   `PROBLEMS_WARNINGS` in `dicomviewer.app.settings_store`; `PANEL_TABS` lists
   the tabs a stored tab may name, and each later tab adds itself.

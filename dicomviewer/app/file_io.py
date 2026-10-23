@@ -508,6 +508,9 @@ class FileIoMixin:
 
         self.current_file = path
         self._modified = False
+        # The file is written afresh: the offsets read from the old one are gone.
+        self.document.stored = None
+        self._describe_bytes()
         # The report describes the file as it now is, where it now is.
         self._dataset_context = describe_dataset(self._dataset, path)
         log.info("Saved %s (%d top-level elements)",

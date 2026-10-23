@@ -114,8 +114,8 @@ class BottomPanel(QFrame):
         badge.setObjectName(themes.TAB_BADGE)
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         badge.setFixedHeight(14)
-        badge.hide()
         self.tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, badge)
+        badge.hide()                    # setTabButton shows it: nothing to count yet
         self._badges[key] = badge
         if controls is not None:
             self._controls_row.addWidget(controls)
