@@ -416,15 +416,14 @@ class FileIoMixin:
             file_size = f"{os.path.getsize(self.current_file):,} bytes"
         except OSError:
             file_size = "size unknown"
+        # Short of room, only the path is cut: the size and count stay whole.
         if self._dataset is None:               # an image or a PDF
             self.modality_label.setText("")
-            self.status_label.setText(
-                f"{self.current_file}   |   {file_size}   |   {self.document.label}")
-            return
-        self.modality_label.setText(_modality(self._dataset))
-        self.status_label.setText(
-            f"{self.current_file}   |   {file_size}   |   "
-            f"{len(self._dataset)} top-level tags")
+            tail = f"   |   {file_size}   |   {self.document.label}"
+        else:
+            self.modality_label.setText(_modality(self._dataset))
+            tail = f"   |   {file_size}   |   {len(self._dataset)} top-level tags"
+        self.status_label.setText(self.current_file + tail, keep=tail)
 
     def save_file(self):
         if self._dataset is None:

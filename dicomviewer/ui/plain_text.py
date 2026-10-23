@@ -43,16 +43,19 @@ def might_be_rich_text(text: str) -> bool:
 class ElidedLabel(QLabel):
     """A plain-text label that gives way when its row is short of room: its
     text is cut in the middle, with "…", and the whole of it is the tooltip.
-    :meth:`text` is the whole text."""
+    :meth:`text` is the whole text. A *keep* tail given with the text is
+    never cut while there is room for it: only the text before it gives way."""
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
         self.setTextFormat(Qt.TextFormat.PlainText)
         self._full = ""
+        self._keep = ""
         self.setText(text)
 
-    def setText(self, text: str):
+    def setText(self, text: str, keep: str = ""):
         self._full = text
+        self._keep = keep if keep and text.endswith(keep) else ""
         self.setToolTip(plain_tooltip(text) if text else "")
         self._elide()
         self.updateGeometry()
@@ -73,6 +76,15 @@ class ElidedLabel(QLabel):
         self._elide()
 
     def _elide(self):
-        shown = self.fontMetrics().elidedText(
-            self._full, Qt.TextElideMode.ElideMiddle, max(0, self.contentsRect().width()))
+        metrics, width = self.fontMetrics(), max(0, self.contentsRect().width())
+        keep, full = self._keep, self._full
+        room = width - metrics.horizontalAdvance(keep)
+        if not keep or metrics.horizontalAdvance(full) <= width:
+            shown = metrics.elidedText(full, Qt.TextElideMode.ElideMiddle, width)
+        elif room > metrics.horizontalAdvance("…"):
+            head = full[:len(full) - len(keep)]
+            shown = metrics.elidedText(head, Qt.TextElideMode.ElideMiddle, room) + keep
+        else:
+            # Not even the tail fits: it is shown alone, from its start.
+            shown = metrics.elidedText(keep.strip(" |"), Qt.TextElideMode.ElideRight, width)
         super().setText(shown)

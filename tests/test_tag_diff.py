@@ -435,3 +435,58 @@ def test_TC_DIFF_14_badge_pill_empty_tabs_and_one_file(qtbot, tmp_path):
     assert a.diff_view.empty.text() == NOT_TWO
     assert a.diff_view.controls.isHidden()
     assert a.bottom_panel.badge("differences") == ""
+
+
+# ── TC-DIFF-15 ───────────────────────────────────────────────────────────────
+
+def test_TC_DIFF_15_nan_in_both_files_is_the_same():
+    """AC-078-1: an FD or FL that is NaN in both files is the same value, one
+    value at a time; NaN against a number is a change."""
+    a, b = ds_monochrome2(), ds_monochrome2()
+    for ds in (a, b):
+        ds.add_new(0x00189087, "FD", float("nan"))           # Diffusion b-value
+        ds.add_new(0x00189089, "FD", [1.0, float("nan"), 0.0])
+    a.add_new(0x00181318, "DS", "1")
+    b.add_new(0x00181318, "DS", "1.0")
+    kinds = _kinds(compare(a, b))
+    assert kinds["(0018,9087)"] == SAME and kinds["(0018,9089)"] == SAME
+    b[0x00189087].value = 2.0
+    b[0x00189089].value = [1.0, 2.0, 0.0]
+    kinds = _kinds(compare(a, b))
+    assert kinds["(0018,9087)"] == CHANGED and kinds["(0018,9089)"] == CHANGED
+
+
+# ── TC-DIFF-16 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.usefixtures("iso_settings")
+def test_TC_DIFF_16_pixel_data_hashed_once_per_file(qtbot, tmp_path, monkeypatch):
+    """AC-078-3, AC-078-6: stepping files in one slot hashes only the file
+    opened, not the other slot's again; an edit hashes that file afresh, and
+    the badge stays live on another tab."""
+    import dicomviewer.app.differences as diffmod
+    hashed = []
+    real = diffmod.pixel_digest
+
+    def counting(element):
+        hashed.append(len(element.value))
+        return real(element)
+
+    monkeypatch.setattr(diffmod, "pixel_digest", counting)
+    a = _app(qtbot)
+    a.set_slot_layout(2)
+    a.set_bottom_panel_shown(True)
+    a.bottom_panel.set_current("problems")
+    _open(a, qtbot, tmp_path, ds_monochrome2(), "b.dcm", 1)
+    first, second = ds_monochrome2(), ds_monochrome2()
+    first.PatientName = "First^Name"
+    second.PatientName, second.StudyDescription = "Second^Name", "only in A"
+    _open(a, qtbot, tmp_path, first, "a1.dcm", 0)
+    assert len(hashed) == 2
+    badge = a.bottom_panel.badge("differences")
+    assert badge
+    _open(a, qtbot, tmp_path, second, "a2.dcm", 0)
+    assert len(hashed) == 3                 # B's digest was kept
+    assert a.bottom_panel.badge("differences") != badge
+    a.activate_slot(a.slots[1])
+    a._differences_changed(a.slots[1])      # an edit in B
+    assert len(hashed) == 4
