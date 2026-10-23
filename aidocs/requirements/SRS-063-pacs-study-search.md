@@ -45,11 +45,17 @@ institution:
   2026-10-22`; a hyphen, "to" or ".." also separate), or an open one
   (`2026-10-01 –`, `– 2026-10-22`), as `StudyDate`. Anything else is said
   under the form, with the format, and nothing is sent.
-- An empty form searches every study, a page at a time.
+- A search names a patient, an accession number or a study date. An
+  empty form, or a modality alone, would page through a large share of
+  every patient's studies (and many servers refuse or time out on such a
+  search), so it is not sent: the form says what to add.
 
 **Pages.** 50 studies at a time for each patient key, by `offset` and
 `limit`. While any key's last page was full, the footer offers *Load
 more*; it says how many studies are shown. The order is the server's.
+A page is fetched from a copy of where the search stands and only the
+answer waited for moves the search on, so a page the user stopped waiting
+for is asked for again by the next *Load more*, never skipped.
 
 **The results.** The board's table: Patient, Patient ID, Study date, Mod.,
 Description, Series, Images; headings in 11 px upper case, rows 36 px with a
@@ -89,21 +95,21 @@ answer when it comes. Choosing another server clears the results.
 | # | Criterion |
 |---|---|
 | AC-063-1 | The form matches the PACS board: patient name or ID, accession number, modality, study date, Search and Clear, in one row. |
-| AC-063-2 | Each field narrows the search as a QIDO-RS key; patient searches name and ID; a date it cannot read is said and not sent. |
+| AC-063-2 | Each field narrows the search as a QIDO-RS key; patient searches name and ID; a date it cannot read, or a search without a patient, accession number or date, is said and not sent. |
 | AC-063-3 | The studies found fill the board's columns, and selecting one shows its details beside them. |
 | AC-063-4 | Results load in pages, with Load more while the server has more. |
 | AC-063-5 | Nothing found, a failed search and a slow server are each said in place of the results, with Try again or Stop. |
-| AC-063-6 | The window stays usable while a search runs; a stopped or replaced search's answer is dropped. |
+| AC-063-6 | The window stays usable while a search runs; a stopped or replaced search's answer is dropped, and a stopped page is fetched again rather than skipped. |
 
 ## Traceability
 
-- Verified by `tests/test_pacs_search.py`, `TC-PSRCH-01`, `TC-PSRCH-01b`, `TC-PSRCH-04b`,
+- Verified by `tests/test_pacs_search.py`, `TC-PSRCH-01`, `TC-PSRCH-01b`, `TC-PSRCH-04b`, `TC-PSRCH-06b`,
   `TC-PSRCH-02` … `TC-PSRCH-07`, against `tests/fake_dicomweb.py`, which
   matches patient name and ID, accession number, modality and date and
   answers a page at a time.
 - Implemented by `StudyQuery`, `parse_date_range`, `Study` and
   `study_from_json` in `pacs/query.py`; `DicomWebClient.search_studies` and
-  `StudySearch` in `pacs/dicomweb.py`; the form, results, states and
+  `StudySearch` (`fetch`, `commit`) in `pacs/dicomweb.py`; the form, results, states and
   details of `PacsPage` in `ui/pacs.py`; `search_pacs`, `load_more_pacs`
   and `stop_pacs_search` in `app/pacs.py`; and the `pacs*` names in
   `ui/theme.py`.

@@ -71,10 +71,19 @@ class StudyQuery:
     first_day: date | None = None
     last_day: date | None = None
 
-    @property
-    def is_empty(self) -> bool:
-        return not (self.patient or self.accession or self.modality
-                    or self.first_day or self.last_day)
+    def problem(self) -> str | None:
+        """Why this query is too wide to send, or None.
+
+        A PACS holds every patient's studies: a search names a patient, an
+        accession number or a date range. A modality alone would still list
+        a large share of them.
+        """
+        if self.patient or self.accession or self.first_day or self.last_day:
+            return None
+        if self.modality:
+            return (f"Add a patient, an accession number or a study date to search "
+                    f"for {self.modality} studies.")
+        return "Fill in a patient, an accession number or a study date to search."
 
     def params(self, patient_key: str | None = None) -> dict[str, str]:
         """QIDO-RS parameters, matching the patient field on *patient_key*.

@@ -210,7 +210,7 @@ class PacsMixin:
 
         def work():
             try:
-                found, error = search.next_page(), None
+                found, error = search.fetch(), None     # changes nothing
             except Exception as e:      # said on the page, not raised on a thread
                 found, error = None, e
             try:
@@ -235,5 +235,8 @@ class PacsMixin:
             self.pacs_page.show_error(reason, more=more)
             self.pacs_page.show_state("Search failed")
             return
-        self.pacs_page.show_studies(found, self._pacs_search.has_more, more=more)
+        # Only the answer waited for moves the search on; a stopped one is
+        # dropped above, and its page is asked for again.
+        studies = self._pacs_search.commit(found)
+        self.pacs_page.show_studies(studies, self._pacs_search.has_more, more=more)
         self.pacs_page.show_state("Connected")

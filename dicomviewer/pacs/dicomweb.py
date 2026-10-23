@@ -15,6 +15,7 @@ import socket
 import ssl
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from urllib.parse import urlencode, urlsplit
 
 from dicomviewer.diagnostics import get_logger
@@ -124,44 +125,66 @@ class DicomWebClient:
         return self._get_json("studies", query)
 
 
+@dataclass(frozen=True)
+class SearchPage:
+    """One page fetched: the studies new to the search, and where each
+    patient key's next page starts (a key with no more is left out)."""
+
+    studies: list[Study]
+    offsets: dict[str | None, int]
+
+
 class StudySearch:
     """A study search read a page at a time.
 
     Each page asks the server for up to *page_size* more studies on every
     patient key the query needs (name and ID), and keeps the ones not seen
     before. :attr:`has_more` stays true while any key's last page was full.
-    :meth:`next_page` makes requests: call it off the UI thread, one at a time.
+
+    :meth:`fetch` makes the requests and changes nothing, so it can run off
+    the UI thread, and a page whose answer is not wanted (the user stopped
+    waiting) is simply never committed and is asked for again next time.
+    :meth:`commit` takes a fetched page in, on the UI thread.
     """
 
     def __init__(self, client: DicomWebClient, query: StudyQuery, page_size: int = 50):
         self.client = client
         self.query = query
         self.page_size = page_size
-        self._offsets = {key: 0 for key in query.patient_keys()}
+        self._offsets: dict[str | None, int] = {key: 0 for key in query.patient_keys()}
         self._seen: set[str] = set()
 
     @property
     def has_more(self) -> bool:
         return bool(self._offsets)
 
-    def next_page(self) -> list[Study]:
-        """The next studies found. If a request fails, nothing moves on, so
-        asking again asks for the same page."""
+    def fetch(self) -> SearchPage:
+        """The next page, from a copy of where the search stands."""
+        offsets, seen = dict(self._offsets), frozenset(self._seen)
         pages = {key: self.client.search_studies(self.query.params(key), offset,
                                                  self.page_size)
-                 for key, offset in self._offsets.items()}
-        found: list[Study] = []
+                 for key, offset in offsets.items()}
+        found: dict[str, Study] = {}
+        after: dict[str | None, int] = {}
         for key, datasets in pages.items():
-            if len(datasets) < self.page_size:
-                del self._offsets[key]
-            else:
-                self._offsets[key] += len(datasets)
+            if len(datasets) >= self.page_size:
+                after[key] = offsets[key] + len(datasets)
             for dataset in datasets:
                 study = study_from_json(dataset)
-                if study is not None and study.uid not in self._seen:
-                    self._seen.add(study.uid)
-                    found.append(study)
-        return found
+                if study is not None and study.uid not in seen:
+                    found.setdefault(study.uid, study)
+        return SearchPage(list(found.values()), after)
+
+    def commit(self, page: SearchPage) -> list[Study]:
+        """Move the search on past *page*; return its studies."""
+        self._offsets = dict(page.offsets)
+        self._seen.update(study.uid for study in page.studies)
+        return page.studies
+
+    def next_page(self) -> list[Study]:
+        """Fetch and commit the next page. If a request fails, nothing moves
+        on, so asking again asks for the same page."""
+        return self.commit(self.fetch())
 
 
 def describe(error: Exception, timeout: float = TIMEOUT_S) -> str:

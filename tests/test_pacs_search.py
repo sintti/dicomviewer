@@ -38,6 +38,9 @@ SAMPLE = [
 ]
 
 
+OCTOBER = "2026-10-01 – 2026-10-31"
+
+
 def _app(qtbot, fake, user="", password=""):
     a = DicomViewerApp()
     qtbot.addWidget(a)
@@ -100,7 +103,11 @@ def test_TC_PSRCH_01_form_values_become_qido_parameters():
     assert StudyQuery(first_day=day, last_day=day).params(None) == {"StudyDate": "20261001"}
     assert StudyQuery(first_day=day).params(None) == {"StudyDate": "20261001-"}
     assert StudyQuery(last_day=day).params(None) == {"StudyDate": "-20261001"}
-    assert StudyQuery().patient_keys() == (None,) and StudyQuery().is_empty
+    assert StudyQuery().patient_keys() == (None,)
+    assert StudyQuery().problem() and StudyQuery(modality="CT").problem()
+    for enough in (StudyQuery(patient="X"), StudyQuery(accession="A"),
+                   StudyQuery(first_day=day), StudyQuery(last_day=day, modality="CT")):
+        assert enough.problem() is None
 
 
 def test_TC_PSRCH_01b_a_result_read_from_dicom_json():
@@ -176,7 +183,7 @@ def test_TC_PSRCH_03_search_by_each_field(qtbot):
 
         _search(qtbot, a, accession="A2")
         assert [r[1] for r in _rows(page)] == ["S-000102"]
-        _search(qtbot, a, modality="OP")
+        _search(qtbot, a, modality="OP", dates=OCTOBER)
         assert [r[3] for r in _rows(page)] == ["OPT, OP"]
         _search(qtbot, a, dates="2026-10-09 – 2026-10-19")
         assert [r[2] for r in _rows(page)] == ["2026-10-19", "2026-10-14", "2026-10-09"]
@@ -200,7 +207,7 @@ def test_TC_PSRCH_04_results_load_in_pages(qtbot):
         a = _app(qtbot, fake)
         a.PACS_PAGE_SIZE = 2
         page = a.pacs_page
-        _search(qtbot, a)
+        _search(qtbot, a, dates=OCTOBER)
         assert len(_rows(page)) == 2
         assert page.count.text() == "2 studies found. More on the server."
         assert page.more_button.isVisible() and page.more_button.isEnabled()
@@ -277,8 +284,20 @@ def test_TC_PSRCH_05_empty_and_error_states(qtbot):
         assert page.form_problem.isVisible() and "YYYY-MM-DD" in page.form_problem.text()
         assert page.message_text == NO_MATCH        # no search was made
 
-        a.PACS_PAGE_SIZE = 2
+        # Too wide: nothing, or only a modality, would list the whole PACS.
+        sent = len(fake.requests)
         _search(qtbot, a)
+        assert page.form_problem.text() == ("Fill in a patient, an accession number or "
+                                            "a study date to search.")
+        _search(qtbot, a, modality="CT")
+        assert page.form_problem.text() == ("Add a patient, an accession number or a "
+                                            "study date to search for CT studies.")
+        assert len(fake.requests) == sent and page.message_text == NO_MATCH
+        _search(qtbot, a, modality="CT", dates=OCTOBER)
+        assert not page.form_problem.isVisible() and len(_rows(page)) == 1
+
+        a.PACS_PAGE_SIZE = 2
+        _search(qtbot, a, dates=OCTOBER)
         fake.fail_with = 503
         page.more_button.click()
         qtbot.waitUntil(lambda: not a.pacs_searching, timeout=5000)
@@ -303,6 +322,7 @@ def test_TC_PSRCH_06_slow_search_can_be_stopped(qtbot):
         a = _app(qtbot, fake)
         a.PACS_SLOW_AFTER_MS = 50
         page = a.pacs_page
+        page.dates.setText(OCTOBER)
         page.search_button.click()
         assert a.pacs_searching and page.message_text == "Searching Fake…"
         assert page.message_button.text() == "Stop"
@@ -315,12 +335,39 @@ def test_TC_PSRCH_06_slow_search_can_be_stopped(qtbot):
         qtbot.wait(900)                                 # its answer arrives, unused
         assert page.message_text == "Search stopped." and _rows(page) == []
 
-        page.patient.clear()
+        page.patient.setText("SAMPLE")
         page.search_button.click()                      # slow, then replaced
         fake.delay_s = 0
         _search(qtbot, a, accession="A2")
         qtbot.wait(900)
         assert [r[1] for r in _rows(page)] == ["S-000102"]
+
+
+def test_TC_PSRCH_06b_stop_then_load_more_skips_nothing(qtbot):
+    """AC-063-4, AC-063-6: a stopped page is asked for again, never lost."""
+    with FakeDicomWeb() as fake:
+        fake.studies = [study(f"2.{i:03}", f"P^{i:03}", f"ID{i:03}", "20261015", ("CT",))
+                        for i in range(200)]
+        a = _app(qtbot, fake)
+        a.PACS_PAGE_SIZE = 50
+        page = a.pacs_page
+        _search(qtbot, a, dates=OCTOBER)
+        assert len(_rows(page)) == 50
+        fake.delay_s = 0.5
+        page.more_button.click()                        # Load more, then Stop
+        assert a.pacs_searching
+        a.stop_pacs_search()
+        assert page.more_button.isEnabled() and page.more_button.text() == "Load more"
+        page.more_button.click()                        # and Load more again
+        qtbot.waitUntil(lambda: not a.pacs_searching, timeout=5000)
+        qtbot.wait(700)                                 # the stopped answer too
+        fake.delay_s = 0
+        while page.more_button.isVisible():
+            page.more_button.click()
+            qtbot.waitUntil(lambda: not a.pacs_searching, timeout=5000)
+        assert [r[1] for r in _rows(page)] == [f"ID{i:03}" for i in range(200)]
+        assert [q["offset"][0] for q in _searches(fake)] == [
+            "0", "50", "50", "100", "150", "200"]
 
 
 # ── TC-PSRCH-07 ──────────────────────────────────────────────────────────────

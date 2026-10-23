@@ -413,6 +413,12 @@ class PacsPage(QWidget):
             self.form_problem.show()
             self.dates.setFocus()
             return
+        too_wide = query.problem()
+        if too_wide:
+            self.form_problem.setText(too_wide)
+            self.form_problem.show()
+            self.patient.setFocus()
+            return
         self.form_problem.hide()
         self._last_query = query
         self.search_requested.emit(query)
