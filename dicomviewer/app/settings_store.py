@@ -154,6 +154,12 @@ INITIAL_WINDOW = Setting("viewing/initial_window", STR, WINDOW_FROM_FILE,
                          choices=INITIAL_WINDOWS, label="Initial window")
 OPEN_SIZE = Setting("viewing/open_size", STR, SIZE_FIT, choices=OPEN_SIZES,
                     label="Image size on open")
+# The pixel probe and window presets (D4, SRS-077)
+PIXEL_PROBE = Setting("viewing/pixel_probe", BOOL, True, label="Pixel probe")
+WINDOW_PRESETS = Setting("viewing/window_presets", STR, "",
+                         label="Window presets (JSON)")
+BUILT_IN_PRESETS = Setting("viewing/built_in_presets", BOOL, True,
+                           label="Show built-in CT presets")
 # PACS
 PACS_SESSION_MINUTES = Setting(
     "pacs/session_minutes", INT, SESSION_MINUTES_DEFAULT,
@@ -174,7 +180,7 @@ CATALOGUE: tuple[Setting, ...] = (
     EXPLORER_ROOT, EXPLORER_SHOWN, LAYOUT_PRESETS, SPLITTER, TAGS_STATE,
     TAGS_SHOWN, TAGS_WIDTH, PANEL_SHOWN, PANEL_HEIGHT, PANEL_TAB, PROBLEMS_ERRORS,
     PROBLEMS_WARNINGS, RECENT_FILES, RECENT_LIMIT, RESTORE_SESSION, INITIAL_WINDOW,
-    OPEN_SIZE, PACS_SESSION_MINUTES, PACS_SERVERS, PACS_CURRENT, LOG_DETAIL,
+    OPEN_SIZE, PIXEL_PROBE, WINDOW_PRESETS, BUILT_IN_PRESETS, PACS_SESSION_MINUTES, PACS_SERVERS, PACS_CURRENT, LOG_DETAIL,
     LOG_PATHS, TOKEN_KEY,
 )
 #: Kept for the updater (feature idea 5, UPDATER_PLAN step 2c), which adds its

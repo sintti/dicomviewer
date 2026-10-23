@@ -44,6 +44,7 @@ from dicomviewer.app.problems import ProblemsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.app.settings import SettingsMixin
+from dicomviewer.app.viewing import ViewingMixin
 from dicomviewer.app import settings_store
 from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.diagnostics import get_logger
@@ -101,7 +102,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, QMainWindow,
+    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, ViewingMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -421,6 +422,8 @@ class DicomViewerApp(
         self._show_mode()
         self.notice_label = plain_label(INTENDED_USE_NOTICE)
         self.notice_label.hide()
+        # The pixel under the pointer, left of the counts (D4).
+        self.status_bar.addPermanentWidget(self._setup_probe_label())
         # The open file's error and warning counts, which open Problems (D1).
         self.status_bar.addPermanentWidget(self.problem_counts)
         self.status_bar.addPermanentWidget(self.notice_label)
@@ -458,6 +461,8 @@ class DicomViewerApp(
         # Its findings' counts: that slot, on Problems (D1).
         slot.header.problems_clicked.connect(self.show_problems)
         slot.tags_panel.restore_filter_requested.connect(self._restore_filter)
+        # The pixel probe and the window presets (D4).
+        self._wire_slot_viewing(slot)
 
     # ── Slots ─────────────────────────────────────────────────────────────────
 
@@ -874,6 +879,8 @@ class DicomViewerApp(
         self.actual_size_action.triggered.connect(
             lambda: self.image_panel.show_actual_size())
         view_menu.addAction(self.actual_size_action)
+        # The pixel probe and the active slot's window presets (D4).
+        self._setup_viewing_menu(view_menu)
 
         view_menu.addSeparator()
         # The title bar's toggles, also here for anyone who looks for them.

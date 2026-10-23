@@ -8,14 +8,14 @@ the frame as windowed, unrotated and uninverted (SRS-045).
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QImage, QPainter, QPixmap, QTransform
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider,
+    QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider,
     QVBoxLayout, QWidget,
 )
 
@@ -27,10 +27,17 @@ from dicomviewer.render.limits import (
     MAX_DECODED_BYTES, declared_pixel_bytes, incomplete_refusal, pixel_size_refusal,
 )
 from dicomviewer.render.pdf import PdfPages, is_encapsulated_pdf
+from dicomviewer.core.window_presets import (
+    FILE, FULL, FULL_RANGE_NAME, LUT, MODALITY, USER, WindowPreset, preset_list,
+)
 from dicomviewer.render.pixmap import (
     FramePixmaps, apply_rescale, array_to_qimage, colour_to_uint8, palette_to_rgb8,
+    window_value,
 )
-from dicomviewer.render.voi import modality_source, voi_lut, voi_source
+from dicomviewer.render.probe import (
+    COLOUR, GREY, PALETTE, PixelReading, ProbeInfo, read_pixel, rescale_label,
+)
+from dicomviewer.render.voi import file_windows, modality_source, voi_lut, voi_source
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.theme import VIEWPORT, VIEWPORT_TEXT
 
@@ -58,9 +65,23 @@ _CURSORS = {
 }
 
 
+#: The preset combo's entries that are not presets.
+CUSTOM_ENTRY, SAVE_ENTRY = "custom", "save"
+#: The combo's last entry, which asks to keep the window as a preset.
+SAVE_PRESET_TEXT = "Save current as preset…"
+
+
 class DicomImagePanel(QWidget):
     """Right-side panel that renders DICOM pixel data with frame navigation
     and window/level controls."""
+
+    #: The pixel under the pointer (a :class:`PixelReading`), or None when
+    #: the pointer is not over one (SRS-077).
+    probed = Signal(object)
+    #: The window preset in force changed, or became Custom.
+    preset_changed = Signal()
+    #: The combo's Save current as preset… was chosen.
+    save_preset_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -101,6 +122,27 @@ class DicomImagePanel(QWidget):
         self._drag: QPointF | None = None
         self._scroll_rest = 0.0     # drag not yet a whole frame, scroll tool
         self._wheel_rest = 0        # wheel turned less than a notch
+        # Window presets (SRS-077): the file's, its modality, the user's.
+        self._file_presets: tuple[WindowPreset, ...] = ()
+        self._modality = ""
+        self._user_presets: list[WindowPreset] = []
+        #: Whether the built-in group for the modality (CT) is offered.
+        self.built_in_presets = True
+        self._full: WindowPreset | None = None
+        #: The preset in force; None once the window is moved by hand.
+        self._preset: WindowPreset | None = None
+        #: What an image opened with, which Reset goes back to.
+        self._default_preset: WindowPreset | None = None
+        self._default_voi = None
+        #: The presets the combo lists, which its entries index.
+        self._listed: list[WindowPreset] = []
+        # The pixel probe (SRS-077): how a pixel is read back, and where the
+        # view drew the frame, to find the pixel under the pointer.
+        self.probe_enabled = True
+        self._probe_info: ProbeInfo | None = None
+        self._probe_pos: QPointF | None = None
+        self._shown_from: tuple[QRectF, QSize] | None = None
+        self._unturn = QTransform()
         self._setup_ui()
 
     # ── Setup ─────────────────────────────────────────────────────────────────
@@ -121,8 +163,10 @@ class DicomImagePanel(QWidget):
         self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # The mouse tools read the drags and the wheel on the pixel area.
+        # The mouse tools read the drags and the wheel on the pixel area, and
+        # the probe the pointer over it, pressed or not.
         self._scroll.viewport().installEventFilter(self)
+        self._scroll.viewport().setMouseTracking(True)
         self._scroll.viewport().setCursor(_CURSORS[self._tool])
 
         self._image_label = plain_label("Open a DICOM file\nto view its image")
@@ -167,6 +211,21 @@ class DicomImagePanel(QWidget):
         sep.setFrameShadow(QFrame.Shadow.Sunken)
         wl.addWidget(sep)
 
+        # The presets at the left of the sliders (SRS-077).
+        body = QHBoxLayout()
+        body.setSpacing(8)
+        self._preset_combo = QComboBox()
+        self._preset_combo.setAccessibleName("Window preset")
+        self._preset_combo.setFixedWidth(210)
+        self._preset_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self._preset_combo.activated.connect(self._on_preset_chosen)
+        body.addWidget(self._preset_combo, alignment=Qt.AlignmentFlag.AlignVCenter)
+        rows = QVBoxLayout()
+        rows.setSpacing(2)
+        body.addLayout(rows, stretch=1)
+        wl.addLayout(body)
+
         wc_row = QHBoxLayout()
         wc_lbl = QLabel("Center:")
         wc_lbl.setFixedWidth(46)
@@ -177,7 +236,7 @@ class DicomImagePanel(QWidget):
         wc_row.addWidget(wc_lbl)
         wc_row.addWidget(self._wc_slider)
         wc_row.addWidget(self._wc_val_label)
-        wl.addLayout(wc_row)
+        rows.addLayout(wc_row)
 
         ww_row = QHBoxLayout()
         ww_lbl = QLabel("Width:")
@@ -189,7 +248,7 @@ class DicomImagePanel(QWidget):
         ww_row.addWidget(ww_lbl)
         ww_row.addWidget(self._ww_slider)
         ww_row.addWidget(self._ww_val_label)
-        wl.addLayout(ww_row)
+        rows.addLayout(ww_row)
 
         self._wc_slider.valueChanged.connect(self._on_wc_changed)
         self._ww_slider.valueChanged.connect(self._on_ww_changed)
@@ -216,9 +275,15 @@ class DicomImagePanel(QWidget):
         self._current_frame = 0
         self._is_color = False
         self._voi = None
+        self._file_presets = ()
+        self._full = None
+        self._preset = self._default_preset = None
+        self._probe_info = None
+        self._shown_from = None
         self._reset_view()
         self._image_label.setPixmap(QPixmap())
         self._image_label.setText("No image data")
+        self.probed.emit(None)
         self._nav_widget.setVisible(False)
         self._wl_widget.setVisible(False)
 
@@ -227,7 +292,13 @@ class DicomImagePanel(QWidget):
         self.show_prepared(prepare_image(ds))
 
     def show_prepared(self, prepared: "PreparedImage"):
-        """Show an image :func:`prepare_image` decoded. UI thread only."""
+        """Show an image :func:`prepare_image` decoded. UI thread only.
+
+        A preset of the user's or of the modality group stays in force if it
+        is offered for the new image too (SRS-077); otherwise the image opens
+        with its own first window, or its full range if the settings say so.
+        """
+        previous = self._preset
         self.clear()
         self._is_color = prepared.is_color
         self._frame_word = prepared.frame_word
@@ -245,16 +316,27 @@ class DicomImagePanel(QWidget):
             self._show_frame(0)
             return
         self._raw_frames = list(prepared.frames)
+        self._probe_info = prepared.probe or (
+            ProbeInfo(kind=COLOUR) if self._is_color else None)
 
         if not self._is_color:
             self._voi = prepared.voi
             self._wc, self._ww = prepared.wc, prepared.ww
-            if self.full_range_on_open and self._raw_frames:
-                # Every value from black to white: no window, no VOI LUT.
-                self._voi = None
-                self._wc, self._ww = _auto_window_values(self._raw_frames[0])
+            self._file_presets = prepared.presets
+            self._modality = prepared.modality
+            opened = None
+            if self._raw_frames:
+                self._full = WindowPreset(
+                    FULL_RANGE_NAME, *_auto_window_values(self._raw_frames[0]), FULL)
+                opened = self._opening_preset(prepared, previous)
+            if opened is not None:
+                self._preset = opened
+                self._voi = opened.voi
+                self._wc, self._ww = opened.wc, opened.ww
             self._default_wl = (self._wc, self._ww)
+            self._default_preset, self._default_voi = self._preset, self._voi
             self._init_wl_controls()
+            self._fill_preset_combo()
             self._wl_widget.setVisible(True)
 
         # ── Render & display ──
@@ -270,6 +352,7 @@ class DicomImagePanel(QWidget):
             return
         self._nav_widget.setVisible(len(self._pixmaps) > 1)
         self._show_frame(0)
+        self.preset_changed.emit()
 
     # ── Frames as displayed, for export ───────────────────────────────────────
 
@@ -323,6 +406,154 @@ class DicomImagePanel(QWidget):
         self._wc_slider.blockSignals(False)
         self._ww_slider.blockSignals(False)
 
+    # ── Window presets (SRS-077) ──────────────────────────────────────────────
+
+    def _opening_preset(self, prepared: "PreparedImage",
+                        previous: WindowPreset | None) -> WindowPreset | None:
+        """The preset an image opens with: *previous*, a user or modality
+        preset, if it is offered for this one too; else the full range if the
+        settings ask for it; else the file's own window it opened with; else,
+        with none, the full range, which is what it is then shown with."""
+        if (previous is not None and previous.source in (USER, MODALITY)
+                and previous in self.window_presets()):
+            return previous
+        if self.full_range_on_open:
+            return self._full               # no window, no VOI LUT
+        for preset in self._file_presets:
+            if prepared.voi is not None:
+                if preset.voi is prepared.voi:
+                    return preset
+            elif preset.source == FILE and (preset.wc, preset.ww) == (prepared.wc, prepared.ww):
+                return preset
+        if prepared.voi is None and (prepared.wc, prepared.ww) == (self._full.wc, self._full.ww):
+            return self._full               # the file gives none: its full range
+        return None
+
+    def window_presets(self) -> list[WindowPreset]:
+        """What this image offers, in order: the file's windows and VOI LUTs,
+        the modality's group, the user's for its modality, the full range.
+        Empty unless a greyscale image is shown."""
+        if self._full is None:
+            return []
+        return preset_list(self._file_presets, self._modality, self._user_presets,
+                           self.built_in_presets, self._full)
+
+    def preset_keys(self) -> list[tuple[str, WindowPreset]]:
+        """Each preset with its key: 1 to 9 for the first nine before the
+        full range, 0 for the full range, none for the rest."""
+        keyed, number = [], 0
+        for preset in self.window_presets():
+            if preset.source == FULL:
+                keyed.append(("0", preset))
+            else:
+                number += 1
+                keyed.append((str(number) if number <= 9 else "", preset))
+        return keyed
+
+    @property
+    def preset(self) -> WindowPreset | None:
+        """The preset in force, or None for a window moved by hand: Custom."""
+        return self._preset
+
+    @property
+    def modality(self) -> str:
+        return self._modality
+
+    def set_window_presets(self, user_presets, built_in: bool = True):
+        """Offer the user's *user_presets*, and the modality group if
+        *built_in*. A preset in force that is no longer offered leaves its
+        window as it is, as Custom."""
+        self._user_presets = list(user_presets)
+        self.built_in_presets = bool(built_in)
+        if self._preset is not None and self._preset not in self.window_presets():
+            self._preset = None
+            self.preset_changed.emit()
+        if self._full is not None:
+            self._fill_preset_combo()
+
+    def apply_preset(self, preset: WindowPreset) -> bool:
+        """Show the image with *preset*'s window, and its VOI LUT if it is
+        one of the file's. False if no greyscale image is shown."""
+        if not self.windowable or self._full is None:
+            return False
+        self._preset = preset
+        self._voi = preset.voi
+        self._wc, self._ww = float(preset.wc), float(max(preset.ww, 1))
+        self._init_wl_controls()
+        self._fill_preset_combo()
+        try:
+            self._rebuild_pixmaps()
+        except Exception as e:
+            log.warning("Frame could not be rendered: %s: %s", type(e).__name__, e)
+            self._show_render_error(f"Cannot render image:\n{e}")
+            return False
+        self._update_display()
+        self.preset_changed.emit()
+        return True
+
+    def apply_preset_key(self, key: str) -> bool:
+        """Apply the preset that *key*, "0" to "9", stands for, if any."""
+        preset = next((p for k, p in self.preset_keys() if k and k == key), None)
+        return preset is not None and self.apply_preset(preset)
+
+    @property
+    def can_save_preset(self) -> bool:
+        """Whether the window can be kept as a preset: not one over the
+        file's VOI LUT, whose values mean nothing without it."""
+        return self.windowable and self._voi is None
+
+    def window_readout(self) -> str:
+        """The window on screen and the preset's name: "W 1500  L -600 · Lung"."""
+        values = WindowPreset("", self._wc, self._ww).values
+        if self._voi is not None:
+            values = f"VOI LUT  {values}"
+        return f"{values} · {self._preset.name if self._preset else 'Custom'}"
+
+    def _set_custom(self):
+        """The window was moved by hand: no preset is in force."""
+        if self._preset is None:
+            return
+        self._preset = None
+        self._fill_preset_combo()
+        self.preset_changed.emit()
+
+    def _fill_preset_combo(self):
+        combo = self._preset_combo
+        combo.blockSignals(True)
+        combo.clear()
+        self._listed = self.window_presets()
+        if self._preset is None:
+            combo.addItem("Custom", CUSTOM_ENTRY)
+        group = None
+        for i, preset in enumerate(self._listed):
+            kind = FILE if preset.source == LUT else preset.source
+            if group is not None and kind != group:
+                combo.insertSeparator(combo.count())
+            group = kind
+            combo.addItem(f"{preset.name}  ·  {preset.values}", i)
+            if preset == self._preset:
+                combo.setCurrentIndex(combo.count() - 1)
+        combo.insertSeparator(combo.count())
+        combo.addItem(SAVE_PRESET_TEXT, SAVE_ENTRY)
+        if not self.can_save_preset:
+            item = combo.model().item(combo.count() - 1)
+            item.setEnabled(False)
+            item.setToolTip("A window over the file's VOI LUT cannot be kept as a preset")
+        if self._preset is None:
+            combo.setCurrentIndex(0)
+        readout = self.window_readout()
+        combo.setToolTip(readout)
+        combo.setAccessibleDescription(readout)
+        combo.blockSignals(False)
+
+    def _on_preset_chosen(self, index: int):
+        data = self._preset_combo.itemData(index)
+        if data == SAVE_ENTRY:
+            self._fill_preset_combo()           # back to the window in force
+            self.save_preset_requested.emit()
+        elif isinstance(data, int) and 0 <= data < len(self._listed):
+            self.apply_preset(self._listed[data])
+
     def _rebuild_pixmaps(self):
         self._pixmaps = FramePixmaps(
             self._raw_frames, self._wc, self._ww, self._is_color, self._voi)
@@ -364,6 +595,8 @@ class DicomImagePanel(QWidget):
         self._image_label.setText("")
         self._image_label.setPixmap(shown)
         self._image_label.resize(shown.size())
+        if self._probe_pos is not None:
+            self._probe(self._probe_pos)    # the pixel under it may have changed
 
     def _viewed(self, pixmap: QPixmap) -> QPixmap:
         """*pixmap* inverted, mirrored and turned as the view says."""
@@ -371,11 +604,15 @@ class DicomImagePanel(QWidget):
             image = pixmap.toImage()
             image.invertPixels()
             pixmap = QPixmap.fromImage(image)
+        self._unturn = QTransform()
         if self._flipped or self._rotation:
             turn = QTransform()
             turn.rotate(self._rotation)
             if self._flipped:
                 turn.scale(-1, 1)
+            # What transformed() applies, without the shift it takes out;
+            # inverted, it takes the probe back from the view to the frame.
+            self._unturn = QPixmap.trueMatrix(turn, pixmap.width(), pixmap.height()).inverted()[0]
             pixmap = pixmap.transformed(turn)
         return pixmap
 
@@ -388,6 +625,7 @@ class DicomImagePanel(QWidget):
         view = self._scroll.viewport().size()
         if pixmap.isNull() or view.isEmpty():
             self._drawn_size = QSize()
+            self._shown_from = None
             return pixmap
         fit = min(view.width() / pixmap.width(), view.height() / pixmap.height())
         if self._actual_size:
@@ -397,11 +635,15 @@ class DicomImagePanel(QWidget):
                       max(1, round(pixmap.height() * scale)))
         self._drawn_size = drawn
         fits = drawn.width() <= view.width() and drawn.height() <= view.height()
+        whole = QRectF(0, 0, pixmap.width(), pixmap.height())
         if fits and self._actual_size:
+            self._shown_from = (whole, pixmap.size())
             return pixmap                   # as it is: no resampling at 1:1
         if fits:
-            return pixmap.scaled(view * self._zoom, Qt.AspectRatioMode.KeepAspectRatio,
-                                 Qt.TransformationMode.SmoothTransformation)
+            scaled = pixmap.scaled(view * self._zoom, Qt.AspectRatioMode.KeepAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+            self._shown_from = (whole, scaled.size())
+            return scaled
         size = QSize(min(drawn.width(), view.width()), min(drawn.height(), view.height()))
         self._centre = self._clamped(self._centre)
         # The viewport's rectangle on the drawn image, and so on the source.
@@ -412,6 +654,7 @@ class DicomImagePanel(QWidget):
             left, top = round(left), round(top)
         source = QRectF(left / scale, top / scale,
                         size.width() / scale, size.height() / scale)
+        self._shown_from = (source, size)
         shown = QPixmap(size)
         shown.fill(Qt.GlobalColor.black)
         painter = QPainter(shown)
@@ -523,12 +766,17 @@ class DicomImagePanel(QWidget):
         self._update_display()
 
     def reset_view(self):
-        """Back to the file as opened: fitted, upright, its own window/level."""
+        """Back to the file as opened: fitted, upright, its own window/level,
+        and the preset it opened with."""
         self._reset_view()
         if self._raw_frames and not self._is_color and self._wl_widget.isVisible():
             self._wc, self._ww = self._default_wl
+            self._voi = self._default_voi
+            self._preset = self._default_preset
             self._init_wl_controls()
+            self._fill_preset_combo()
             self._rebuild_pixmaps()
+            self.preset_changed.emit()
         self._update_display()
 
     def _reset_view(self):
@@ -548,6 +796,12 @@ class DicomImagePanel(QWidget):
         if watched is not self._scroll.viewport():
             return False
         kind = event.type()
+        if kind == QEvent.Type.MouseMove:
+            self._probe_pos = event.position()
+            self._probe(self._probe_pos)
+        elif kind == QEvent.Type.Leave:
+            self._probe_pos = None
+            self.probed.emit(None)
         if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             self._drag = event.position()
             self._scroll_rest = 0.0
@@ -613,14 +867,56 @@ class DicomImagePanel(QWidget):
     def _on_wc_changed(self, value: int):
         self._wc = float(value)
         self._wc_val_label.setText(str(value))
+        self._set_custom()
         self._rebuild_pixmaps()
         self._update_display()
 
     def _on_ww_changed(self, value: int):
         self._ww = float(max(1, value))
         self._ww_val_label.setText(str(value))
+        self._set_custom()
         self._rebuild_pixmaps()
         self._update_display()
+
+    # ── The pixel probe (SRS-077) ─────────────────────────────────────────────
+
+    def pixel_at(self, pos: QPointF) -> tuple[int, int] | None:
+        """The frame's column and row under *pos*, a point on the pixel area,
+        whatever the zoom, pan, rotation and flip; None off the image."""
+        if self._shown_from is None or not self._pixmaps:
+            return None
+        source, shown = self._shown_from
+        if shown.isEmpty():
+            return None
+        here = pos - QPointF(self._image_label.pos())
+        if not (0 <= here.x() < shown.width() and 0 <= here.y() < shown.height()):
+            return None
+        viewed = QPointF(source.left() + here.x() * source.width() / shown.width(),
+                         source.top() + here.y() * source.height() / shown.height())
+        point = self._unturn.map(viewed)
+        frame = self._raw_frames[self._current_frame]
+        x, y = math.floor(point.x()), math.floor(point.y())
+        if 0 <= x < frame.shape[1] and 0 <= y < frame.shape[0]:
+            return x, y
+        return None
+
+    def reading_at(self, pos: QPointF) -> PixelReading | None:
+        """What the probe says of the pixel under *pos*, or None."""
+        if self._probe_info is None or not self._raw_frames:
+            return None
+        at = self.pixel_at(pos)
+        if at is None:
+            return None
+        try:
+            return read_pixel(self._probe_info, self._raw_frames, self._current_frame,
+                              *at, self._wc, self._ww, self._voi, self._inverted)
+        except Exception as e:              # noqa: BLE001 - never costs the view
+            log.debug("Pixel not read: %s: %s", type(e).__name__, e)
+            return None
+
+    def _probe(self, pos: QPointF):
+        if self.probe_enabled:
+            self.probed.emit(self.reading_at(pos))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -650,6 +946,13 @@ class PreparedImage:
     is_pdf: bool = False
     #: What the footer calls a frame: "Page" for a PDF opened as a file.
     frame_word: str = "Frame"
+    #: The file's own windows and VOI LUTs as window presets (SRS-077), in
+    #: the units the frames are in: the first is the one it opens with.
+    presets: tuple = ()
+    #: The file's Modality (0008,0060), upper case; empty when it has none.
+    modality: str = ""
+    #: How to read a pixel back for the probe (SRS-077); None for a PDF.
+    probe: ProbeInfo | None = None
 
 
 def _auto_window_values(frame) -> tuple[float, float]:
@@ -697,6 +1000,10 @@ def prepare_image(ds) -> PreparedImage:
     photometric = photometric.strip()
 
     is_color = photometric not in ("MONOCHROME1", "MONOCHROME2")
+    modality = str(getattr(ds, "Modality", "") or "").strip().upper()
+    probe = ProbeInfo(kind=PALETTE if photometric == "PALETTE COLOR"
+                      else COLOUR if is_color else GREY,
+                      integer=decoded.dtype.kind in "iu")
 
     # Modality LUT (Rescale Slope/Intercept) first, per the DICOM pipeline, so
     # every later step -- inversion, windowing, the sliders -- works in the
@@ -704,13 +1011,16 @@ def prepare_image(ds) -> PreparedImage:
     # An enhanced multi-frame image keeps its rescale in a functional group.
     if not is_color:
         try:
-            arr = apply_rescale(arr, modality_source(ds))
+            source = modality_source(ds)
+            arr = apply_rescale(arr, source)
         except Exception as e:
             # Not a failure the user sees: the image renders in stored
             # values instead. Logged because a wrong window on a CT is
             # traced back to exactly this line.
             log.debug("No modality LUT applied: %s: %s",
                       type(e).__name__, e)
+        else:
+            probe = _rescale_probe(probe, source, modality, decoded)
 
     # PALETTE COLOR stores palette indices, not intensities. Expand them
     # through the LUT here or the renderer would paint the raw indices as grey.
@@ -741,10 +1051,22 @@ def prepare_image(ds) -> PreparedImage:
 
     # The VOI: a window, or a VOI LUT that the window then applies to. Read
     # before MONOCHROME1's inversion, as the LUT maps the values as they are.
+    # Every window and LUT the file offers is a preset; the LUT it opens
+    # with is the first preset's.
     voi = lut = None
+    offered = []
     if not is_color:
         voi = voi_source(ds)
-        if voi.wc is None and voi.lut_item is not None:
+        for window in file_windows(ds):
+            made = None
+            if window.lut_item is not None:
+                made = voi_lut(window.lut_item, ds, arr)
+                if made is None:
+                    continue
+                if window.lut_item is voi.lut_item:
+                    lut = made
+            offered.append((window, made))
+        if voi.wc is None and voi.lut_item is not None and lut is None:
             lut = voi_lut(voi.lut_item, ds, arr)
 
     # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
@@ -772,6 +1094,14 @@ def prepare_image(ds) -> PreparedImage:
         frames = tuple(arr[i] for i in range(arr.shape[0]))
     else:
         frames = (arr,)
+    if probe.stored_frames is not None or probe.kind == PALETTE:
+        # The stored values cannot be worked back from these frames: the
+        # probe reads them from the decode, frame by frame as the frames.
+        stored = decoded if probe.kind == PALETTE else probe.stored_frames
+        stored = (tuple(stored[i] for i in range(stored.shape[0]))
+                  if len(frames) > 1 and stored.ndim >= 3 else (stored,))
+        probe = replace(probe, stored_frames=stored)
+    probe = replace(probe, mono1_pivot=mono1_pivot)
 
     # Once the frames are a copy of their own, pydicom's cached decode is a
     # second full image held for nothing.
@@ -779,7 +1109,7 @@ def prepare_image(ds) -> PreparedImage:
         release_decoded_pixels(ds)
 
     if is_color:
-        return PreparedImage(frames=frames, is_color=True)
+        return PreparedImage(frames=frames, is_color=True, modality=modality, probe=probe)
 
     # ── Window / Level defaults ──
     if voi.wc is not None:
@@ -789,11 +1119,56 @@ def prepare_image(ds) -> PreparedImage:
     elif lut is not None:
         if mono1_pivot is not None:
             lut = lut.mirrored(mono1_pivot)
+            # The preset of the LUT it opens with is that LUT, mirrored.
+            offered = [(w, lut if m is not None and w.lut_item is voi.lut_item else m)
+                       for w, m in offered]
         # The LUT's whole output, black to white, which is what it asks for.
         wc, ww = lut.window
     else:
         wc, ww = _auto_window_values(frames[0])
-    return PreparedImage(frames=frames, wc=wc, ww=ww, voi=lut)
+    return PreparedImage(frames=frames, wc=wc, ww=ww, voi=lut, modality=modality,
+                         presets=_file_presets(offered, mono1_pivot, lut), probe=probe)
+
+
+def _rescale_probe(probe: ProbeInfo, source, modality: str, decoded) -> ProbeInfo:
+    """*probe* with the Modality LUT that apply_rescale applied from *source*."""
+    if "ModalityLUTSequence" in source:
+        lut_type = str(getattr(source.ModalityLUTSequence[0], "ModalityLUTType", "")
+                       or "").strip() if source.ModalityLUTSequence else ""
+        return replace(probe, rescaled=True, stored_frames=decoded,
+                       rescale_label=rescale_label(modality, lut_type))
+    try:
+        slope = window_value(source.RescaleSlope)
+        intercept = window_value(source.RescaleIntercept)
+    except AttributeError:
+        return probe                # no rescale: the frames hold the stored values
+    if slope is None or intercept is None or slope == 0:
+        return probe
+    rescale_type = str(getattr(source, "RescaleType", "") or "").strip()
+    return replace(probe, slope=slope, intercept=intercept,
+                   rescaled=slope != 1 or intercept != 0,
+                   rescale_label=rescale_label(modality, rescale_type))
+
+
+def _file_presets(offered, mono1_pivot, opened_lut) -> tuple[WindowPreset, ...]:
+    """The file's windows and VOI LUTs as presets in display units: a window
+    reflected through MONOCHROME1's pivot as the frames are, a LUT mirrored
+    through it; each named by the file, else "Window 1", "VOI LUT 1"…"""
+    presets, windows, luts = [], 0, 0
+    for index, (window, made) in enumerate(offered):
+        if made is None:
+            windows += 1
+            wc = window.wc if mono1_pivot is None else mono1_pivot - window.wc
+            presets.append(WindowPreset(window.name or f"Window {windows}", wc,
+                                        window.ww, FILE, index=index))
+            continue
+        luts += 1
+        if made is not opened_lut and mono1_pivot is not None:
+            made = made.mirrored(mono1_pivot)
+        wc, ww = made.window
+        presets.append(WindowPreset(window.name or f"VOI LUT {luts}", wc, ww, LUT,
+                                    index=index, voi=made))
+    return tuple(presets)
 
 
 def _prepare_pdf(ds) -> PreparedImage:

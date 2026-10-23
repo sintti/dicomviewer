@@ -418,6 +418,7 @@ QToolButton#{TOOL_BUTTON}:checked {{
     background: {t['selection']}; border-right: 2px solid {t['accent']};
 }}
 QToolButton#{TOOL_BUTTON}:focus {{ border: 1px solid {t['accent']}; }}
+QToolButton#{TOOL_BUTTON}::menu-indicator {{ image: none; width: 0; }}
 QWidget#{TOOL_RAIL}[side="left"] {{
     border-left: none; border-right: 1px solid {t['border']};
 }}

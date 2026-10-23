@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup
-from PySide6.QtWidgets import QFrame, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.icons import icon
@@ -74,6 +74,16 @@ class ToolRail(QWidget):
             self.tool_actions[tool] = action
             layout.addWidget(self._button(action), alignment=Qt.AlignmentFlag.AlignHCenter)
         self.tool_actions[WINDOW].setChecked(True)
+        # The window presets (D4): a right-click on window/level, or holding
+        # it down, opens them; the window fills the menu as it opens.
+        self.window_menu = QMenu("Window Presets", self)
+        window_button = self.button_for(WINDOW)
+        window_button.setMenu(self.window_menu)
+        window_button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
+        window_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        window_button.customContextMenuRequested.connect(lambda _at: window_button.showMenu())
+        window_button.setAccessibleDescription(
+            window_button.accessibleDescription() + ". Right-click or hold for presets")
         #: The tool last chosen, pressed again once it applies again.
         self.chosen = WINDOW
 
@@ -134,6 +144,11 @@ class ToolRail(QWidget):
         for widget in (self, *self.buttons):
             widget.style().unpolish(widget)
             widget.style().polish(widget)
+
+    def button_for(self, tool: str) -> QToolButton:
+        """The button of mouse tool *tool*."""
+        action = self.tool_actions[tool]
+        return next(b for b in self.buttons if b.defaultAction() is action)
 
     @property
     def buttons(self) -> list[QToolButton]:
