@@ -83,6 +83,12 @@ VIEWPORT_TEXT = "viewportText"   # messages drawn on the viewport
 HEADER_STRIP = "headerStrip"
 HEADER_CAPTION = "headerCaption"
 SECTOR_NOTE = "sectorNote"       # the note under a sector wheel
+SECTOR_CARD = "sectorCard"       # one layout's card on the Sector Analysis tab (D8)
+SECTOR_CARD_HEAD = "sectorCardHead"
+SECTOR_CARD_TITLE = "sectorCardTitle"
+SECTOR_CARD_FOOT = "sectorCardFoot"
+SECTOR_EYE = "sectorEye"         # the outlined OD / OS badge
+SECTOR_TABLE = "sectorTable"
 MUTED_TEXT = "mutedText"         # secondary text on a panel or dialog
 TAGS_FILTER_NOTICE = "tagsFilterNotice"   # "Filter … cleared to show this tag"
 BOTTOM_PANEL = "bottomPanel"     # under the slots: Problems, and later tabs (D1)
@@ -623,6 +629,17 @@ QLabel#{VIEWPORT_TEXT} {{
 QLabel#{SECTOR_NOTE} {{
     background: transparent; color: {t['overlay-fg']}; font-size: 11px;
 }}
+QFrame#{SECTOR_CARD} {{ background: {t['editor-bg']}; border: 1px solid {t['border']}; }}
+QFrame#{SECTOR_CARD_HEAD} {{
+    background: {t['editor-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{SECTOR_CARD_TITLE} {{ color: {t['fg-strong']}; font-weight: 600; }}
+QLabel#{SECTOR_CARD_FOOT} {{ color: {t['fg-muted']}; font-size: 11px; }}
+QLabel#{SECTOR_EYE} {{
+    color: {t['fg']}; border: 1px solid {t['border-strong']}; border-radius: 3px;
+    padding: 1px 6px; font-size: 11px;
+}}
+QTableWidget#{SECTOR_TABLE} {{ background: {t['editor-bg']}; border: none; }}
 """
 
 

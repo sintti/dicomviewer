@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from dicomviewer.core.values import is_na, parse_sector_value
 from dicomviewer.sectors.payload import decode_payload
 from dicomviewer.sectors.tags import ITEM_KIND, ITEM_LAYER, SECTOR_PAYLOAD, SECTOR_SEQUENCE
-from dicomviewer.sectors.widgets import Macula6Widget
+from dicomviewer.sectors.layouts import MACULA_6
 
 #: The RNFL-12 payload keys, clockwise from 12 o'clock.
 RNFL_KEYS = [
@@ -82,7 +82,7 @@ def detect_macula(ds) -> SectorData | None:
     seq = _sequence(ds)
     if seq is None:
         return None
-    labels = list(Macula6Widget.LABELS)   # ["S","NS","NI","I","TI","TS"]
+    labels = list(MACULA_6.labels)        # ["S","NS","NI","I","TI","TS"]
     for idx in [2] + [i for i in range(len(seq)) if i != 2]:
         if idx >= len(seq):
             continue

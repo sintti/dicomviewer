@@ -591,7 +591,7 @@ before trusting an image at all:
 
 ### 18. Ophthalmic specifics
 
-**Status:** Idea
+**Status:** In part — laterality in the header strip ([SRS-040](requirements/SRS-040-present-header-summary-strip.md)); the sector wheels generalised, with the ETDRS grid ([SRS-081](requirements/SRS-081-sector-layouts.md)). Thickness maps remain, with item 4
 
 The niche the viewer already occupies, made explicit:
 

@@ -34,6 +34,8 @@ all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + keyring_datas 
     # The private tag dictionary and its licence, read from beside the
     # package's own modules (dicomviewer/core/private_dict.py).
     ("dicomviewer/data/dcmtk", "dicomviewer/data/dcmtk"),
+    # The sector layout definitions (dicomviewer/sectors/layouts.py).
+    ("dicomviewer/data/sectors", "dicomviewer/data/sectors"),
 ]
 all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins   + keyring_bins
 # Hand-maintained additions to what collect_all() finds. Every name here must be
