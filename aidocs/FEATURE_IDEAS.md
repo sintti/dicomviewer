@@ -8,6 +8,11 @@ renumbered, so cross-references keep working.
 **Status:** *Idea* (raw) · *Research* (needs investigation first) · *Ready*
 (understood well enough to specify).
 
+**Current queues.** [IMPROVEMENTS_TRIAGE.md](IMPROVEMENTS_TRIAGE.md) sorts the
+open items, as of the UI redesign (2026-10-23), into ready to implement, needs
+design first, and blocked on a decision. The PACS scope below has since changed:
+the redesign added DICOMweb search and retrieve (SRS-062 to SRS-066).
+
 ## What this product is
 
 A **file-level DICOM inspector** — open a file, understand it, verify it, fix
@@ -673,7 +678,7 @@ covers name-versus-UID display. In code: one entry in `_FIELDS` in
 
 ### 22. Two files side by side
 
-**Status:** Idea
+**Status:** Done — the redesign's slot layouts, [SRS-056](requirements/SRS-056-two-slots.md) and [SRS-058](requirements/SRS-058-four-slots-and-one-large.md)
 
 **Request.** Open two files next to each other to compare them.
 
