@@ -27,9 +27,12 @@ class ProblemsDialog(QDialog):
 
     COLUMNS = ["Time", "Level", "Message"]
 
-    def __init__(self, parent=None, dataset_context: dict | None = None):
+    def __init__(self, parent=None, dataset_context: dict | None = None,
+                 validation: list[str] | None = None):
         super().__init__(parent)
         self._dataset_context = dataset_context or {}
+        #: The open file's Validation section (SRS-046), or None.
+        self._validation = validation
         self.setWindowTitle("Recent Problems")
         self.setModal(True)
 
@@ -112,7 +115,7 @@ class ProblemsDialog(QDialog):
         """Put the whole report — environment, file, problems — on the clipboard."""
         clipboard = QGuiApplication.clipboard()
         if clipboard is not None:
-            clipboard.setText(diagnostics_report(self._dataset_context))
+            clipboard.setText(diagnostics_report(self._dataset_context, self._validation))
 
     def _clear(self):
         """Empty the in-memory record. The log file keeps its own copy."""

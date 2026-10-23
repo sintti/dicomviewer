@@ -33,10 +33,14 @@ class Document(QObject):
         #: and what such a file is called ("PNG image").
         self.kind = "dicom"
         self.label = ""
+        #: What the SRS-046 rules found in the dataset as it now is, or None
+        #: for a file with no dataset (or none open).
+        self.validation = None
 
     def open(self, dataset, path: str, context: dict[str, str], source: str = "",
-             kind: str = "dicom", label: str = ""):
+             kind: str = "dicom", label: str = "", validation=None):
         self.dataset = dataset
+        self.validation = validation
         self.path = path
         self.modified = False
         self.context = context
@@ -50,6 +54,7 @@ class Document(QObject):
         self.context = {}
         self.source = ""
         self.kind, self.label = "dicom", ""
+        self.validation = None
 
     def mark_edited(self, source=None, element=None):
         self.modified = True

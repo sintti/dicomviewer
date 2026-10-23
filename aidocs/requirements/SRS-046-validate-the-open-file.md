@@ -5,11 +5,17 @@
 | **ID** | SRS-046 |
 | **Category** | Verification |
 | **Verification method** | Test |
-| **Source** | *Not yet implemented.* Proposed: `dicomviewer/core/validate.py` (rules, Qt-free), `dicomviewer/ui/validation_panel.py`, `dicomviewer/app/window.py`, `dicomviewer/app/file_io.py`, `dicomviewer/diagnostics.py` |
-| **Status** | Specified |
+| **Source** | `dicomviewer/core/validate.py` (rules, Qt-free), `dicomviewer/app/file_io.py`, `dicomviewer/app/document.py`, `dicomviewer/diagnostics.py`, `dicomviewer/ui/problems_dialog.py`, `dicomviewer/app/window.py`. The panel is still to come. |
+| **Status** | Implemented in part: the rules, AC-046-1 to 9 and 15 to 17. The panel, AC-046-10 to 14, is specified. |
 
 > Written as SRS-044 (2026-09-23) and renumbered SRS-046 when merged:
 > SRS-044 had meanwhile been given to the updater, and SRS-045 to export.
+>
+> Built in two halves after the UI redesign (aidocs/IMPROVEMENTS_TRIAGE.md):
+> the rules first, as R2 (feature idea 16a), and the panel later, as R7
+> (16b), to the design in `aidocs/design/improvements/D1-validation-panel.md`.
+> That design puts the findings in a bottom panel rather than the third tab
+> AC-046-10 and 11 describe; R7 rewords those criteria when it lands.
 
 ## Requirement
 
@@ -129,8 +135,9 @@ PIX-04 does not run when PIX-02 or PIX-03 did. One fault, one finding.
 
 ## Traceability
 
-- To be verified by `tests/test_validation.py`, `TC-VAL-01` onwards, each citing
-  the acceptance criterion it covers. As with SRS-039 onwards these IDs will
+- Verified by `tests/test_validation.py`, `TC-VAL-01` to `TC-VAL-13` with
+  lettered variants, each citing the acceptance criterion it covers. AC-046-10
+  to 14 have no tests yet; they come with the panel. As with SRS-039 onwards these IDs will
   not be added to [`../TEST_CASES.md`](../TEST_CASES.md), which is closed at
   Round 3; the cases live with the tests.
 - AC-046-2 and AC-046-3 together are the catalogue's contract: one test per
@@ -140,6 +147,40 @@ PIX-04 does not run when PIX-02 or PIX-03 did. One fault, one finding.
   SRS-033 gains a note that its automatic choice excludes Validation.
 
 ## Notes
+
+**As built (R2).** `validate(ds, previous)` in `dicomviewer/core/validate.py`
+returns a `ValidationResult`: the findings in document order (the panel sorts
+them, AC-046-12), the number of checks that could not be completed, and two
+records only a first run can make. Which elements were stored as `UN`, and
+which encoding the data actually uses, are gone once the tag tree has
+converted the elements, so a re-run after an edit takes both from the
+previous result. The load runs the rules on the worker thread that reads the
+file, before the image is prepared, so nothing has been converted yet.
+Elements still raw are converted into a copy, never written back, which is
+what keeps AC-046-9; the pixel rules read the pixel description the same way.
+Values the reader deferred are not read in for validation. The open file's
+result is `Document.validation`; an image or PDF file has none. The diagnostics
+section is `ValidationResult.report_lines()`, passed to `diagnostics_report`
+by the Recent Problems dialog.
+
+Three readings the catalogue left open:
+
+- **DEC-01 and the reading mode.** The application reads with pydicom's
+  default lenient value validation, under which a malformed DA or DS still
+  converts, as text. So VAL-DA or VAL-DS reports it, not DEC-01. DEC-01 fires
+  when conversion itself raises, as it does for a malformed value under strict
+  reading, which the test suite pins.
+- **META-06's evidence.** pydicom 3's `original_encoding` repeats the declared
+  transfer syntax; the encoding actually used is the one each raw element
+  records. The run reads that.
+- **PIX-03 and PIX-04 at depth.** They compare Pixel Data with the file's
+  transfer syntax, so they apply to the top-level Pixel Data only. PIX-01 and
+  PIX-02 apply wherever Pixel Data sits, an icon image sequence included.
+
+**The test builders, as found.** The note below expected exactly three
+findings from the existing builders. There is a fourth: they write no File
+Meta Information Version (0002,0001), so META-02 fires. TC-VAL-03b checks
+for these four and nothing else.
 
 **Order and the `UN` trap.** pydicom's `config.replace_un_with_known_vr`
 (default on) replaces a stored `UN` with the dictionary VR when an element is

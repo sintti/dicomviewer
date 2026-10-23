@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from dicomviewer.app.background import run_in_background
 from dicomviewer.core.paths import DICOM, IMAGE_EXTS, PDF_EXTS, file_kind
+from dicomviewer.core.validate import validate
 from dicomviewer.core.values import set_element_value, tag_str
 from dicomviewer.diagnostics import (
     context_summary,
@@ -45,13 +46,27 @@ def _read_and_prepare(path: str):
     An image or a PDF (step 24) has no dataset: None in its place.
     """
     if file_kind(path) != DICOM:
-        return None, prepare_plain_file(path)
+        return None, prepare_plain_file(path), None
     ds = pydicom.dcmread(path, force=True)
+    # Before anything converts an element: the rules need each VR as stored,
+    # and the image and the tag tree convert what they read (SRS-046).
+    validation = _validated(ds)
     try:
         prepared = prepare_image(ds)
     except Exception as e:
         prepared = e
-    return ds, prepared
+    return ds, prepared, validation
+
+
+def _validated(ds, previous=None):
+    """Run the SRS-046 rules on *ds* and log the counts; None if the run fails."""
+    try:
+        result = validate(ds, previous)
+    except Exception as e:          # noqa: BLE001 - never costs the file its display
+        log.error("Validation failed: %s", type(e).__name__)
+        return None
+    log.info("Validation: %s", result.summary())
+    return result
 
 
 #: Where a file opened from disk came from, as the slot header and status say.
@@ -111,7 +126,7 @@ class FileIoMixin:
             return DEFERRED
         self._loading = True
         try:
-            ds, prepared = run_in_background(
+            ds, prepared, validation = run_in_background(
                 self, f"Opening {os.path.basename(path)}…",
                 lambda: _read_and_prepare(path))
         except Exception as e:
@@ -138,7 +153,8 @@ class FileIoMixin:
         if ds is None:
             self._open_plain(path, prepared, recent)
             return OPENED
-        self.document.open(ds, path, describe_dataset(ds, path), self._source_of(path))
+        self.document.open(ds, path, describe_dataset(ds, path), self._source_of(path),
+                           validation=validation)
         log.info("Opened %s", context_summary(self._dataset_context))
         self._show_title()
 
@@ -343,6 +359,9 @@ class FileIoMixin:
         """Bring every view but the one that made the edit up to date."""
         # An edit may have changed one of the summarised elements, and a stale
         # patient name on screen is exactly the error the strip exists to catch.
+        # The findings describe the dataset as edited (AC-046-15).
+        if self._dataset is not None:
+            self.document.validation = _validated(self._dataset, self.document.validation)
         self.header_strip.load_dataset(self._dataset)
         self._show_title()
         self.modality_label.setText(_modality(self._dataset))

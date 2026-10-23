@@ -957,7 +957,10 @@ class DicomViewerApp(
 
     def show_problems_dialog(self):
         """Open the Recent Problems dialog for the open file's context."""
-        ProblemsDialog(self, dataset_context=self._dataset_context).exec()
+        validation = self.document.validation
+        ProblemsDialog(self, dataset_context=self._dataset_context,
+                       validation=validation.report_lines() if validation else None,
+                       ).exec()
 
     def _setup_toolbar(self):
         # The file and filter controls sit in the title bar until the regions

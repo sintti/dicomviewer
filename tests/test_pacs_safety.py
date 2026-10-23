@@ -89,7 +89,7 @@ def test_TC_PSAFE_02_an_image_cut_short_is_not_shown(qtbot, tmp_path):
     the image panel says the image is incomplete; the tags still show."""
     from dicomviewer.app.window import DicomViewerApp
     path = _file(tmp_path, "cut.dcm", cut=3000)
-    ds, prepared = _read_and_prepare(path)
+    ds, prepared, _ = _read_and_prepare(path)
     assert prepared.frames == () and "incomplete" in prepared.message
     assert "5,192 bytes" in prepared.message and "8,192" in prepared.message
 
