@@ -584,7 +584,7 @@ class PacsPage(QWidget):
         button = self.group_button(kind)
         if n == 1:
             button.setText("Open")
-            button.setToolTip(f"Open the {kind} study in slot A")
+            button.setToolTip(f"Open the {kind} study in the active slot")
         elif n <= MAX_OPEN:
             button.setText(f"Open {n} in grid")
             button.setToolTip(f"Open the {n} {kind} studies side by side, one in each slot")

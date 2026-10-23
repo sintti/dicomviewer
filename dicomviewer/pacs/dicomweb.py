@@ -29,45 +29,110 @@ TIMEOUT_S = 10.0
 DICOM_JSON = "application/dicom+json"
 #: What a WADO-RS retrieve answers in: one DICOM file per part.
 MULTIPART_DICOM = 'multipart/related; type="application/dicom"'
+#: How much of a retrieve is read at a time, in bytes.
+CHUNK_SIZE = 64 * 1024
 
 
 class DicomWebError(Exception):
     """A request failed; the message says why in words a user can act on."""
 
 
-def split_multipart(content_type: str, body: bytes) -> list[bytes]:
-    """The parts of a ``multipart/related`` answer, headers taken off.
+class MultipartReader:
+    """Reads a ``multipart/related`` answer as it arrives, a chunk at a time.
 
-    Raises DicomWebError if the answer is not multipart, or a part is not
-    DICOM (``application/dicom``; a part without a type is taken as DICOM).
+    :meth:`feed` returns what each chunk completed, as events: ``("part",
+    type)`` as a part starts, ``("data", bytes)`` for its content, ``("end",
+    None)`` as it ends. It keeps at most a chunk and a delimiter's length
+    (:attr:`max_buffered` records the most), so a series of any size passes
+    through in the memory of one chunk. Raises DicomWebError if the answer
+    is not multipart, a part is not DICOM (``application/dicom``; a part
+    without a type is taken as DICOM), or, at :meth:`close`, it was cut short.
     """
-    kind, _, params = content_type.partition(";")
-    boundary = ""
-    for param in params.split(";"):
-        name, _, value = param.strip().partition("=")
-        if name.lower() == "boundary":
-            boundary = value.strip().strip('"')
-    if kind.strip().lower() != "multipart/related" or not boundary:
-        raise DicomWebError("The server answered, but not with DICOM files "
-                            f"({kind.strip() or 'no content type'}).")
-    # A delimiter is CRLF, "--" and the boundary; the first may open the body.
-    delimiter = b"\r\n--" + boundary.encode("latin-1")
-    parts = []
-    for chunk in (b"\r\n" + body).split(delimiter)[1:]:
-        if chunk.startswith(b"--"):
-            break                           # the closing delimiter
-        head, sep, data = chunk.partition(b"\r\n\r\n")
-        if not sep:
+
+    #: Longest a part's headers may be before the answer is taken as broken.
+    MAX_HEADERS = 16384
+
+    def __init__(self, content_type: str):
+        kind, _, params = content_type.partition(";")
+        boundary = ""
+        for param in params.split(";"):
+            name, _, value = param.strip().partition("=")
+            if name.lower() == "boundary":
+                boundary = value.strip().strip('"')
+        if kind.strip().lower() != "multipart/related" or not boundary:
+            raise DicomWebError("The server answered, but not with DICOM files "
+                                f"({kind.strip() or 'no content type'}).")
+        # A delimiter is CRLF, "--" and the boundary; the first may open the body.
+        self._delimiter = b"\r\n--" + boundary.encode("latin-1")
+        self._buffer = bytearray(b"\r\n")
+        self._state = "preamble"        # preamble, after, headers, body, done
+        self.max_buffered = 0
+
+    def feed(self, chunk: bytes) -> list[tuple[str, object]]:
+        buffer, delimiter = self._buffer, self._delimiter
+        buffer += chunk
+        self.max_buffered = max(self.max_buffered, len(buffer))
+        events: list[tuple[str, object]] = []
+        while self._state != "done":
+            if self._state in ("preamble", "body"):
+                at = buffer.find(delimiter)
+                # Without a delimiter, all but what could be the start of one
+                # is content (or preamble, which is dropped).
+                upto = at if at >= 0 else max(0, len(buffer) - len(delimiter) + 1)
+                if self._state == "body" and upto:
+                    events.append(("data", bytes(buffer[:upto])))
+                if at < 0:
+                    del buffer[:upto]
+                    break
+                if self._state == "body":
+                    events.append(("end", None))
+                del buffer[:at + len(delimiter)]
+                self._state = "after"
+            if self._state == "after":
+                if len(buffer) < 2:
+                    break
+                if buffer[:2] == b"--":             # the closing delimiter
+                    self._state = "done"
+                    buffer.clear()
+                    break
+                self._state = "headers"
+            if self._state == "headers":
+                at = buffer.find(b"\r\n\r\n")
+                if at < 0:
+                    if len(buffer) > self.MAX_HEADERS:
+                        raise DicomWebError("The server's answer could not be read.")
+                    break
+                head = bytes(buffer[:at]).decode("latin-1")
+                del buffer[:at + 4]
+                part_type = ""
+                for line in head.split("\r\n"):    # the first is empty
+                    name, _, value = line.partition(":")
+                    if name.strip().lower() == "content-type":
+                        part_type = value.split(";")[0].strip().lower()
+                if part_type not in ("", "application/dicom"):
+                    raise DicomWebError(
+                        f"The server sent {part_type} instead of a DICOM file.")
+                events.append(("part", part_type))
+                self._state = "body"
+        return events
+
+    def close(self):
+        """The answer has ended: raise if it ended before its last part did."""
+        if self._state != "done":
             raise DicomWebError("The server's answer was cut short.")
-        part_type = ""
-        for line in head.decode("latin-1").split("\r\n"):   # the first is empty
-            name, _, value = line.partition(":")
-            if name.strip().lower() == "content-type":
-                part_type = value.split(";")[0].strip().lower()
-        if part_type not in ("", "application/dicom"):
-            raise DicomWebError(f"The server sent {part_type} instead of a DICOM file.")
-        parts.append(data)
-    return parts
+
+
+def split_multipart(content_type: str, body: bytes) -> list[bytes]:
+    """The parts of a whole ``multipart/related`` answer, headers taken off."""
+    reader = MultipartReader(content_type)
+    parts: list[bytearray] = []
+    for kind, value in reader.feed(body):
+        if kind == "part":
+            parts.append(bytearray())
+        elif kind == "data":
+            parts[-1] += value
+    reader.close()
+    return [bytes(part) for part in parts]
 
 
 class RedirectRefused(urllib.error.URLError):
@@ -173,12 +238,36 @@ class DicomWebClient:
         return self._get_json(f"studies/{quote(study_uid, safe='')}/series",
                               {"includefield": "SeriesDescription"})
 
-    def retrieve_series(self, study_uid: str, series_uid: str) -> list[bytes]:
-        """Every instance of a series, by WADO-RS, each as a DICOM file's bytes."""
-        kind, body = self._get(
-            f"studies/{quote(study_uid, safe='')}/series/{quote(series_uid, safe='')}",
-            None, MULTIPART_DICOM)
-        return split_multipart(kind, body)
+    def stream_series(self, study_uid: str, series_uid: str, chunk_size: int = CHUNK_SIZE):
+        """Every instance of a series, by WADO-RS, as it arrives.
+
+        Yields :class:`MultipartReader` events, and ``("chunk", n)`` after
+        each chunk read, so a caller can stop between chunks. Holds a chunk
+        at a time, never the series.
+        """
+        url = (f"{self.url}/studies/{quote(study_uid, safe='')}"
+               f"/series/{quote(series_uid, safe='')}")
+        headers = self._headers()
+        headers["Accept"] = MULTIPART_DICOM
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            answer = _opener().open(request, timeout=self.timeout)
+        except Exception as e:
+            raise DicomWebError(describe(e, self.timeout)) from e
+        with answer:
+            reader = MultipartReader(answer.headers.get("Content-Type", ""))
+            while True:
+                try:
+                    # What has arrived, up to a chunk: read() would wait to
+                    # fill it, and a slow server would hold Cancel back.
+                    chunk = answer.read1(chunk_size)
+                except Exception as e:
+                    raise DicomWebError(describe(e, self.timeout)) from e
+                if not chunk:
+                    break
+                yield from reader.feed(chunk)
+                yield ("chunk", len(chunk))
+            reader.close()
 
 
 @dataclass(frozen=True)

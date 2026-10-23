@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import io
 import os
+import tempfile
+import time
 from pathlib import Path
 
 import pydicom
@@ -23,8 +25,11 @@ from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError, split_multipart
 from dicomviewer.pacs.query import Study
 from dicomviewer.pacs.retrieve import (
+    FOLDER_PREFIX,
+    LOCK_NAME,
     RetrieveCancelled,
     RetrievedStudies,
+    remove_stale_folders,
     retrieve_study,
 )
 from dicomviewer.pacs.servers import PacsServer
@@ -61,6 +66,11 @@ def _add(fake, uid: str, modalities: tuple[str, ...], images=(2,), date="2026102
         f"{uid}.{s}": [_image(uid, f"{uid}.{s}", n, modalities[0])
                        for n in range(count, 0, -1)]       # sent out of order
         for s, count in enumerate(images, start=1)}
+
+
+def _studies(a):
+    """The study folders retrieved, the lock file aside."""
+    return [p for p in a.pacs_retrieved.root.iterdir() if p.name != ".lock"]
 
 
 def _app(qtbot, fake):
@@ -162,7 +172,7 @@ def test_TC_POPEN_02_retrieve_writes_whole_studies_only(tmp_path):
         assert [Path(f).name for f in files] == [
             "0001-00001.dcm", "0001-00002.dcm", "0001-00003.dcm",
             "0002-00001.dcm", "0002-00002.dcm"]
-        assert seen == [(0, 5), (3, 5), (5, 5)]
+        assert seen == [(0, 5), (1, 5), (2, 5), (3, 5), (4, 5), (5, 5)]   # per image
         assert not list((tmp_path / "a").glob("*.part"))
         assert pydicom.dcmread(files[0]).InstanceNumber == 1
 
@@ -237,7 +247,7 @@ def test_TC_POPEN_04_open_one_study_into_the_active_slot(qtbot):
         a.set_pacs_shown(True)
         page.group_button("CT").click()
         assert pydicom.dcmread(a.slots[1].document.path).StudyInstanceUID == "1"
-        assert len(list(a.pacs_retrieved.root.iterdir())) == 2
+        assert len(list(_studies(a))) == 2
 
 
 def test_TC_POPEN_05_a_failed_retrieve_opens_nothing(qtbot, qmb):
@@ -253,7 +263,7 @@ def test_TC_POPEN_05_a_failed_retrieve_opens_nothing(qtbot, qmb):
         assert all(slot.document.path is None for slot in a.slots)
         assert [c[0] for c in calls] == ["warning"]
         assert "could not be retrieved" in calls[0][1][2] and "503" in calls[0][1][2]
-        assert list(a.pacs_retrieved.root.iterdir()) == []     # both deleted
+        assert list(_studies(a)) == []     # both deleted
 
 
 def test_TC_POPEN_06_at_most_four_open(qtbot):
@@ -293,4 +303,121 @@ def test_TC_POPEN_07_cancel_while_retrieving(qtbot, qmb):
         assert seen["after"] == (True, "Cancelling…")      # held until it has stopped
         assert len(fake.retrieved) < 3 and calls == []
         assert a.pacs_shown and a.slots[0].document.path is None
-        assert list(a.pacs_retrieved.root.iterdir()) == []
+        assert list(_studies(a)) == []
+
+
+# ── TC-POPEN-08 ──────────────────────────────────────────────────────────────
+
+def test_TC_POPEN_08_a_series_streams_to_disk(tmp_path, monkeypatch):
+    """AC-064-7: a series is written as it arrives; memory holds a chunk,
+    never the series."""
+    from dicomviewer.pacs import dicomweb
+    big = 4 * 1024 * 1024
+    with FakeDicomWeb() as fake:
+        _add(fake, "9", ("CT",), images=(1,))
+        small = fake.instances["9"]["9.1"][0]
+        # Six images of 4 MB: a 24 MB series.
+        fake.instances["9"]["9.1"] = [small + bytes(big) for _ in range(6)]
+        readers = []
+        real = dicomweb.MultipartReader
+
+        class Watched(real):
+            def __init__(self, *args):
+                super().__init__(*args)
+                readers.append(self)
+        monkeypatch.setattr(dicomweb, "MultipartReader", Watched)
+
+        import tracemalloc
+        tracemalloc.start()
+        try:
+            files = retrieve_study(DicomWebClient(fake.url), "9", tmp_path)
+            _current, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert len(files) == 6 and all(os.path.getsize(f) == len(small) + big for f in files)
+        assert readers[0].max_buffered <= dicomweb.CHUNK_SIZE + 128
+        assert peak < big                   # less than one image, let alone six
+
+    reader = real('multipart/related; boundary=b1')
+    body = b"--b1\r\n\r\n" + b"x" * 1000 + b"\r\n--b1--"
+    events = [e for i in range(0, len(body), 7) for e in reader.feed(body[i:i + 7])]
+    reader.close()
+    assert b"".join(v for k, v in events if k == "data") == b"x" * 1000
+    assert reader.max_buffered < 40
+    cut = real('multipart/related; boundary=b1')
+    cut.feed(b"--b1\r\n\r\nxx")
+    with pytest.raises(DicomWebError, match="cut short"):
+        cut.close()
+
+
+# ── TC-POPEN-09 ──────────────────────────────────────────────────────────────
+
+def test_TC_POPEN_09_cancel_acts_within_a_series(tmp_path, qtbot, qmb):
+    """AC-064-5: Cancel is heeded between chunks, not only between series."""
+    with FakeDicomWeb() as fake:
+        _add(fake, "9", ("CT",), images=(1,))
+        small = fake.instances["9"]["9.1"][0]
+        fake.instances["9"]["9.1"] = [small + bytes(1024 * 1024) for _ in range(5)]
+        asked = []
+
+        def cancelled():
+            asked.append(1)
+            return len(asked) > 3           # a few chunks into the first image
+        landed = []
+        folder = tmp_path / "x"
+        folder.mkdir()
+        with pytest.raises(RetrieveCancelled):
+            retrieve_study(DicomWebClient(fake.url), "9", folder,
+                           lambda d, t: landed.append(d), cancelled)
+        assert landed == [0]                # not one whole image
+        assert not folder.exists()
+
+        # In the window: Cancel during one long series stops it in good time.
+        calls = qmb()
+        fake.instances["9"]["9.1"] = [small] * 20
+        fake.part_delay_s = 0.1             # two seconds for the series
+        a = _app(qtbot, fake)
+        timing = {}
+
+        def cancel():
+            timing["at"] = time.monotonic()
+            a.findChild(QProgressDialog).findChild(QPushButton).click()
+        QTimer.singleShot(400, cancel)
+        assert not a.open_pacs_studies(a.pacs_page.group_studies(a.pacs_page.group_item("CT")))
+        assert time.monotonic() - timing["at"] < 1.0
+        assert calls == [] and _studies(a) == []
+
+
+# ── TC-POPEN-10 ──────────────────────────────────────────────────────────────
+
+def test_TC_POPEN_10_folders_left_behind_are_removed(tmp_path, monkeypatch):
+    """AC-064-6: what a crashed viewer left goes; a living window's stays."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    living = RetrievedStudies()
+    living.new_folder("2026-10-20-CT")              # holds its lock
+    crashed = tmp_path / (FOLDER_PREFIX + "crashed")
+    (crashed / "01-2026-10-20-CT").mkdir(parents=True)
+    (crashed / LOCK_NAME).touch()                   # its lock, no longer held
+    old = tmp_path / (FOLDER_PREFIX + "nolock")
+    old.mkdir()
+    os.utime(old, (time.time() - 3600, time.time() - 3600))
+    young = tmp_path / (FOLDER_PREFIX + "starting")
+    young.mkdir()                                   # may be a window starting up
+    other = tmp_path / "someone-elses"
+    other.mkdir()
+
+    removed = remove_stale_folders(str(tmp_path))
+    assert sorted(p.name for p in removed) == sorted([crashed.name, old.name])
+    assert living.root.exists() and young.exists() and other.exists()
+    living.discard()
+
+
+def test_TC_POPEN_10b_a_new_window_clears_what_was_left(qtbot, tmp_path, monkeypatch):
+    """AC-064-6: the clean-up runs as a window starts, off the UI thread."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    left = tmp_path / (FOLDER_PREFIX + "left")
+    left.mkdir()
+    (left / LOCK_NAME).touch()
+    a = DicomViewerApp()
+    qtbot.addWidget(a)
+    qtbot.waitUntil(lambda: not left.exists(), timeout=3000)

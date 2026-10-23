@@ -94,6 +94,8 @@ class FakeDicomWeb:
         self.fail_series: dict[str, int] = {}
         #: The series retrieved, in order.
         self.retrieved: list[str] = []
+        #: How long to wait after sending each image of a series.
+        self.part_delay_s = 0.0
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -153,14 +155,29 @@ class FakeDicomWeb:
                 files = fake.instances.get(study_uid, {}).get(series_uid)
                 if files is None:
                     return self._answer(404, b"", "text/plain")
-                boundary = "fake-boundary-7f3a"
-                body = b"".join(
-                    b"--" + boundary.encode() + b"\r\nContent-Type: application/dicom"
-                    b"\r\n\r\n" + data + b"\r\n" for data in files)
-                body += b"--" + boundary.encode() + b"--\r\n"
+                boundary = b"fake-boundary-7f3a"
+                head = b"--" + boundary + b"\r\nContent-Type: application/dicom\r\n\r\n"
+                tail = b"--" + boundary + b"--\r\n"
+                # Sent a part at a time, never joined: memory tests measure
+                # the client, not this server.
+                length = sum(len(head) + len(data) + 2 for data in files) + len(tail)
                 fake.retrieved.append(series_uid)
-                self._answer(200, body, f'multipart/related; type="application/dicom"; '
-                                        f'boundary={boundary}')
+                self.send_response(200)
+                self.send_header("Content-Type", 'multipart/related; type="application/dicom"; '
+                                                 f"boundary={boundary.decode()}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                try:
+                    for data in files:
+                        self.wfile.write(head)
+                        self.wfile.write(data)
+                        self.wfile.write(b"\r\n")
+                        self.wfile.flush()
+                        if fake.part_delay_s:
+                            time.sleep(fake.part_delay_s)
+                    self.wfile.write(tail)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass                # the client stopped reading
 
             def _answer(self, status, body, kind):
                 self.send_response(status)
