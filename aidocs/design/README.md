@@ -23,3 +23,7 @@ follow.
 against (DICOMweb first, direct from the app, passwords in the operating
 system's credential store) and the questions for the product owner that
 steps 18 to 22 wait on.
+
+`improvements/` holds the designs for the post-redesign improvements
+(IMPROVEMENTS_TRIAGE.md's design queue, D1 to D8): one brief per item, with a
+matching board on the design plan canvas.
