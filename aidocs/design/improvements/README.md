@@ -8,7 +8,9 @@ and acceptance criteria to start the SRS from. Each has a matching board on the
 row "Improvements — designs D1 to D8", drawn in Dark 2026 with numbered
 callouts that match the notes beside them.
 
-When a design is finished it moves to the end of the ready queue.
+When a design is finished it moves to the end of the ready queue. New colour
+tokens: `error-fg`, `warning-fg` (D1) and `modified-fg` (D7); they are added to
+`tokens.json` and the theme by the PR that first uses them.
 
 | # | Item | Design | Status |
 |---|---|---|---|
@@ -19,7 +21,7 @@ When a design is finished it moves to the end of the ready queue.
 | D5 | 9 Tag diff between slots | [D5-tag-diff.md](D5-tag-diff.md) | Designed; needs D1 |
 | D6 | 14 Study and series grouping | [D6-study-series-grouping.md](D6-study-series-grouping.md) | Designed |
 | D7 | 11 Undo, redo and pending changes | [D7-undo-redo-changes.md](D7-undo-redo-changes.md) | Designed; needs D1 |
-| D8 | 18 Sector layouts, ETDRS first | | In design |
+| D8 | 18 Sector layouts, ETDRS first | [D8-sector-layouts.md](D8-sector-layouts.md) | Designed; eye orientation pending with Erkka |
 
 ## Shared decisions
 

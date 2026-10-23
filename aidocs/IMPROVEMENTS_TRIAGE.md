@@ -28,8 +28,19 @@ In build order.
 | R4 | **17a** Display pipeline | Honour VOI LUT Sequence in the windowing pipeline; add an actual-size (1:1) zoom as a View command with a shortcut. No new rail button. |
 | R5 | **1a** Settings store | One typed store with defaults and migration that takes over the existing QSettings keys (session, recent files, editing, layout, PACS timeout, `update/*`). No dialog; that is D2. Per-user scope. |
 | R6 | **3a** Private dictionary baseline | Bundle DCMTK's `private.dic` (check its licence first), look private elements up by creator, group and offset, and show the names in the tags panel. Topcon entries wait for sample files. |
+| R7 | **16b** Validation panel | [D1 brief](design/improvements/D1-validation-panel.md). Adds the bottom panel the later designs share. Needs R2. |
+| R8 | **1b** Settings dialog | [D2 brief](design/improvements/D2-settings-dialog.md). Needs R5. |
+| R9 | **20** Raw element inspector | [D3 brief](design/improvements/D3-raw-element-inspector.md). Needs R7. |
+| R10 | **17b** Pixel probe and window presets | [D4 brief](design/improvements/D4-pixel-probe-and-presets.md). Needs R4. |
+| R11 | **9** Tag diff | [D5 brief](design/improvements/D5-tag-diff.md). Needs R7. |
+| R12 | **14** Study and series grouping | [D6 brief](design/improvements/D6-study-series-grouping.md). |
+| R13 | **11** Undo, redo and pending changes | [D7 brief](design/improvements/D7-undo-redo-changes.md). Needs R7. |
+| R14 | **18** Sector layouts | [D8 brief](design/improvements/D8-sector-layouts.md). Eye orientation awaits Erkka; the brief uses the recommended answer. |
 
 ## Needs UX/UI design first
+
+All eight are designed (2026-10-23) and have moved to the ready queue as R7 to
+R14; the briefs are in [design/improvements](design/improvements/README.md).
 
 Each needs a screen, panel or control the design artifacts do not have. The
 designer adds it to the Claude Design plan in the existing design system, then
