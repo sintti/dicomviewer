@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QToolButton,
     QTreeWidget,
@@ -42,7 +43,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dicomviewer.pacs.query import DATE_FORMAT_HINT, Study, StudyQuery, parse_date_range
+from dicomviewer.pacs.query import (
+    DATE_FORMAT_HINT,
+    Series,
+    Study,
+    StudyQuery,
+    parse_date_range,
+)
 from dicomviewer.pacs.servers import (
     CredentialError,
     PacsServer,
@@ -123,6 +130,10 @@ class PacsPage(QWidget):
     stop_requested = Signal()
     #: The user asked to open these studies, one to a slot.
     open_requested = Signal(list)
+    #: A study was selected whose series are to be listed (show_series).
+    series_wanted = Signal(object)
+    #: The user asked to open these series of this study, one to a slot.
+    open_series_requested = Signal(object, list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -351,6 +362,32 @@ class PacsPage(QWidget):
         top_layout.addWidget(self.detail_meta)
         layout.addWidget(top)
 
+        # The study's series by scan type, as the board lists them; then
+        # what the search said of the study; scrolled together.
+        scrolled = QWidget()
+        scrolled.setObjectName(themes.PACS_DETAILS_BODY)
+        scrolled_layout = QVBoxLayout(scrolled)
+        scrolled_layout.setContentsMargins(0, 8, 0, 0)
+        scrolled_layout.setSpacing(0)
+        self.series_state = plain_label()
+        self.series_state.setObjectName(themes.MUTED_TEXT)
+        self.series_state.setAccessibleName("Series state")
+        self.series_state.setWordWrap(True)
+        self.series_state.setContentsMargins(16, 4, 16, 4)
+        scrolled_layout.addWidget(self.series_state)
+        self.series_box = QWidget()
+        self.series_layout = QVBoxLayout(self.series_box)
+        self.series_layout.setContentsMargins(0, 0, 0, 0)
+        self.series_layout.setSpacing(0)
+        scrolled_layout.addWidget(self.series_box)
+        #: The selected study's series, as listed, and the buttons opening them.
+        self.series: list[Series] = []
+        self._series_for = ""
+        self.series_buttons: dict[str, QPushButton] = {}
+        self.series_group_buttons: dict[str, QPushButton] = {}
+        #: The scan types listed, in order.
+        self.series_kinds: list[str] = []
+
         self.detail_fields: dict[str, QLabel] = {}
         fields = QWidget()
         form = QFormLayout(fields)
@@ -371,8 +408,35 @@ class PacsPage(QWidget):
             form.addRow(label, value)
             self.detail_fields[name] = value
         self.detail_body = fields
-        layout.addWidget(fields)
-        layout.addStretch(1)
+        scrolled_layout.addSpacing(8)
+        scrolled_layout.addWidget(fields)
+        scrolled_layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setObjectName(themes.PACS_DETAILS_SCROLL)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(scrolled)
+        layout.addWidget(scroll, stretch=1)
+
+        self.detail_actions = QFrame()
+        self.detail_actions.setObjectName(themes.PACS_DETAILS_ACTIONS)
+        actions = QVBoxLayout(self.detail_actions)
+        actions.setContentsMargins(16, 16, 16, 16)
+        actions.setSpacing(8)
+        self.open_study_button = QPushButton("Open in slot A")
+        self.open_study_button.setDefault(True)      # filled, as the board's
+        self.open_study_button.setFixedHeight(32)
+        self.open_study_button.clicked.connect(
+            lambda: self.selected and self.open_requested.emit([self.selected]))
+        self.open_all_button = QPushButton("Open all series in a grid")
+        self.open_all_button.setFixedHeight(32)
+        self.open_all_button.clicked.connect(
+            lambda: self.selected and self.series
+            and self.open_series_requested.emit(self.selected, self.series[:MAX_OPEN]))
+        actions.addWidget(self.open_study_button)
+        actions.addWidget(self.open_all_button)
+        layout.addWidget(self.detail_actions)
         self.show_study(None)
         return self.details
 
@@ -645,10 +709,18 @@ class PacsPage(QWidget):
     def show_study(self, study: Study | None):
         """Show *study*'s details beside the results, or say to pick one."""
         self.detail_body.setVisible(study is not None)
+        self.detail_actions.setVisible(study is not None)
+        self._clear_series()
+        self.series_state.show()
         if study is None:
             self.detail_title.setText("")
             self.detail_meta.setText("Select a study to see its details.")
+            self.series_state.setText("")
             return
+        self._series_for = study.uid
+        self.series_state.setText("Loading series…")
+        self.open_all_button.setEnabled(False)
+        self.series_wanted.emit(study)
         self.detail_title.setText(study.description or "Study without a description")
         self.detail_meta.setText(" · ".join(
             part for part in (study.patient, study.date, study.modality) if part))
@@ -667,6 +739,110 @@ class PacsPage(QWidget):
         }
         for name, label in self.detail_fields.items():
             label.setText(values.get(name) or "—")
+
+    # ── The selected study's series ──────────────────────────────────────────
+
+    def set_active_letter(self, letter: str):
+        """Name the slot *Open* fills: the active one."""
+        self.open_study_button.setText(f"Open in slot {letter}")
+
+    def _clear_series(self):
+        self.series = []
+        self._series_for = ""
+        self.series_buttons = {}
+        self.series_group_buttons = {}
+        self.series_kinds = []
+        while self.series_layout.count():
+            item = self.series_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+
+    def show_series(self, study_uid: str, series: list[Series]):
+        """List *study_uid*'s series by scan type, if it is still selected."""
+        if study_uid != self._series_for:
+            return
+        self._clear_series()
+        self._series_for = study_uid
+        self.series = sorted(series, key=lambda s: (s.number is None, s.number or 0))
+        if not self.series:
+            self.series_state.setText("The server lists no series in this study.")
+            return
+        self.series_state.setText("")
+        self.series_state.hide()
+        groups: dict[str, list[Series]] = {}
+        for one in self.series:
+            groups.setdefault(one.kind, []).append(one)
+        for kind, members in groups.items():
+            self.series_layout.addWidget(self._series_group(kind, members))
+        n = len(self.series)
+        self.open_all_button.setEnabled(True)
+        self.open_all_button.setText("Open all series in a grid" if n <= MAX_OPEN
+                                     else f"Open first {MAX_OPEN} series in a grid")
+
+    def show_series_error(self, study_uid: str, reason: str):
+        if study_uid == self._series_for:
+            self.series_state.show()
+            self.series_state.setText(f"Could not list the series. {reason}")
+
+    def _series_group(self, kind: str, members: list[Series]) -> QWidget:
+        group = QWidget()
+        group.setAccessibleName(kind)
+        layout = QVBoxLayout(group)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(16, 4, 16, 4)
+        n = len(members)
+        caption = _caption(f"{kind} · {n} series")
+        caption.setMinimumHeight(24)        # as tall with a button as without
+        head.addWidget(caption, stretch=1)
+        if n > 1:               # one series: its own Open is the group's
+            button = QPushButton(f"Open {n} in grid" if n <= MAX_OPEN
+                                 else f"Open first {MAX_OPEN} in grid")
+            button.setObjectName(themes.PACS_GROUP_OPEN)
+            button.setFixedHeight(24)
+            button.setAccessibleName(f"{button.text()}: {kind}")
+            button.clicked.connect(lambda _checked=False, m=members:
+                                   self.open_series_requested.emit(self.selected, m[:MAX_OPEN]))
+            self.series_group_buttons[kind] = button
+            head.addWidget(button)
+        self.series_kinds.append(kind)
+        layout.addLayout(head)
+        for one in members:
+            layout.addWidget(self._series_row(one))
+        return group
+
+    def _series_row(self, series: Series) -> QWidget:
+        row = QFrame()
+        row.setObjectName(themes.PACS_SERIES_ROW)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(16, 6, 16, 6)
+        layout.setSpacing(12)
+        thumb = plain_label(series.modality or "?")
+        thumb.setObjectName(themes.PACS_SERIES_THUMB)
+        thumb.setFixedSize(44, 44)
+        thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(thumb)
+        text = QVBoxLayout()
+        text.setSpacing(0)
+        name = plain_label(series.label)
+        name.setObjectName(themes.PACS_SERIES_NAME)
+        name.setWordWrap(True)
+        text.addWidget(name)
+        count = plain_label("" if series.images is None else
+                            f"{series.images} image{'' if series.images == 1 else 's'}")
+        count.setObjectName(themes.MUTED_TEXT)
+        text.addWidget(count)
+        layout.addLayout(text, stretch=1)
+        button = QPushButton("Open")
+        button.setObjectName(themes.PACS_GROUP_OPEN)
+        button.setFixedHeight(24)
+        button.setAccessibleName(f"Open {series.label}")
+        button.clicked.connect(lambda _checked=False, s=series: self.open_series_requested.emit(
+            self.selected, [s]))
+        self.series_buttons[series.uid] = button
+        layout.addWidget(button)
+        return row
 
 
 class PacsServersDialog(QDialog):

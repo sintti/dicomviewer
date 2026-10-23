@@ -5,7 +5,11 @@ import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit,
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QLineEdit,
+    QPlainTextEdit,
     QTextEdit,
 )
 
@@ -83,9 +87,29 @@ class FolderNavMixin:
             self._folder_index = -1
         self._update_nav_state()
 
+    def _strip_entries(self) -> tuple[list[str], int, list[str] | None]:
+        """What the strip shows: a preview for each file in the folder or,
+        for a study retrieved from a PACS, one for each series, its first
+        image, under the series' name. Left and Right still step a file at a
+        time. Each file's series' first file is kept for the slot badges."""
+        files, index = self._folder_files, self._folder_index
+        store = getattr(self, "pacs_retrieved", None)
+        self._strip_first_of = {}
+        if not files or store is None or not store.holds(files[0]):
+            return files, index, None
+        firsts: dict[str, str] = {}
+        for path in files:
+            first = firsts.setdefault(store.series_key(path), path)
+            self._strip_first_of[path] = first
+        paths = list(firsts.values())
+        captions = [store.series_label_of(path) or os.path.basename(path) for path in paths]
+        current = (paths.index(self._strip_first_of[files[index]])
+                   if 0 <= index < len(files) else -1)
+        return paths, current, captions
+
     def _update_nav_state(self):
         n = len(self._folder_files)
-        self.file_strip.set_files(self._folder_files, self._folder_index)
+        self.file_strip.set_files(*self._strip_entries())
         self._show_slot_letters()
         self._show_in_explorer()
         self.prev_action.setEnabled(self._folder_index > 0)

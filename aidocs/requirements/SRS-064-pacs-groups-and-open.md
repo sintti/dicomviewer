@@ -55,7 +55,8 @@ server said to expect, with *Cancel*. Cancel is heeded between chunks, so
 within moments even in the middle of a long series; the dialog says
 *Cancelling…* and holds the window until the retrieve has stopped. Every
 study is retrieved before any opens: if one fails, or is cancelled, every
-folder of that open is deleted, nothing opens, and a failure is said ("The
+file that open wrote is deleted (and a study folder it leaves empty; a
+series retrieved by an earlier open is kept, SRS-065), nothing opens, and a failure is said ("The
 study could not be retrieved." and the reason). A half-retrieved study is
 never opened.
 

@@ -90,6 +90,10 @@ class FakeDicomWeb:
         self.requests: list[tuple[str, dict, dict]] = []
         #: The images WADO-RS sends: study UID -> series UID -> DICOM files' bytes.
         self.instances: dict[str, dict[str, list[bytes]]] = {}
+        #: What the series listing says of a series: UID -> (modality, description).
+        self.series_info: dict[str, tuple[str, str]] = {}
+        #: Studies whose series listing fails, with the status to answer.
+        self.fail_listing: dict[str, int] = {}
         #: Series whose retrieve fails, with the status to answer.
         self.fail_series: dict[str, int] = {}
         #: The series retrieved, in order.
@@ -139,14 +143,23 @@ class FakeDicomWeb:
                 self._answer(200, body, "application/dicom+json")
 
             def _series(self, study_uid):
+                if study_uid in fake.fail_listing:
+                    return self._answer(fake.fail_listing[study_uid], b"", "text/plain")
                 series = fake.instances.get(study_uid)
                 if series is None:
                     return self._answer(404, b"", "text/plain")
-                body = json.dumps([
-                    {"0020000E": {"vr": "UI", "Value": [uid]},
-                     "00200011": {"vr": "IS", "Value": [number]},
-                     "00201209": {"vr": "IS", "Value": [len(files)]}}
-                    for number, (uid, files) in enumerate(series.items(), start=1)])
+                listed = []
+                for number, (uid, files) in enumerate(series.items(), start=1):
+                    one = {"0020000E": {"vr": "UI", "Value": [uid]},
+                           "00200011": {"vr": "IS", "Value": [number]},
+                           "00201209": {"vr": "IS", "Value": [len(files)]}}
+                    modality, description = fake.series_info.get(uid, ("", ""))
+                    if modality:
+                        one["00080060"] = {"vr": "CS", "Value": [modality]}
+                    if description:
+                        one["0008103E"] = {"vr": "LO", "Value": [description]}
+                    listed.append(one)
+                body = json.dumps(listed)
                 self._answer(200, body.encode(), "application/dicom+json")
 
             def _retrieve(self, study_uid, series_uid):

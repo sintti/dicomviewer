@@ -16,17 +16,20 @@ deleted the next time a viewer starts (:func:`remove_stale_folders`).
 from __future__ import annotations
 
 import atexit
+import contextlib
 import os
 import re
 import shutil
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 import pydicom
 
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError
+from dicomviewer.pacs.query import Series, series_from_json
 
 log = get_logger(__name__)
 
@@ -70,6 +73,7 @@ if os.name == "nt":
 
     def _try_lock(handle) -> bool:
         try:
+            handle.seek(0)          # locking() locks from where the file is
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             return True
         except OSError:
@@ -127,6 +131,12 @@ class RetrievedStudies:
         self._root: Path | None = None
         self._lock = None
         self._count = 0
+        #: Each study's folder, by study UID: a study opened again reuses it.
+        self._folders: dict[str, Path] = {}
+        #: The series retrieved whole, by folder: series UID -> files.
+        self._series: dict[Path, dict[str, list[str]]] = {}
+        #: What each series is called, by folder and file prefix.
+        self._labels: dict[Path, dict[str, str]] = {}
 
     @property
     def root(self) -> Path | None:
@@ -147,6 +157,38 @@ class RetrievedStudies:
         folder.mkdir()
         return folder
 
+    def folder_for(self, study_uid: str, name: str) -> Path:
+        """The study's folder: the one it was retrieved to before, or a new one."""
+        folder = self._folders.get(study_uid)
+        if folder is None or not folder.is_dir():
+            folder = self._folders[study_uid] = self.new_folder(name)
+        return folder
+
+    def have(self, folder: Path) -> dict[str, list[str]]:
+        """The series already retrieved whole into *folder*, by UID."""
+        return {uid: files for uid, files in self._series.get(folder, {}).items()
+                if all(os.path.exists(f) for f in files)}
+
+    def keep(self, folder: Path, series: list[Series], files: dict[str, list[str]]):
+        """Record that *files* hold these series, whole."""
+        self._series.setdefault(folder, {}).update(files)
+        labels = self._labels.setdefault(folder, {})
+        for one in series:
+            labels[series_label(one)] = one.label
+
+    @staticmethod
+    def series_key(path: str) -> str:
+        """The prefix *path* shares with the other files of its series."""
+        return Path(path).name.split("-", 1)[0]
+
+    def series_label_of(self, path: str) -> str | None:
+        """What the series *path* belongs to is called, if it was retrieved."""
+        return self._labels.get(Path(path).parent, {}).get(self.series_key(path))
+
+    def holds(self, path: str) -> bool:
+        """Whether *path* is a retrieved file, in this window's folder."""
+        return self._root is not None and Path(path).parent.parent == self._root
+
     def discard(self):
         """Delete every study retrieved, as the window closes."""
         if self._lock is not None:
@@ -155,43 +197,59 @@ class RetrievedStudies:
         if self._root is not None:
             shutil.rmtree(self._root, ignore_errors=True)
             self._root = None
+        self._folders.clear()
+        self._series.clear()
+        self._labels.clear()
 
 
-def retrieve_study(client: DicomWebClient, study_uid: str, folder: Path,
-                   progress=None, cancelled=None) -> list[str]:
-    """Write every image of the study into *folder*; return the files, sorted.
+def series_label(series: Series) -> str:
+    """The prefix a series' files share: its number, so files sort in
+    series order, or a mark from its UID, after the numbered ones."""
+    if series.number is not None:
+        return f"{series.number:04d}"
+    return f"x{zlib.crc32(series.uid.encode()) & 0xFFFF:04x}"
+
+
+def retrieve(client: DicomWebClient, study_uid: str, folder: Path,
+             series: list[Series] | None = None, progress=None, cancelled=None,
+             skip=()) -> dict[str, list[str]]:
+    """Write the images of *series* (all the study's, if None) into *folder*,
+    except those whose UID is in *skip*; return each series' files, sorted.
 
     Each image goes to disk as it arrives, a chunk at a time, so a series
     of any size needs the memory of one chunk. *progress(done, total)* is
     called as each image lands (*total* is what the server said to expect,
     or 0). *cancelled()* is asked between chunks; once it says yes, or
     *progress* raises RetrieveCancelled, the retrieve stops. On any failure
-    *folder* is deleted and the error raised.
+    the files this call wrote are deleted (and *folder*, if that leaves it
+    empty), and the error raised: what was there before is kept.
     """
     out = None
+    written: list[Path] = []
     try:
-        series = client.series_of(study_uid)
-        if not series:
-            raise DicomWebError("The server lists no series in this study.")
-        series.sort(key=lambda s: (_number(s, "00200011") is None,
-                                   _number(s, "00200011") or 0))
-        total = sum(_number(s, "00201209") or 0 for s in series)
+        if series is None:
+            series = [s for s in (series_from_json(d) for d in client.series_of(study_uid))
+                      if s is not None]
+            if not series:
+                raise DicomWebError("The server lists no series in this study.")
+        series = sorted((s for s in series if s.uid not in skip),
+                        key=lambda s: (s.number is None, s.number or 0))
+        total = sum(s.images or 0 for s in series)
         done = 0
         if progress:
             progress(done, total)
-        for index, dataset in enumerate(series, start=1):
-            series_uid = _text(dataset, "0020000E")
-            if not series_uid:
-                continue
-            number = _number(dataset, "00200011")
-            label = f"{number if number is not None else index:04d}"
+        files: dict[str, list[str]] = {}
+        for one in series:
+            label = series_label(one)
+            mine: list[str] = []
             position = 0
-            for kind, value in client.stream_series(study_uid, series_uid):
+            for kind, value in client.stream_series(study_uid, one.uid):
                 if cancelled is not None and cancelled():
                     raise RetrieveCancelled
                 if kind == "part":
                     position += 1
-                    part = folder / f"{label}-{position:05d}.part"
+                    part = folder / f"{label}-p{position:05d}.part"
+                    written.append(part)
                     out = open(part, "wb")
                 elif kind == "data":
                     out.write(value)
@@ -205,15 +263,29 @@ def retrieve_study(client: DicomWebClient, study_uid: str, folder: Path,
                         name += "b"
                         path = folder / f"{name}.dcm"
                     os.replace(part, path)
+                    written.append(path)
+                    mine.append(str(path))
                     done += 1
                     if progress:
                         progress(done, max(total, done))
-        files = sorted(str(p) for p in folder.glob("*.dcm"))
-        if not files:
-            raise DicomWebError("The server sent no images for this study.")
+            if not mine:
+                raise DicomWebError(f"The server sent no images for {one.label}.")
+            files[one.uid] = sorted(mine)
         return files
     except BaseException:
         if out is not None:
             out.close()
-        shutil.rmtree(folder, ignore_errors=True)
+        for path in written:
+            with contextlib.suppress(OSError):
+                path.unlink()
+        with contextlib.suppress(OSError):
+            folder.rmdir()                      # only if nothing else is there
         raise
+
+
+def retrieve_study(client: DicomWebClient, study_uid: str, folder: Path,
+                   progress=None, cancelled=None) -> list[str]:
+    """Write every image of the study into *folder*; return the folder's
+    files, sorted. As :func:`retrieve`, for the whole study."""
+    retrieve(client, study_uid, folder, None, progress, cancelled)
+    return sorted(str(p) for p in folder.glob("*.dcm"))

@@ -51,6 +51,12 @@ PACS_FOOTER = "pacsFooter"
 PACS_DETAILS = "pacsDetails"
 PACS_DETAILS_HEAD = "pacsDetailsHead"
 PACS_DETAIL_TITLE = "pacsDetailTitle"
+PACS_DETAILS_BODY = "pacsDetailsBody"
+PACS_DETAILS_SCROLL = "pacsDetailsScroll"
+PACS_DETAILS_ACTIONS = "pacsDetailsActions"
+PACS_SERIES_ROW = "pacsSeriesRow"
+PACS_SERIES_THUMB = "pacsSeriesThumb"   # the square standing in for a preview
+PACS_SERIES_NAME = "pacsSeriesName"
 FILE_STRIP = "fileStrip"
 FILE_STRIP_BODY = "fileStripBody"
 FILE_STRIP_COUNTER = "fileStripCounter"   # the strip's n / N
@@ -394,6 +400,19 @@ QFrame#{PACS_DETAILS_HEAD} {{
     background: {t['chrome-bg']}; border: none; border-bottom: 1px solid {t['border']};
 }}
 QLabel#{PACS_DETAIL_TITLE} {{ color: {t['fg-strong']}; font-size: 15px; font-weight: 600; }}
+QScrollArea#{PACS_DETAILS_SCROLL}, QWidget#{PACS_DETAILS_BODY} {{
+    background: {t['chrome-bg']}; border: none;
+}}
+QFrame#{PACS_SERIES_ROW} {{ background: transparent; border: none; }}
+QFrame#{PACS_SERIES_ROW}:hover {{ background: {t['hover']}; }}
+QLabel#{PACS_SERIES_THUMB} {{
+    background: {t['editor-bg']}; color: {t['fg-muted']}; font-size: 11px;
+    border: 1px solid {t['border']}; border-radius: 4px;
+}}
+QLabel#{PACS_SERIES_NAME} {{ color: {t['fg-strong']}; }}
+QFrame#{PACS_DETAILS_ACTIONS} {{
+    background: {t['chrome-bg']}; border: none; border-top: 1px solid {t['border']};
+}}
 QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
     background: {t['chrome-bg']};
 }}
