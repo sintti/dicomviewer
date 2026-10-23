@@ -65,7 +65,7 @@ from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.image_panel import SCROLL, WINDOW
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.pacs import PacsPage
-from dicomviewer.ui.plain_text import plain_label
+from dicomviewer.ui.plain_text import ElidedLabel, plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tags_panel import HIDDEN, TAGS_PANEL_MIN_WIDTH
 from dicomviewer.ui.tool_rail import ToolRail
@@ -408,8 +408,10 @@ class DicomViewerApp(
         self.source_label = plain_label()
         self.source_label.setAccessibleName("Source")
         self.status_bar.addWidget(self.source_label)
-        self.status_label = plain_label()
-        self.status_bar.addWidget(self.status_label)
+        # The path and size: what gives way when the bar is short of room,
+        # cut in the middle, so the items at its right keep their width.
+        self.status_label = ElidedLabel()
+        self.status_bar.addWidget(self.status_label, 1)
         # The modality, read from the file, beside the file it belongs to.
         self.modality_label = plain_label()
         self.modality_label.setToolTip("Modality (0008,0060)")

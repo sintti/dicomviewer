@@ -38,8 +38,10 @@ or the intercept not 0, or a Modality LUT applies, labelled `HU` for CT, else
 by Rescale Type (or Modality LUT Type), else `Rescaled`; and `Shown`, the
 grey 0 to 255 after the VOI LUT, the window and the view's inversion. A
 colour image says `R G B` as drawn instead; palette colour says `Stored`, the
-index, then `R G B`. Off the pixels it is blank and keeps its width; it never
-widens the window, and is cut short when the status bar has no room. View ›
+index, then `R G B`. Off the pixels it is blank and keeps its width. When the
+status bar is short of room, the open file's path and size give way instead,
+cut in the middle with the whole of it in their tooltip, so the probe (and
+the items right of it) keep their width down to the window's smallest. View ›
 Pixel Probe and Settings › Viewing › Pixel probe are one setting, on by
 default, applied at once.
 
@@ -90,7 +92,7 @@ opened with.
 
 | # | Criterion |
 |---|---|
-| AC-077-1 | With the probe on, the pointer over a pixel in any slot shows the slot (two slots or more), position, frame (multi-frame), stored, rescaled (when rescaled) and shown values, or the colour components, in the status bar left of the problem counts; off the pixels the item is blank and keeps its width. View › Pixel Probe and Settings › Viewing turn it off. |
+| AC-077-1 | With the probe on, the pointer over a pixel in any slot shows the slot (two slots or more), position, frame (multi-frame), stored, rescaled (when rescaled) and shown values, or the colour components, in the status bar left of the problem counts, whole even at the window's smallest width beside a long path; off the pixels the item is blank and keeps its width. View › Pixel Probe and Settings › Viewing turn it off. |
 | AC-077-2 | The probe's position is the stored frame's under any rotation, flip, zoom and pan, and its values equal the pipeline's for that pixel for MONOCHROME1 and 2, rescaled CT, a fractional rescale, a Modality LUT, a VOI LUT, RGB, YBR and palette images, the view's inversion included. |
 | AC-077-3 | The preset list holds the file's named windows and VOI LUTs first, then the modality group (CT), then the user's presets for the modality or all, then Full pixel range. |
 | AC-077-4 | Choosing a preset from the combo, the Window/Level tool's menu, View › Window Preset or keys 1 to 9 and 0 applies it to the active slot and shows its name in the combo and the readout; the keys do nothing while a text field has focus. |
@@ -100,7 +102,7 @@ opened with.
 
 ## Traceability
 
-- Verified by `tests/test_pixel_probe.py`, `TC-PROBE-01` … `TC-PROBE-10`
+- Verified by `tests/test_pixel_probe.py`, `TC-PROBE-01` … `TC-PROBE-11`
   (with 01b and 02b), and `tests/test_window_presets.py`, `TC-WPRE-01` …
   `TC-WPRE-12` (with 01b, 01c and 08b), each citing the criterion it covers.
   As with the other post-Round-3 requirements these IDs are not in
@@ -122,7 +124,8 @@ opened with.
 
 ## Notes
 
-Amends SRS-026 (a preset combo stands at the left of the sliders, which
+Amends SRS-048 (the status bar's path is cut in the middle when the bar is
+short of room, whole in its tooltip), SRS-026 (a preset combo stands at the left of the sliders, which
 mark the window Custom when moved), SRS-027 (a kept user or modality preset
 comes before the file's window on opening another file in a slot), SRS-059
 (the Window/Level tool has a presets menu on right-click or hold), SRS-071

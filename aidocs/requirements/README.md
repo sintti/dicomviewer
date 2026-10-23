@@ -297,7 +297,7 @@ SRS-076 is held for R9, feature idea 20's raw element inspector (design D3),
 which is on hold.
 SRS-077 is R10, feature idea 17b's pixel probe and window presets (design
 D4), filed under *Image viewing* beside SRS-071, the pipeline it reads; it
-amends SRS-026, SRS-027, SRS-059, SRS-071 and SRS-075.
+amends SRS-026, SRS-027, SRS-048, SRS-059, SRS-071 and SRS-075.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

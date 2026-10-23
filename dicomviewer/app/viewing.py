@@ -48,9 +48,9 @@ def _blend(fg: str, bg: str, amount: float) -> str:
 
 
 class ProbeLabel(QLabel):
-    """The status bar's probe. It asks for the width of the widest reading
-    so far, so that it keeps its place as the pointer moves and when it is
-    blank, but never makes the window wider: short of room, it is cut."""
+    """The status bar's probe. It keeps the width of the widest reading so
+    far, so that it keeps its place as the pointer moves and when it is
+    blank; the path beside it gives way instead (SRS-077)."""
 
     def __init__(self):
         super().__init__()
@@ -66,7 +66,7 @@ class ProbeLabel(QLabel):
         return QSize(self.kept_width, super().sizeHint().height())
 
     def minimumSizeHint(self) -> QSize:
-        return QSize(0, super().minimumSizeHint().height())
+        return self.sizeHint()
 
 
 class ViewingMixin:

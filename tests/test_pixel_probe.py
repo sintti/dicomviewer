@@ -15,7 +15,7 @@ from pydicom.dataset import Dataset
 from pydicom.sequence import Sequence
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from dicomviewer.app import settings_store as ss
 from dicomviewer.app.window import DicomViewerApp
@@ -367,3 +367,38 @@ def test_TC_PROBE_10_status_bar_item(qtbot, tmp_path):
     rows = {row.key: row for c in a._settings_categories() if c.name == "Viewing"
             for row in c.rows}
     assert rows["pixel_probe"].get() is True
+
+
+# ── TC-PROBE-11 ──────────────────────────────────────────────────────────────
+
+@pytest.mark.usefixtures("iso_settings")
+@pytest.mark.parametrize("layout", [1, 4])
+def test_TC_PROBE_11_a_long_path_gives_way_to_the_probe(qtbot, tmp_path, layout):
+    """AC-077-1: at the window's smallest width, with a path of over 100
+    characters, the probe keeps its width and shows its whole reading; the
+    path is cut in the middle and is whole in its tooltip and text."""
+    a = _app(qtbot)
+    a.resize(1100, 700)
+    a.set_slot_layout(layout)
+    folder = tmp_path / ("a_folder_with_a_long_name_" * 4)
+    folder.mkdir()
+    _open(a, qtbot, folder, _ct(VALUES), "a_long_file_name.dcm")
+    path = str(folder / "a_long_file_name.dcm")
+    assert len(path) > 100 and a.width() == 1100
+    panel = a.active_slot.image_panel
+    _move(panel._scroll.viewport(), _centre_of(panel, 7, 7))
+    QApplication.processEvents()
+    probe = a.probe_label
+    assert a.probe_text.endswith(f"Shown {panel.reading_at(_centre_of(panel, 7, 7)).shown}")
+    assert probe.isVisible()
+    inside = probe.mapTo(a.status_bar, probe.rect().topLeft())
+    assert inside.x() >= 0 and inside.x() + probe.width() <= a.status_bar.width()
+    assert probe.width() >= probe.fontMetrics().horizontalAdvance(a.probe_text)
+    assert probe.width() >= probe.kept_width
+    # The path gave way: cut in the middle, whole where it is asked for.
+    status = a.status_label
+    assert status.text().startswith(path)
+    assert path in status.toolTip()
+    shown = QLabel.text(status)
+    assert "…" in shown and len(shown) < len(status.text())
+    assert a.mode_label.width() >= a.mode_label.sizeHint().width()
