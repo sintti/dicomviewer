@@ -58,7 +58,7 @@ class SettingsMixin:
     def _on_setting_changed(self, key: str, value):
         """React to a setting written by anyone: the dialog, a menu, a test."""
         if key == ss.RECENT_LIMIT.key:
-            self._trim_recent()
+            self._update_recent_menu()
         elif key in (ss.INITIAL_WINDOW.key, ss.OPEN_SIZE.key):
             self._apply_viewing_settings()
         elif key == ss.LOG_DETAIL.key:

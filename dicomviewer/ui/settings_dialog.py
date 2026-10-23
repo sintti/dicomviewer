@@ -33,6 +33,8 @@ from dicomviewer.ui.icons import icon
 CHECK, RADIO, COMBO, SPIN, BUTTON = "check", "radio", "combo", "spin", "button"
 #: Design sizes.
 DIALOG_SIZE = QSize(860, 600)
+#: As small as it goes: the categories, and a page a row fits across.
+MINIMUM_SIZE = QSize(700, 440)
 CATEGORY_WIDTH = 200
 CONTROL_WIDTH = 220
 
@@ -89,6 +91,31 @@ class Category:
     scope: str = ""
 
 
+class WrappedLabel(QLabel):
+    """A word-wrapped label that asks for the height its text needs at the
+    width it is given, so the row under it grows with it."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+
+    def setText(self, text: str):
+        super().setText(text)
+        self._fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self):
+        width = self.width() if self.width() > 0 else self.sizeHint().width()
+        height = self.heightForWidth(width)
+        if height > 0 and height != self.minimumHeight():
+            self.setMinimumHeight(height)
+
+
 class SettingRow(QFrame):
     """A row: the label and description at the left, the control at the right."""
 
@@ -102,12 +129,10 @@ class SettingRow(QFrame):
         layout.setSpacing(12)
         words = QVBoxLayout()
         words.setSpacing(2)
-        self.label = QLabel(row.label)
+        self.label = WrappedLabel(row.label)
         self.label.setObjectName(themes.SETTINGS_LABEL)
-        self.description = QLabel()
+        self.description = WrappedLabel()
         self.description.setObjectName(themes.SETTINGS_DESCRIPTION)
-        self.description.setWordWrap(True)
-        self.description.setTextFormat(Qt.TextFormat.PlainText)
         words.addWidget(self.label)
         words.addWidget(self.description)
         layout.addLayout(words, stretch=1)
@@ -286,6 +311,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Settings")
         self.setObjectName(themes.SETTINGS_DIALOG)
         self.setModal(False)
+        self.setMinimumSize(MINIMUM_SIZE)
         self.resize(DIALOG_SIZE)
         self.categories = [c for c in categories if c.rows]
         self.rows: dict[str, SettingRow] = {}
@@ -390,6 +416,8 @@ class SettingsDialog(QDialog):
         scroll = QScrollArea()
         scroll.setObjectName(themes.SETTINGS_PAGE)
         scroll.setWidgetResizable(True)
+        # The rows wrap their words to the width there is, never scroll across.
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(page)
         scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)

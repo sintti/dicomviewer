@@ -17,32 +17,35 @@ class RecentFilesMixin:
         return self.store.get(settings_store.RECENT_LIMIT)
 
     def _get_recent(self) -> list[str]:
+        """The recent files the menu lists: the kept list, to the limit."""
+        return self._kept_recent()[:self.recent_limit]
+
+    def _kept_recent(self) -> list[str]:
+        """Every path kept, up to the largest limit the setting allows.
+
+        The limit is applied when the list is read, not by dropping what is
+        kept, so lowering it and raising it again gives the files back.
+        """
         return self.store.get(settings_store.RECENT_FILES)
 
     def _add_to_recent(self, path: str):
-        recent = self._get_recent()
+        recent = self._kept_recent()
         if path in recent:
             recent.remove(path)
         recent.insert(0, path)
         # Not checked against the disk here: a missing entry is dropped when it
         # is chosen (_forget_recent), so a path on a disconnected share cannot
         # stall every open.
-        self.store.set(settings_store.RECENT_FILES, recent[:self.recent_limit])
+        self.store.set(settings_store.RECENT_FILES,
+                       recent[:settings_store.RECENT_LIMIT.maximum])
         self._update_recent_menu()
 
     def _forget_recent(self, path: str):
         """Drop *path* from the list, once it has turned out to be missing."""
-        recent = self._get_recent()
+        recent = self._kept_recent()
         if path in recent:
             recent.remove(path)
             self.store.set(settings_store.RECENT_FILES, recent)
-            self._update_recent_menu()
-
-    def _trim_recent(self):
-        """Keep no more than the limit, after the limit was lowered."""
-        recent = self._get_recent()
-        if len(recent) > self.recent_limit:
-            self.store.set(settings_store.RECENT_FILES, recent[:self.recent_limit])
             self._update_recent_menu()
 
     def _clear_recent(self):

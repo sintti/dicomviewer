@@ -169,22 +169,38 @@ def test_TC_SETD_04_changes_apply_at_once(qtbot):
 # ── TC-SETD-05 ───────────────────────────────────────────────────────────────
 
 def test_TC_SETD_05_recent_files(qtbot, tmp_path):
-    """AC-075-4: the recent-files limit trims the list now and caps it later;
-    Clear empties it."""
+    """AC-075-4: the recent-files limit caps the menu without losing what is
+    kept, so raising it again gives the files back; Clear empties it."""
     a = _app(qtbot)
-    paths = [str(tmp_path / f"{n}.dcm") for n in range(6)]
+    paths = [str(tmp_path / f"{n}.dcm") for n in range(10)]
     a.store.set(ss.RECENT_FILES, paths)
+    a._update_recent_menu()
     dialog = _settings(a, qtbot)
-    dialog.rows["recent_limit"].control.setValue(3)
-    assert a.store.get(ss.RECENT_FILES) == paths[:3]
-    assert len(a.recent_menu.actions()) == 3
-    a._add_to_recent(str(tmp_path / "new.dcm"))
-    assert a.store.get(ss.RECENT_FILES) == [str(tmp_path / "new.dcm")] + paths[:2]
-    dialog.rows["recent_limit"].control.setValue(0)
-    assert a.store.get(ss.RECENT_FILES) == []
-    a.store.set(ss.RECENT_FILES, paths)
+    spin = dialog.rows["recent_limit"].control
+    for _ in range(5):                      # as a stray wheel would
+        spin.stepDown()
+    assert a.store.get(ss.RECENT_LIMIT) == 5
+    assert a._get_recent() == paths[:5]
+    assert [x.data() for x in a.recent_menu.actions()] == paths[:5]
+    for _ in range(5):
+        spin.stepUp()
+    assert a._get_recent() == paths
+    assert len(a.recent_menu.actions()) == 10
+    # Opening a file while the limit is low keeps the rest behind it.
+    spin.setValue(3)
+    new = str(tmp_path / "new.dcm")
+    a._add_to_recent(new)
+    assert a._get_recent() == [new] + paths[:2]
+    spin.setValue(20)
+    assert a._get_recent() == [new] + paths
+    spin.setValue(0)
+    assert a._get_recent() == []
+    assert [x.text() for x in a.recent_menu.actions()] == ["(No recent files)"]
+    spin.setValue(10)
     qtbot.mouseClick(dialog.rows["clear_recent"].control, Qt.MouseButton.LeftButton)
     assert a.store.get(ss.RECENT_FILES) == []
+    spin.setValue(20)
+    assert a._get_recent() == []
 
 
 # ── TC-SETD-06 ───────────────────────────────────────────────────────────────
@@ -346,3 +362,63 @@ def test_TC_SETD_10_restore_session_off(qtbot):
     third = DicomViewerApp()
     qtbot.addWidget(third)
     assert third.slot_layout == 2
+
+
+# ── TC-SETD-11 ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("theme_id", sorted(themes.THEMES))
+def test_TC_SETD_11_controls_are_drawn_in_each_theme(qtbot, theme_id):
+    """AC-075-10: an unchecked check box, a radio button and a spin box show
+    their edges in either theme, enabled or locked."""
+    a = _app(qtbot)
+    a.set_theme(theme_id)
+    dialog = _settings(a, qtbot)
+    dialog.show_category("Diagnostics")
+    QApplication.processEvents()
+
+    def shows(widget, token):
+        """Whether *widget* has a pixel of *token*'s colour, give or take
+        the antialiasing of a round edge."""
+        want = themes.color(token)
+        image = widget.grab().toImage()
+        return any(
+            abs(c.red() - want.red()) + abs(c.green() - want.green())
+            + abs(c.blue() - want.blue()) <= 30
+            for c in (image.pixelColor(x, y)
+                      for x in range(image.width()) for y in range(image.height())))
+
+    box = dialog.rows["log_paths"].control
+    assert not box.isChecked()
+    assert shows(box, "border-strong")
+    assert shows(dialog.rows["log_detail"]._radios[ss.LOG_DETAILED], "border-strong")
+    dialog.show_category("General")
+    QApplication.processEvents()
+    assert shows(dialog.rows["recent_limit"].control, "border-strong")
+    box.setChecked(True)
+    assert shows(box, "btn-bg")
+
+
+# ── TC-SETD-12 ───────────────────────────────────────────────────────────────
+
+def test_TC_SETD_12_rows_grow_with_their_words(qtbot):
+    """AC-075-10: at the window's smallest, a row is as tall as its wrapped
+    words, also once a change has added to them; nothing scrolls across."""
+    a = _app(qtbot)
+    dialog = _settings(a, qtbot)
+    dialog.resize(dialog.minimumSize())
+    assert dialog.width() <= 700 and dialog.height() <= 440
+    for category in ("General", "Diagnostics"):
+        dialog.show_category(category)
+        a.store.set(ss.RESTORE_SESSION, False)
+        a.store.set(ss.LOG_PATHS, True)
+        a.store.set(ss.RECENT_LIMIT, 4)
+        for _ in range(3):
+            QApplication.processEvents()
+        page = dialog.pages.currentWidget()
+        assert not page.horizontalScrollBar().isVisible()
+        for widget in dialog._page_rows[dialog.list.currentRow()]:
+            for label in (widget.label, widget.description):
+                assert label.height() >= label.heightForWidth(label.width())
+            assert widget.geometry().right() <= page.viewport().width()
+            assert widget.reset_button.isHidden() or (
+                widget.reset_button.geometry().right() <= widget.width())

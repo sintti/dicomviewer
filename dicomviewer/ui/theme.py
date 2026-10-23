@@ -15,7 +15,11 @@ reaches every one of them in the same step and none keeps a colour of its own.
 
 from __future__ import annotations
 
+import atexit
+import shutil
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtGui import QColor, QPalette
 
@@ -230,6 +234,27 @@ def palette_for(theme: Theme) -> QPalette:
     return palette
 
 
+_image_dir: Path | None = None
+
+
+def _image_file(name: str, color: str, stroke: float = 2.0) -> str:
+    """A file holding icon *name* stroked in *color*, for the style sheet.
+
+    A style sheet takes its images from files only, so the check box's mark
+    is written once per colour to a folder of this process's own, removed
+    when it ends.
+    """
+    global _image_dir
+    from dicomviewer.ui.icons import svg
+    if _image_dir is None:
+        _image_dir = Path(tempfile.mkdtemp(prefix="dicomviewer-style-"))
+        atexit.register(shutil.rmtree, _image_dir, True)
+    path = _image_dir / f"{name}-{color.lstrip('#')}.svg"
+    if not path.exists():
+        path.write_text(svg(name, color, stroke), encoding="utf-8")
+    return path.as_posix()
+
+
 def stylesheet_for(theme: Theme) -> str:
     """The application style sheet: the regions and controls the design draws."""
     t = theme
@@ -254,6 +279,58 @@ QLineEdit {{
     selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
 }}
 QLineEdit:focus {{ border-color: {t['accent']}; }}
+
+QSpinBox {{
+    background: {t['field-bg']}; color: {t['fg-strong']};
+    border: 1px solid {t['border-strong']}; border-radius: 4px; padding: 2px 4px;
+    selection-background-color: {t['selection']}; selection-color: {t['fg-strong']};
+}}
+QSpinBox:focus {{ border-color: {t['accent']}; }}
+QSpinBox:disabled {{ color: {t['fg-muted']}; border-color: {t['border']}; }}
+QSpinBox::up-button, QSpinBox::down-button {{
+    subcontrol-origin: border; width: 16px; border: none; background: transparent;
+}}
+QSpinBox::up-button {{ subcontrol-position: top right; }}
+QSpinBox::down-button {{ subcontrol-position: bottom right; }}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {t['hover']}; }}
+QSpinBox::up-arrow {{ image: url("{_image_file('chevron-up', t['fg'], 1.6)}"); width: 9px; height: 9px; }}
+QSpinBox::down-arrow {{ image: url("{_image_file('chevron-down', t['fg'], 1.6)}"); width: 9px; height: 9px; }}
+QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off {{
+    image: url("{_image_file('chevron-up', t['border-strong'], 1.6)}");
+}}
+QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off {{
+    image: url("{_image_file('chevron-down', t['border-strong'], 1.6)}");
+}}
+
+QCheckBox {{ color: {t['fg']}; spacing: 6px; }}
+QCheckBox:disabled {{ color: {t['fg-muted']}; }}
+QCheckBox::indicator {{
+    width: 14px; height: 14px; border-radius: 3px;
+    background: {t['field-bg']}; border: 1px solid {t['border-strong']};
+}}
+QCheckBox::indicator:hover {{ border-color: {t['accent']}; }}
+QCheckBox::indicator:focus {{ border-color: {t['accent']}; }}
+QCheckBox::indicator:checked {{
+    background: {t['btn-bg']}; border-color: {t['btn-bg']};
+    image: url("{_image_file('check', t['btn-fg'])}");
+}}
+QCheckBox::indicator:disabled {{ background: {t['chrome-bg']}; border-color: {t['border']}; }}
+QRadioButton {{ color: {t['fg']}; spacing: 6px; }}
+QRadioButton:disabled {{ color: {t['fg-muted']}; }}
+QRadioButton::indicator {{
+    width: 12px; height: 12px; border-radius: 7px;
+    background: {t['field-bg']}; border: 1px solid {t['border-strong']};
+}}
+QRadioButton::indicator:hover {{ border-color: {t['accent']}; }}
+QRadioButton::indicator:checked {{ background: {t['btn-fg']}; border: 4px solid {t['btn-bg']}; width: 6px; height: 6px; }}
+QRadioButton::indicator:disabled {{ background: {t['chrome-bg']}; border-color: {t['border']}; }}
+QRadioButton::indicator:checked:disabled {{
+    background: {t['chrome-bg']}; border: 4px solid {t['border-strong']};
+}}
+QCheckBox::indicator:checked:disabled {{
+    background: {t['border-strong']}; border-color: {t['border-strong']};
+    image: url("{_image_file('check', t['chrome-bg'])}");
+}}
 
 QPushButton {{
     background: transparent; color: {t['fg']};
