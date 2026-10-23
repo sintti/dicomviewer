@@ -146,7 +146,9 @@ class FileIoMixin:
             self.save_as_action.setEnabled(True)
 
         self._show_status()
-        if recent:
+        # A retrieved study, opened from the PACS page or stepped to in the
+        # strip, is in a folder that goes when the window closes.
+        if recent and not self.pacs_retrieved.holds(path):
             self._add_to_recent(path)
         self._scan_folder(path)
         self._focus_open_file()

@@ -199,3 +199,68 @@ def study_from_json(dataset: dict) -> Study | None:
         series=_number(dataset, "00201206"),
         images=_number(dataset, "00201208"),
     )
+
+
+@dataclass(frozen=True)
+class Series:
+    """One series of a study, as QIDO-RS lists it."""
+
+    uid: str
+    number: int | None = None
+    modality: str = ""
+    description: str = ""
+    images: int | None = None
+
+    @property
+    def label(self) -> str:
+        """How the series is named on screen: its description, or its number."""
+        if self.description:
+            return self.description
+        return f"Series {self.number}" if self.number is not None else "Series"
+
+    @property
+    def kind(self) -> str:
+        return series_type(self.modality, self.description)
+
+
+def series_from_json(dataset: dict) -> Series | None:
+    """A :class:`Series` from one QIDO-RS result, or None without a series UID."""
+    if not isinstance(dataset, dict):
+        return None
+    uid = _text(dataset, "0020000E")
+    if not uid:
+        return None
+    return Series(uid=uid, number=_number(dataset, "00200011"),
+                  modality=_text(dataset, "00080060"),
+                  description=_text(dataset, "0008103E"),
+                  images=_number(dataset, "00201209"))
+
+
+#: Words in a series description that name its scan type, checked in order:
+#: the first that matches names the group. Matched as whole words, any case.
+SCAN_TYPES = (
+    ("Localizer", ("scout", "localizer", "localiser", "locator", "survey",
+                   "topogram", "3-plane", "3 plane", "tri-plane")),
+    ("Diffusion", ("dwi", "diffusion", "adc", "dti", "trace")),
+    ("Perfusion", ("perfusion", "pwi", "dsc", "asl")),
+    ("T2", ("t2", "flair", "stir", "t2*", "swi", "haste")),
+    ("T1", ("t1", "mprage", "spgr", "tfl", "vibe", "flash")),
+    ("Angiography", ("angio", "tof", "mra", "cta")),
+    ("Axial", ("axial", "ax", "tra", "transverse")),
+    ("Coronal", ("coronal", "cor")),
+    ("Sagittal", ("sagittal", "sag")),
+)
+
+
+def series_type(modality: str, description: str) -> str:
+    """The scan type a series is grouped under on the PACS page.
+
+    Read from the words of its description (:data:`SCAN_TYPES`); a series
+    whose description names none is grouped by its modality, or as Other.
+    """
+    lowered = description.lower()
+    words = set(re.findall(r"[a-z0-9*]+(?:-[a-z0-9]+)?", lowered))
+    for kind, names in SCAN_TYPES:
+        if any(name in words or (" " in name and name in lowered) for name in names):
+            return kind
+    return modality or "Other"

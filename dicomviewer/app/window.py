@@ -8,43 +8,66 @@ session state -- so that what is left here is construction and wiring.
 import os
 import sys
 
-from PySide6.QtCore import QEvent, Qt, QSettings, QSize, QTimer
+from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (
-    QAction, QActionGroup, QDragEnterEvent, QDropEvent, QKeySequence,
+    QAction,
+    QActionGroup,
+    QDragEnterEvent,
+    QDropEvent,
+    QKeySequence,
 )
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
-    QSizePolicy, QStackedWidget, QStatusBar, QToolBar, QToolButton,
-    QTreeWidgetItem, QVBoxLayout, QWidget,
+    QApplication,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMenuBar,
+    QSizePolicy,
+    QStackedWidget,
+    QStatusBar,
+    QToolBar,
+    QToolButton,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
-from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.pacs import PacsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
+from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import (
-    EDITING_ENV, EditingMode, resolve_editing, session_environment,
+    EDITING_ENV,
+    EditingMode,
+    resolve_editing,
+    session_environment,
     set_editing_mode,
 )
+from dicomviewer.pacs.servers import ServerStore
 from dicomviewer.platform import key_hint
-from dicomviewer.ui.about_dialog import AboutDialog
 from dicomviewer.ui import theme as themes
+from dicomviewer.ui.about_dialog import AboutDialog
+from dicomviewer.ui.explorer import ExplorerPanel
 from dicomviewer.ui.file_strip import FileStrip
-from dicomviewer.ui.tags_panel import (
-    HIDDEN, STATES, TAGS_PANEL_MIN_WIDTH, TAGS_SHOWN_SETTING, TAGS_STATE_SETTING,
-    TAGS_WIDTH_SETTING,
-)
 from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
+from dicomviewer.ui.pacs import PacsPage
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
-from dicomviewer.pacs.servers import ServerStore
-from dicomviewer.ui.explorer import ExplorerPanel
-from dicomviewer.ui.pacs import PacsPage
+from dicomviewer.ui.tags_panel import (
+    HIDDEN,
+    STATES,
+    TAGS_PANEL_MIN_WIDTH,
+    TAGS_SHOWN_SETTING,
+    TAGS_STATE_SETTING,
+    TAGS_WIDTH_SETTING,
+)
 from dicomviewer.ui.tool_rail import ToolRail
 from dicomviewer.version import APP_NAME as _APP_NAME
 
@@ -473,6 +496,7 @@ class DicomViewerApp(
         slot.set_active(True)
         if reveal:
             self.slot_grid.reveal(slot)
+        self.pacs_page.set_active_letter(slot.letter)   # where its Open goes
 
         # The filter goes with the active slot, and stays in force in both.
         old.tags_panel.filter_bar.hide()
@@ -505,11 +529,14 @@ class DicomViewerApp(
         slot headers, and only for slots on screen.
         """
         letters: dict[str, tuple[str, ...]] = {}
+        # A retrieved study's strip has a preview for each series: a slot's
+        # badge goes on its series' first file.
+        first_of = getattr(self, "_strip_first_of", {})
         if self.slot_layout > 1:
             for slot in self.slots[:self.slot_layout]:
                 if slot.document.path:
-                    letters[slot.document.path] = (
-                        letters.get(slot.document.path, ()) + (slot.letter,))
+                    path = first_of.get(slot.document.path, slot.document.path)
+                    letters[path] = letters.get(path, ()) + (slot.letter,)
         self.file_strip.set_slot_letters(letters)
 
     def slot_of(self, widget) -> Slot | None:

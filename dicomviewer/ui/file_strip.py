@@ -20,10 +20,20 @@ from collections import OrderedDict
 
 from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
-    QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen,
+    QFont,
+    QFontMetrics,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPen,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
+    QAbstractButton,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QSizePolicy,
     QWidget,
 )
 
@@ -130,12 +140,12 @@ class ThumbnailWorker(QThread):
 
 
 class FilePreview(QAbstractButton):
-    """One square preview with its file name under it."""
+    """One square preview with its file name, or *caption*, under it."""
 
-    def __init__(self, path: str, parent=None):
+    def __init__(self, path: str, parent=None, caption: str | None = None):
         super().__init__(parent)
         self.path = path
-        self._name = os.path.basename(path)
+        self._name = caption or os.path.basename(path)
         self._image: QImage | None = None
         self._failed = False
         self._active = False
@@ -339,6 +349,7 @@ class FileStrip(QScrollArea):
 
         self._previews: list[FilePreview] = []
         self._paths: list[str] = []
+        self._captions: list[str] | None = None
         #: The slot letters each path's preview carries.
         self._letters: dict[str, tuple[str, ...]] = {}
         self._current = -1
@@ -391,15 +402,20 @@ class FileStrip(QScrollArea):
         last = min(len(self._previews) - 1, right // step + LOOKAHEAD)
         return first, last
 
-    def set_files(self, paths: list[str], current: int):
-        """Show *paths*, the open file at index *current* wearing the ring.
+    def set_files(self, paths: list[str], current: int, captions: list[str] | None = None):
+        """Show *paths*, the open file at index *current* wearing the ring,
+        each captioned with its file name or, if given, its *captions* entry.
 
         The same list as before only moves the ring: the previews already made
         are kept, and nothing is read again.
         """
-        if paths != self._paths:
-            self._rebuild(paths, current)
+        if paths != self._paths or captions != self._captions:
+            self._rebuild(paths, current, captions)
         self._set_current(current)
+
+    @property
+    def paths(self) -> list[str]:
+        return list(self._paths)
 
     def clear(self):
         self.set_files([], -1)
@@ -437,18 +453,19 @@ class FileStrip(QScrollArea):
 
     # ── Internals ─────────────────────────────────────────────────────────────
 
-    def _rebuild(self, paths: list[str], current: int):
+    def _rebuild(self, paths: list[str], current: int, captions: list[str] | None = None):
         self._generation += 1
         self._cancel_workers()
         self._paths = list(paths)
+        self._captions = list(captions) if captions is not None else None
         self._current = -1
         # The previews go into a new row, built before it is shown: shown one by
         # one, a folder of two thousand took seconds to lay out. The old row,
         # and its previews, go with it.
         body, self._row = self._new_row()
         self._previews = []
-        for path in self._paths:
-            preview = FilePreview(path)
+        for index, path in enumerate(self._paths):
+            preview = FilePreview(path, caption=captions[index] if captions else None)
             preview.set_letters(self._letters.get(path, ()))
             preview.clicked.connect(
                 lambda _checked=False, p=path: self.file_requested.emit(p))
