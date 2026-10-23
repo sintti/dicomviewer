@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QPoint, Qt, QThread, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QHeaderView, QLabel, QMenu, QProgressBar, QPushButton,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -42,6 +42,10 @@ WARNING_PREFIX = "warning\0"
 MAX_GRID = 4
 #: The progress bar's height: a thin line.
 BAR_HEIGHT = 3
+#: The most of a row the right side ("CT, MR · 12 series") may take.
+DETAIL_SHARE = 0.34
+#: Room either side of the right side's text.
+DETAIL_PADDING = 12
 NO_FOLDER = "Open a folder, or a file, to see its studies."
 
 
@@ -158,7 +162,9 @@ class StudyBrowser(QWidget):
         header = self.tree.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        # The right side is as wide as it needs, up to DETAIL_SHARE of the
+        # row: past that it gives way, and the date and name keep their room.
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._on_menu_requested)
         self.tree.itemClicked.connect(self._on_chosen)
@@ -346,7 +352,23 @@ class StudyBrowser(QWidget):
         self.summary.setText(f"{name.upper()}{counts}" if self._folder else "", keep=counts)
         self.summary.setVisible(bool(self._folder))
         self._show_rows()
+        self._size_detail()
         self.regrouped.emit()
+
+    def _size_detail(self):
+        """The right side's column: its widest text, up to DETAIL_SHARE."""
+        widest = 0
+        for item in self._items():
+            if item.text(1):
+                metrics = QFontMetrics(item.font(1))
+                widest = max(widest, metrics.horizontalAdvance(item.text(1)))
+        room = self.tree.viewport().width()
+        width = min(widest + DETAIL_PADDING, int(room * DETAIL_SHARE)) if widest else 0
+        self.tree.header().resizeSection(1, width)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._size_detail()
 
     def _show_rows(self):
         """The tree once there is a row; until then the progress, or why not."""
@@ -365,6 +387,8 @@ class StudyBrowser(QWidget):
         item = QTreeWidgetItem([text, right])
         item.setData(0, KEY_ROLE, key)
         item.setToolTip(0, tip or text)
+        if right:
+            item.setToolTip(1, right)
         item.setData(0, Qt.ItemDataRole.UserRole + 1, icon_name)
         item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         font = QFont(self.tree.font())

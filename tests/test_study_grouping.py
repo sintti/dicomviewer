@@ -1,6 +1,6 @@
 """SRS-079 — study and series grouping in the explorer (design D6).
 
-TC-STUDY-01 .. TC-STUDY-10. Unit cases drive :mod:`dicomviewer.core.study_index`;
+TC-STUDY-01 .. TC-STUDY-11. Unit cases drive :mod:`dicomviewer.core.study_index`;
 the window cases drive the explorer's Studies view, the file strip and the
 slots over a real main window, on files written to a temporary folder. The
 design is ``aidocs/design/improvements/D6-study-series-grouping.md``.
@@ -427,3 +427,29 @@ def test_TC_STUDY_10_what_keeps_and_what_ends_the_scope(qtbot, tmp_path, qfd):
     a.open_file_dialog()
     _wait_loaded(a, qtbot)
     assert not a.file_strip.scope_shown
+
+
+# ── TC-STUDY-11 ──────────────────────────────────────────────────────────────
+
+@pytest.mark.usefixtures("iso_settings")
+def test_TC_STUDY_11_the_date_keeps_its_room_and_one_file_is_singular(qtbot, tmp_path):
+    """AC-2, AC-4: in the narrow explorer a long right side gives way before
+    the study's date does; a study of one file says "1 file"."""
+    for n, modality in enumerate(("CT", "MR", "PT", "SR", "OT", "US", "NM")):
+        _write(tmp_path / f"m{n}.dcm", study=("9.9", "20040825", "A long study description"),
+               series=(f"9.9.{n}", n, f"S{n}", modality))
+    _write(tmp_path / "one.dcm", ("S-5", "One^File"), study=("5.5", "20200101", "Single"),
+           series=("5.5.1", 1, "Only", "CT"))
+    a = _app(qtbot)
+    a.resize(1100, 700)
+    browser = _studies(a, qtbot, tmp_path)
+    study = browser.item_for_key(_key(browser, "9.9"))
+    tree = browser.tree
+    room = tree.viewport().width()
+    assert tree.header().sectionSize(1) <= int(room * 0.34)
+    assert study.toolTip(1) == study.text(1) == "CT, MR, PT, SR, OT, US, NM · 7 series"
+    name_rect = tree.visualItemRect(study)
+    date_width = tree.fontMetrics().horizontalAdvance("2004-08-25 ·")
+    assert tree.header().sectionSize(0) - (name_rect.left() + 40) > date_width
+    _click(browser, _key(browser, "5.5"))
+    assert a.file_strip.scope.detail.text() == "1 series · 1 file"
