@@ -14,7 +14,7 @@ import pydicom
 import pytest
 from factory import ds_monochrome2
 from fake_dicomweb import FakeDicomWeb
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 from test_pacs_open import _add, _app, _no_proxy  # noqa: F401  (a fixture)
@@ -134,10 +134,12 @@ def test_TC_PSAFE_03_the_session_ends_without_activity(qtbot, tmp_path):
         a = _app(qtbot, fake)
         assert a.pacs_session_open                    # from the first search
         assert a._pacs_idle.interval() == 15 * 60_000
+        assert a._pacs_idle.timerType() == Qt.TimerType.PreciseTimer
         a._pacs_idle.start(60_000)
-        qtbot.wait(20)
+        qtbot.wait(200)
+        before = a._pacs_idle.remainingTime()
         _press(a)                                     # activity: from now again
-        assert a._pacs_idle.remainingTime() > 59_900
+        assert a._pacs_idle.remainingTime() > before + 100
 
         a.set_slot_layout(3)
         a.pacs_page.group_button("CT").click()        # slot A
@@ -180,6 +182,59 @@ def test_TC_PSAFE_03b_not_while_retrieving(qtbot):
         a._on_pacs_idle()
         assert a.pacs_session_open and a.pacs_page.studies
         a._pacs_retrieving = False
+        a.close()
+
+
+def _accept_left_open():
+    """Without the fix the dialog would stay up: accept it, as a user back
+    at the desk would, so the test fails rather than hangs."""
+    modal = QApplication.activeModalWidget()
+    if modal is not None:
+        modal.accept()
+
+
+def _opened(qtbot, fake):
+    """A window with study 1 retrieved into slot A, edited, and back on the viewer."""
+    _add(fake, "1", ("CT",))
+    a = _app(qtbot, fake)
+    a.pacs_page.group_button("CT").click()
+    assert a.pacs_retrieved.holds(a.document.path)
+    a._mark_modified()
+    return a
+
+
+def test_TC_PSAFE_03c_an_open_edit_dialog_is_cancelled_first(qtbot):
+    """AC-066-3: the session ending with a tag's edit dialog open cancels the
+    dialog, then closes the file; and says unsaved changes went too."""
+    from test_edit_integration import _dbl, _row
+    with FakeDicomWeb() as fake:
+        a = _opened(qtbot, fake)
+        seen = []
+        QTimer.singleShot(100, lambda: seen.append(QApplication.activeModalWidget()))
+        QTimer.singleShot(150, a._on_pacs_idle)
+        QTimer.singleShot(1500, _accept_left_open)
+        _dbl(a, _row(a, "(0010,0010)"))          # the real dialog, modal
+        assert type(seen[0]).__name__ == "TagEditDialog"
+        qtbot.waitUntil(lambda: not a.pacs_session_open, timeout=3000)
+        assert a.document.path is None and a.pacs_retrieved.root is None
+        assert a.pacs_page.message.text().endswith(
+            "closed and deleted, including unsaved changes.")
+        a.close()
+
+
+def test_TC_PSAFE_03d_an_open_save_as_is_cancelled_first(qtbot, tmp_path, monkeypatch):
+    """AC-066-3: the session ending with Save As open (the real dialog)
+    cancels it: nothing is written, and the file closes after."""
+    with FakeDicomWeb() as fake:
+        a = _opened(qtbot, fake)
+        written = []
+        monkeypatch.setattr(a, "_write_dataset", written.append)
+        QTimer.singleShot(150, a._on_pacs_idle)
+        QTimer.singleShot(1500, _accept_left_open)
+        a.save_file_as()
+        assert written == []
+        qtbot.waitUntil(lambda: not a.pacs_session_open, timeout=3000)
+        assert a.document.path is None
         a.close()
 
 

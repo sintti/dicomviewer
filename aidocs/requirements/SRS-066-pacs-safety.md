@@ -51,11 +51,13 @@ the open path and the strip's previews all use.
 **Session.** The PACS session starts with the first search that answers,
 or the first retrieve, and lasts while the user works: each click, key or
 scroll anywhere in the viewer starts the time again. After the set minutes
-without one (and not during a retrieve), every slot showing a retrieved
-image is closed, unsaved edits included, the retrieve folder is deleted,
-and the results and study details are cleared. The page says "The PACS
-session ended after 15 minutes without activity. Its images were closed and
-deleted." with *Search again*, and the status bar says the same until a
+without one (and not during a retrieve), any dialog left open (a tag's
+edit, Save As, an export) is cancelled first, and once its caller has seen
+the cancel, every slot showing a retrieved image is closed, unsaved edits
+included, the retrieve folder is deleted, and the results and study details
+are cleared. The page says "The PACS session ended after 15 minutes without
+activity. Its images were closed and deleted." (", including unsaved
+changes." when there were some) with *Search again*, and the status bar says the same until a
 file is opened. Local files stay open. The time is set in the PACS servers
 dialog, from 1 to 480 minutes, 15 by default (§4.6, until the product owner
 says), and kept in the settings as `pacs/session_minutes`.
@@ -71,7 +73,7 @@ by an earlier open are taken into account.
 |---|---|
 | AC-066-1 | The status bar and each slot header show the file's source: *Local file*, or *PACS: <server>*; the status bar says *Not for diagnostic use* while a file is open. |
 | AC-066-2 | Pixel data shorter than its header describes is never drawn; the image area says the image is incomplete and the tags are shown. |
-| AC-066-3 | After the set time without activity, retrieved images are closed and deleted and the results cleared, with a message saying why; local files stay; a retrieve in progress holds it off. |
+| AC-066-3 | After the set time without activity, any open dialog is cancelled, then retrieved images are closed and deleted and the results cleared, with a message saying why and whether unsaved changes went; local files stay; a retrieve in progress holds it off. |
 | AC-066-4 | The session length is a setting in the servers dialog, 15 minutes by default, 1 to 480. |
 | AC-066-5 | Series sharing a series number are kept apart on disk and in the strip. |
 
@@ -79,6 +81,7 @@ by an earlier open are taken into account.
 
 - Verified by `tests/test_pacs_safety.py`, `TC-PSAFE-01`, `TC-PSAFE-01b`,
   `TC-PSAFE-02`, `TC-PSAFE-02b`, `TC-PSAFE-03`, `TC-PSAFE-03b`,
+  `TC-PSAFE-03c`, `TC-PSAFE-03d`,
   `TC-PSAFE-04`, `TC-PSAFE-05`.
 - Implemented by `Document.source`, `_source_of`, `LOCAL_SOURCE` and
   `INTENDED_USE_NOTICE` in `app/file_io.py`; `SlotHeader.source` in

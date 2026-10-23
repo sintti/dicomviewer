@@ -120,6 +120,8 @@ class PacsMixin:
         # The session: from the first search until a while without activity.
         self._pacs_idle = QTimer(self)
         self._pacs_idle.setSingleShot(True)
+        # One timer, minutes long: a coarse one may run 5% short.
+        self._pacs_idle.setTimerType(Qt.TimerType.PreciseTimer)
         self._pacs_idle.timeout.connect(self._on_pacs_idle)
         self._pacs_activity = _ActivityWatch(self._pacs_touch, self)
 
@@ -543,11 +545,42 @@ class PacsMixin:
         if self._pacs_retrieving:           # a long retrieve is not idleness
             self._pacs_idle.start()
             return
+        # A dialog left open, an edit or Save As on a retrieved file, say, is
+        # cancelled first, and the session ends once its caller has seen the
+        # cancel: ended under it, the caller would go on to a closed file.
+        if self._cancel_modal_dialogs():
+            QTimer.singleShot(0 if self._no_modal() else 1000, self._on_pacs_idle)
+            return
         minutes = self.pacs_session_minutes
         log.info("PACS session ended after %d minutes without activity", minutes)
+        edited = any(slot.document.modified and self.pacs_retrieved.holds(slot.document.path)
+                     for slot in self.slots if slot.document.path)
         self.end_pacs_session(
             f"The PACS session ended after {minutes} minute{'s' if minutes != 1 else ''} "
-            "without activity. Its images were closed and deleted.")
+            "without activity. Its images were closed and deleted"
+            + (", including unsaved changes." if edited else "."))
+
+    @staticmethod
+    def _no_modal() -> bool:
+        modal = QApplication.activeModalWidget()
+        return modal is None or not modal.isVisible()
+
+    def _cancel_modal_dialogs(self) -> bool:
+        """Cancel every modal dialog open; True if there was one."""
+        app = QApplication.instance()
+        found = False
+        for _ in range(16):                 # dialogs opened from dialogs
+            modal = app.activeModalWidget() if app is not None else None
+            if modal is None or not modal.isVisible():
+                break
+            found = True
+            if isinstance(modal, QDialog):
+                modal.reject()
+            else:
+                modal.close()
+            if modal.isVisible():           # one that will not go: leave it be
+                break
+        return found
 
     def end_pacs_session(self, reason: str = ""):
         """Close every slot showing a retrieved image, delete what was
