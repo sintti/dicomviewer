@@ -585,7 +585,8 @@ def context_summary(context: dict[str, str]) -> str:
     return " | ".join(f"{key}={value}" for key, value in context.items())
 
 
-def diagnostics_report(dataset_context: dict[str, str] | None = None) -> str:
+def diagnostics_report(dataset_context: dict[str, str] | None = None,
+                       validation: list[str] | None = None) -> str:
     """Everything a bug report needs: environment, open file, recent problems.
 
     The environment half is :func:`dicomviewer.version.diagnostics_text`
@@ -612,6 +613,10 @@ def diagnostics_report(dataset_context: dict[str, str] | None = None) -> str:
 
     if dataset_context:
         sections.append("Current file:\n" + context_text(dataset_context))
+    # Rule IDs, severities and locations only, never a message or a value
+    # (SRS-046 AC-046-17): ValidationResult.report_lines makes these.
+    if validation is not None:
+        sections.append("Validation:\n" + "\n".join(validation))
 
     problems = recent_problems()
     if problems:

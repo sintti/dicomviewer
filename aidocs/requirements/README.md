@@ -135,7 +135,7 @@ requirements above are: a read-only session builds neither command.
 
 | ID | Title | Status |
 |---|---|---|
-| [SRS-046](SRS-046-validate-the-open-file.md) | Validate the open file | Specified |
+| [SRS-046](SRS-046-validate-the-open-file.md) | Validate the open file | Implemented in part (rules; panel specified) |
 
 ### Export
 
@@ -211,6 +211,10 @@ recorded as *Specified* — accepted and not yet built — so that the catalogue
 rules, which is the part worth arguing about, can be settled before any code
 depends on it. It amends SRS-033's tab count when it lands; SRS-033 carries a
 note saying so.
+Its rules were built after the UI redesign as the improvements backlog's R2
+(feature idea 16a), and its panel follows as R7 (16b), so it is recorded as
+implemented in part until then. The rules have no number of their own: one
+catalogue split across two requirements would be two places to argue it.
 
 SRS-045 is the second requirement from the *Next* tier and the first built
 from it: the PDF and PNG half of feature idea 10. It is filed under its own
