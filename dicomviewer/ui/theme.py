@@ -96,6 +96,11 @@ SETTINGS_ROW = "settingsRow"             # [changed="true"]: the accent bar
 SETTINGS_LABEL = "settingsLabel"
 SETTINGS_DESCRIPTION = "settingsDescription"
 SETTINGS_FOOTER = "settingsFooter"
+BYTES_FACTS = "bytesFacts"               # the Bytes tab (D3): the facts row
+BYTES_FACT_LABEL = "bytesFactLabel"
+BYTES_TOOLBAR = "bytesToolbar"
+BYTE_VIEW = "byteView"
+SEGMENTED = "segmented"                  # Hex | Text | Numbers
 
 
 @dataclass(frozen=True)
@@ -563,6 +568,18 @@ QTreeWidget#{PROBLEMS_TABLE}::item:selected {{
 QLabel#{PROBLEMS_FOOTER} {{
     background: {t['editor-bg']}; color: {t['fg-muted']}; font-size: 12px;
     border-top: 1px solid {t['border']}; padding: 4px 12px;
+}}
+
+QFrame#{BYTES_FACTS}, QFrame#{BYTES_TOOLBAR} {{
+    background: {t['editor-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{BYTES_FACT_LABEL} {{ color: {t['fg-muted']}; font-size: 11px; }}
+QAbstractScrollArea#{BYTE_VIEW} {{ background: {t['editor-bg']}; border: none; }}
+QWidget#{SEGMENTED} QToolButton {{
+    border: 1px solid {t['border-strong']}; border-radius: 0; padding: 2px 10px;
+}}
+QWidget#{SEGMENTED} QToolButton:checked {{
+    background: {t['selection']}; color: {t['fg-strong']};
 }}
 
 QDialog#{SETTINGS_DIALOG} {{ background: {t['editor-bg']}; }}

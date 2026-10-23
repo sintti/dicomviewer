@@ -10,6 +10,8 @@ up to date from the one signal it emits.
 
 from PySide6.QtCore import QObject, Signal
 
+from dicomviewer.core.raw_bytes import StoredFile
+
 
 class Document(QObject):
     """The dataset on screen, where it lives, and whether it has unsaved edits."""
@@ -36,6 +38,9 @@ class Document(QObject):
         #: What the SRS-046 rules found in the dataset as it now is, or None
         #: for a file with no dataset (or none open).
         self.validation = None
+        #: The file as it was read, while its elements' offsets still describe
+        #: it: None after an edit or a save (the Bytes tab, D3).
+        self.stored: StoredFile | None = None
 
     def open(self, dataset, path: str, context: dict[str, str], source: str = "",
              kind: str = "dicom", label: str = "", validation=None):
@@ -46,6 +51,7 @@ class Document(QObject):
         self.context = context
         self.source = source
         self.kind, self.label = kind, label
+        self.stored = StoredFile.of(path) if dataset is not None and path else None
 
     def close(self):
         self.dataset = None
@@ -55,7 +61,9 @@ class Document(QObject):
         self.source = ""
         self.kind, self.label = "dicom", ""
         self.validation = None
+        self.stored = None
 
     def mark_edited(self, source=None, element=None):
         self.modified = True
+        self.stored = None
         self.edited.emit(source, element)

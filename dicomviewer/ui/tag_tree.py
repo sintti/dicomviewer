@@ -264,6 +264,11 @@ class DicomTagTree(QTreeWidget):
     # Payload: (pydicom DataElement, QTreeWidgetItem)
     edit_requested = Signal(object, object)
 
+    # Emitted for a double-click on a row whose value is bytes to look at
+    # rather than to edit: binary, UN, Pixel Data, or one that could not be
+    # decoded (D3). Payload: the row.
+    inspect_requested = Signal(object)
+
     # Emitted whenever the match set or the position within it changes.
     # Payload: (1-based position, total matches); position is 0 when no match
     # is current, which is the state a fresh filter leaves behind.
@@ -309,6 +314,8 @@ class DicomTagTree(QTreeWidget):
             self.setColumnHidden(column, True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.itemDoubleClicked.connect(self._on_double_click)
+        # Each row's menu (D3) is the window's to fill: it holds the commands.
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
     def drawRow(self, painter, option, index):
         # A group heading's band runs the whole width, under its fold arrow too.
@@ -582,15 +589,53 @@ class DicomTagTree(QTreeWidget):
         self._editable = editable
 
     def _on_double_click(self, item: QTreeWidgetItem, _column: int):
-        if not self._editable:
-            return  # a read-only session: double-click is not an edit gesture
         element = item.data(0, Qt.ItemDataRole.UserRole)
         if element is None:
-            return  # sequence "Item N" nodes have no element
+            # An element that could not be decoded has bytes to look at;
+            # sequence "Item N" nodes and placeholders have nothing.
+            if not is_group(item) and _tag_of(item) is not None:
+                self.inspect_requested.emit(item)
+            return
         is_pixel_data = element.tag == (0x7FE0, 0x0010)
         if is_pixel_data or element.VR in BINARY_VRS:
-            return  # binary data is not editable
+            # Binary data is not editable; its bytes are shown instead, in
+            # either session mode.
+            self.inspect_requested.emit(item)
+            return
+        if not self._editable:
+            return  # a read-only session: double-click is not an edit gesture
         self.edit_requested.emit(element, item)
+
+    def keyPressEvent(self, event):
+        # Shift+F10 opens the row's menu, as the menu key does.
+        if (event.key() == Qt.Key.Key_F10
+                and event.modifiers() == Qt.KeyboardModifier.ShiftModifier):
+            item = self.currentItem()
+            if item is not None:
+                self.customContextMenuRequested.emit(self.visualItemRect(item).center())
+            return
+        super().keyPressEvent(event)
+
+    def path_of(self, item: QTreeWidgetItem):
+        """The element path of *item*'s row, ``((seq tag, index), ..., tag)``
+        as validation paths are written; None for a row with no element."""
+        if item is None or is_group(item):
+            return None
+        tag = _tag_of(item)
+        if tag is None:
+            return None
+        steps = []
+        node = item.parent()
+        while node is not None and not is_group(node):
+            sequence = node.parent()            # an "Item N" node's sequence row
+            if sequence is None or is_group(sequence):
+                return None
+            sequence_tag = _tag_of(sequence)
+            if sequence_tag is None:
+                return None
+            steps.append((sequence_tag, sequence.indexOfChild(node)))
+            node = sequence.parent()
+        return tuple(reversed(steps)) + (tag,)
 
     def filter(self, text: str):
         text = text.strip().lower()

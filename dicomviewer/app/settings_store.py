@@ -53,7 +53,8 @@ log = get_logger(__name__)
 LAYOUTS = (1, 2, 4, 3)
 #: The bottom panel's tabs, by key; each later design adds its own (D1).
 PROBLEMS_TAB = "problems"
-PANEL_TABS = (PROBLEMS_TAB,)
+BYTES_TAB = "bytes"                     # D3
+PANEL_TABS = (PROBLEMS_TAB, BYTES_TAB)
 #: What an image opens with: the window the file gives, or its full range;
 #: fitted to the slot, or at actual size (SRS-071).
 WINDOW_FROM_FILE, WINDOW_FULL_RANGE = "file", "full"

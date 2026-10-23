@@ -39,6 +39,7 @@ specific bindings for the common operations.
 - Implemented in `DicomViewerApp._setup_menus` and `DicomViewerApp._setup_toolbar`, using `QKeySequence.StandardKey` for the file, find and search-stepping commands and literal sequences for the view and folder-navigation commands.
 - Tooltip hints are rendered by `dicomviewer.platform.key_hint`, which asks Qt
   for `NativeText` rather than stating key names itself.
+- Amended by [SRS-076](SRS-076-raw-element-inspector.md): View › Inspect Bytes is Ctrl+I (Cmd+I on macOS).
 
 ## History
 

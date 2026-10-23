@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dicomviewer.app.bytes import BytesMixin
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import INTENDED_USE_NOTICE, FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
@@ -101,7 +102,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, QMainWindow,
+    PacsMixin, PresetsMixin, ProblemsMixin, BytesMixin, SettingsMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -395,6 +396,7 @@ class DicomViewerApp(
         self._viewer_row.setSpacing(0)
         # The slots, with the bottom panel (D1) wherever it is placed.
         self._setup_bottom_panel()
+        self._setup_bytes_tab()
         self._place_bottom_panel()
         self._viewer_row.addWidget(self.tool_rail)
         layout.addLayout(self._viewer_row, stretch=1)
@@ -458,6 +460,8 @@ class DicomViewerApp(
         # Its findings' counts: that slot, on Problems (D1).
         slot.header.problems_clicked.connect(self.show_problems)
         slot.tags_panel.restore_filter_requested.connect(self._restore_filter)
+        # The row menu, and the Bytes tab it and a double-click open (D3).
+        self._wire_bytes(slot)
 
     # ── Slots ─────────────────────────────────────────────────────────────────
 
@@ -848,6 +852,7 @@ class DicomViewerApp(
         find_action.setShortcut(QKeySequence.StandardKey.Find)
         find_action.triggered.connect(self._focus_filter)
         view_menu.addAction(find_action)
+        view_menu.addAction(self.inspect_action)
 
         view_menu.addSeparator()
 

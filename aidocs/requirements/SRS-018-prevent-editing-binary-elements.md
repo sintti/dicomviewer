@@ -43,3 +43,4 @@ still applies when editing is on.
 
 - Implemented by the guard in `DicomTagTree._on_double_click` and the binary branch of `TagEditDialog._setup_ui`.
 - Constant: `BINARY_VRS = {"OB", "OW", "OD", "OF", "OL", "OV", "UN"}`.
+- Amended by [SRS-076](SRS-076-raw-element-inspector.md): the double-click AC-018-5 lets pass now opens the element's bytes in the Bytes tab, in either session mode; it still never opens an edit dialog, and the row menu's Edit Value… is disabled for these elements.

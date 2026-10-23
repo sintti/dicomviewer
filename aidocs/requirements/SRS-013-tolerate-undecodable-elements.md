@@ -36,3 +36,4 @@ must not hide the rest of the file.
 
 - Implemented by the per-element try/except blocks in `DicomTagTree.populate`.
 - Related: SRS-006 (lenient file reading), SRS-020 (the `n/a` marker workaround for the same class of device defect).
+- Amended by [SRS-076](SRS-076-raw-element-inspector.md): an element that could not be decoded can be opened in the Bytes tab, which shows the bytes it was read with.
