@@ -16,7 +16,7 @@ import ssl
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.pacs.query import INCLUDE_FIELDS, Study, StudyQuery, study_from_json
@@ -27,10 +27,47 @@ log = get_logger(__name__)
 TIMEOUT_S = 10.0
 #: What a QIDO-RS search answers in.
 DICOM_JSON = "application/dicom+json"
+#: What a WADO-RS retrieve answers in: one DICOM file per part.
+MULTIPART_DICOM = 'multipart/related; type="application/dicom"'
 
 
 class DicomWebError(Exception):
     """A request failed; the message says why in words a user can act on."""
+
+
+def split_multipart(content_type: str, body: bytes) -> list[bytes]:
+    """The parts of a ``multipart/related`` answer, headers taken off.
+
+    Raises DicomWebError if the answer is not multipart, or a part is not
+    DICOM (``application/dicom``; a part without a type is taken as DICOM).
+    """
+    kind, _, params = content_type.partition(";")
+    boundary = ""
+    for param in params.split(";"):
+        name, _, value = param.strip().partition("=")
+        if name.lower() == "boundary":
+            boundary = value.strip().strip('"')
+    if kind.strip().lower() != "multipart/related" or not boundary:
+        raise DicomWebError("The server answered, but not with DICOM files "
+                            f"({kind.strip() or 'no content type'}).")
+    # A delimiter is CRLF, "--" and the boundary; the first may open the body.
+    delimiter = b"\r\n--" + boundary.encode("latin-1")
+    parts = []
+    for chunk in (b"\r\n" + body).split(delimiter)[1:]:
+        if chunk.startswith(b"--"):
+            break                           # the closing delimiter
+        head, sep, data = chunk.partition(b"\r\n\r\n")
+        if not sep:
+            raise DicomWebError("The server's answer was cut short.")
+        part_type = ""
+        for line in head.decode("latin-1").split("\r\n"):   # the first is empty
+            name, _, value = line.partition(":")
+            if name.strip().lower() == "content-type":
+                part_type = value.split(";")[0].strip().lower()
+        if part_type not in ("", "application/dicom"):
+            raise DicomWebError(f"The server sent {part_type} instead of a DICOM file.")
+        parts.append(data)
+    return parts
 
 
 class RedirectRefused(urllib.error.URLError):
@@ -87,19 +124,25 @@ class DicomWebClient:
             headers["Authorization"] = f"Basic {token}"
         return headers
 
-    def _get_json(self, path: str, params: dict | None = None):
-        """GET *path* and return its DICOM JSON: a list, or [] for No Content."""
+    def _get(self, path: str, params: dict | None, accept: str) -> tuple[str, bytes]:
+        """GET *path*; return the answer's content type and body."""
         url = f"{self.url}/{path}"
         if params:
             url += "?" + urlencode(params)
-        request = urllib.request.Request(url, headers=self._headers())
+        headers = self._headers()
+        headers["Accept"] = accept
+        request = urllib.request.Request(url, headers=headers)
         try:
             with _opener().open(request, timeout=self.timeout) as answer:
                 if answer.status == 204:
-                    return []
-                body = answer.read()
+                    return "", b""
+                return answer.headers.get("Content-Type", ""), answer.read()
         except Exception as e:
             raise DicomWebError(describe(e, self.timeout)) from e
+
+    def _get_json(self, path: str, params: dict | None = None):
+        """GET *path* and return its DICOM JSON: a list, or [] for No Content."""
+        _kind, body = self._get(path, params, DICOM_JSON)
         try:
             result = json.loads(body) if body.strip() else []
         except ValueError as e:
@@ -123,6 +166,19 @@ class DicomWebClient:
         query["offset"] = str(offset)
         query["limit"] = str(limit)
         return self._get_json("studies", query)
+
+
+    def series_of(self, study_uid: str) -> list[dict]:
+        """A study's series, as QIDO-RS lists them: DICOM JSON datasets."""
+        return self._get_json(f"studies/{quote(study_uid, safe='')}/series",
+                              {"includefield": "SeriesDescription"})
+
+    def retrieve_series(self, study_uid: str, series_uid: str) -> list[bytes]:
+        """Every instance of a series, by WADO-RS, each as a DICOM file's bytes."""
+        kind, body = self._get(
+            f"studies/{quote(study_uid, safe='')}/series/{quote(series_uid, safe='')}",
+            None, MULTIPART_DICOM)
+        return split_multipart(kind, body)
 
 
 @dataclass(frozen=True)
@@ -158,9 +214,14 @@ class StudySearch:
     def has_more(self) -> bool:
         return bool(self._offsets)
 
-    def fetch(self) -> SearchPage:
-        """The next page, from a copy of where the search stands."""
-        offsets, seen = dict(self._offsets), frozenset(self._seen)
+    def snapshot(self) -> tuple[dict[str | None, int], frozenset[str]]:
+        """Where the search stands, copied: take it on the UI thread, where
+        :meth:`commit` runs, and hand it to :meth:`fetch`."""
+        return dict(self._offsets), frozenset(self._seen)
+
+    def fetch(self, state=None) -> SearchPage:
+        """The page after *state* (a :meth:`snapshot`; now, if None)."""
+        offsets, seen = state if state is not None else self.snapshot()
         pages = {key: self.client.search_studies(self.query.params(key), offset,
                                                  self.page_size)
                  for key, offset in offsets.items()}

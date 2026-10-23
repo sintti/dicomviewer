@@ -7,21 +7,28 @@ with a Stop button. A search the user stopped, or replaced with another,
 still finishes on its thread, and its answer is dropped.
 """
 
+import shutil
 import threading
 
-from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, Signal
+from PySide6.QtWidgets import QDialog, QMessageBox, QProgressDialog
 
 from dicomviewer.app.background import run_in_background
+from dicomviewer.app.file_io import CANCELLED
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError, StudySearch
+from dicomviewer.pacs.retrieve import (
+    RetrieveCancelled,
+    RetrievedStudies,
+    retrieve_study,
+)
 from dicomviewer.pacs.servers import (
     CredentialError,
     delete_password,
     get_password,
     set_password,
 )
-from dicomviewer.ui.pacs import PacsServersDialog
+from dicomviewer.ui.pacs import MAX_OPEN, PacsServersDialog
 
 log = get_logger(__name__)
 
@@ -33,10 +40,14 @@ def connect(parent, server, password: str) -> str:
 
 
 class _Answers(QObject):
-    """Carries a search thread's answer back to the UI thread."""
+    """Carries a search or retrieve thread's answer back to the UI thread."""
 
     #: The search's number, the studies found, and the error if it failed.
     page = Signal(int, object, object)
+    #: Retrieving: which study, images written, images expected (0: unknown).
+    progress = Signal(int, int, int)
+    #: Retrieved: each study's files, or the error that stopped it.
+    retrieved = Signal(object, object)
 
 
 class PacsMixin:
@@ -56,6 +67,10 @@ class PacsMixin:
         self._pacs_waiting = False
         self._pacs_answers = _Answers(self)
         self._pacs_answers.page.connect(self._on_pacs_page)
+        #: Where retrieved studies are written; deleted as the window closes.
+        self.pacs_retrieved = RetrievedStudies()
+        self._pacs_retrieving = False
+        self.pacs_page.open_requested.connect(self.open_pacs_studies)
         self._pacs_slow = QTimer(self)
         self._pacs_slow.setSingleShot(True)
         self._pacs_slow.timeout.connect(
@@ -203,6 +218,7 @@ class PacsMixin:
     def _run_pacs_page(self, more: bool):
         self._pacs_number += 1
         number, search, answers = self._pacs_number, self._pacs_search, self._pacs_answers
+        state = search.snapshot()           # here, where commit runs
         self._pacs_more = more
         self._pacs_waiting = True
         self.pacs_page.show_searching(more=more)
@@ -210,7 +226,7 @@ class PacsMixin:
 
         def work():
             try:
-                found, error = search.fetch(), None     # changes nothing
+                found, error = search.fetch(state), None    # changes nothing
             except Exception as e:      # said on the page, not raised on a thread
                 found, error = None, e
             try:
@@ -240,3 +256,130 @@ class PacsMixin:
         studies = self._pacs_search.commit(found)
         self.pacs_page.show_studies(studies, self._pacs_search.has_more, more=more)
         self.pacs_page.show_state("Connected")
+
+    # ── Opening ──────────────────────────────────────────────────────────────
+
+    def open_pacs_studies(self, studies) -> bool:
+        """Retrieve *studies* (at most four) and open one in each slot.
+
+        One study opens in the active slot; more set the layout to as many
+        slots and fill them in order. Every study is retrieved whole before
+        any is opened; if one fails, or the user cancels, none is.
+        """
+        studies = list(studies)[:MAX_OPEN]
+        server = self.pacs_servers.current()
+        if not studies or server is None or self._pacs_retrieving:
+            return False
+        try:
+            password = get_password(server.id)
+        except CredentialError as e:
+            QMessageBox.warning(self, "Could Not Open Study", str(e))
+            return False
+        files = self._retrieve_pacs_studies(
+            DicomWebClient(server.url, server.user, password), studies)
+        if files is None:
+            return False
+
+        self.set_pacs_shown(False)
+        if len(files) > 1:
+            self.set_slot_layout(len(files), remember=False)
+            targets = self.slots[:len(files)]
+        else:
+            targets = [self.active_slot]
+        for slot, study_files in zip(targets, files):
+            self.activate_slot(slot)
+            if self.load_file(study_files[0], recent=False) == CANCELLED:
+                break           # kept unsaved edits: the rest stay closed too
+        self.activate_slot(targets[0])
+        return True
+
+    def _retrieve_pacs_studies(self, client, studies) -> list[list[str]] | None:
+        """Each study's files, retrieved off the UI thread behind a progress
+        dialog with Cancel; None if cancelled or failed (and said why)."""
+        n = len(studies)
+        folders = [self.pacs_retrieved.new_folder(
+            "-".join(p for p in (s.date, s.modality) if p) or "study") for s in studies]
+        cancelled = threading.Event()
+        answers = self._pacs_answers
+        what = "the study" if n == 1 else f"{n} studies"
+        dialog = QProgressDialog(f"Retrieving {what} from {self.pacs_servers.current().name}…",
+                                 "Cancel", 0, 0, self)
+        dialog.setWindowTitle("Opening from PACS")
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoReset(False)
+        dialog.setAutoClose(False)
+
+        def on_cancel():
+            # The dialog stays up, holding the window, until the thread has
+            # stopped: it stops between series, after deleting what it wrote.
+            cancelled.set()
+            dialog.setLabelText("Cancelling…")
+            dialog.setCancelButton(None)
+            dialog.show()
+
+        dialog.canceled.connect(on_cancel)
+
+        def on_progress(index, done, total):
+            if cancelled.is_set():
+                return
+            images = f"{done} of {total} images" if total else f"{done} images"
+            dialog.setLabelText(f"Retrieving study {index + 1} of {n}: {images}…"
+                                if n > 1 else f"Retrieving the study: {images}…")
+            dialog.setMaximum(total)
+            dialog.setValue(min(done, total) if total else 0)
+
+        outcome = {}
+        loop = QEventLoop()
+
+        def on_retrieved(files, error):
+            outcome["files"], outcome["error"] = files, error
+            loop.quit()
+
+        answers.progress.connect(on_progress)
+        answers.retrieved.connect(on_retrieved)
+
+        def work():
+            files, error = [], None
+            try:
+                for index, (study, folder) in enumerate(zip(studies, folders)):
+                    def report(done, total, index=index):
+                        if cancelled.is_set():
+                            raise RetrieveCancelled
+                        answers.progress.emit(index, done, total)
+                    files.append(retrieve_study(client, study.uid, folder, report))
+            except BaseException as e:      # said on the UI thread
+                error = e
+            try:
+                answers.retrieved.emit(files, error)
+            except RuntimeError:            # the window closed meanwhile
+                pass
+
+        self._pacs_retrieving = True
+        try:
+            threading.Thread(target=work, name="PACS retrieve", daemon=True).start()
+            dialog.show()
+            loop.exec()
+        finally:
+            self._pacs_retrieving = False
+            answers.progress.disconnect(on_progress)
+            answers.retrieved.disconnect(on_retrieved)
+            dialog.reset()
+            dialog.hide()
+            dialog.deleteLater()
+
+        error = outcome.get("error")
+        if error is None:
+            return outcome["files"]
+        for folder in folders:              # a study is opened whole or not at all
+            shutil.rmtree(folder, ignore_errors=True)
+        if isinstance(error, RetrieveCancelled):
+            return None
+        if isinstance(error, DicomWebError):
+            reason = str(error)
+        else:
+            log.error("PACS retrieve failed", exc_info=error)
+            reason = f"Something went wrong ({type(error).__name__})."
+        QMessageBox.warning(self, "Could Not Open Study",
+                            f"The study could not be retrieved. {reason}")
+        return None

@@ -70,9 +70,22 @@ COLUMNS = (("Patient", 200), ("Patient ID", 120), ("Study date", 110), ("Mod.", 
 #: Modalities offered in the search form; the design's, then other common ones.
 MODALITIES = ("CT", "MR", "OPT", "OP", "CR", "DX", "US", "MG", "PT", "NM", "XA")
 #: What the results area says before the first search.
-PROMPT = "Search by patient, accession number, modality or study date."
+PROMPT = ("Search by patient, accession number or study date; a modality "
+          "narrows the search.")
 NO_MATCH = "No studies match. Try fewer fields or a wider date range."
 STUDY_ROLE = Qt.ItemDataRole.UserRole
+GROUP_ROLE = Qt.ItemDataRole.UserRole + 1
+#: The column a group's Open button sits in: Description, the widest.
+OPEN_COLUMN = 4
+#: Studies opened at once: one to a slot.
+MAX_OPEN = 4
+#: Modalities that hold no images of their own: reports, key images, states.
+NOT_IMAGES = frozenset({"SR", "KO", "PR", "DOC"})
+
+
+def scan_type(study: Study) -> str:
+    """The group a study is listed under: its first imaging modality."""
+    return next((m for m in study.modalities if m not in NOT_IMAGES), "Other")
 
 
 def _mono() -> QFont:
@@ -108,6 +121,8 @@ class PacsPage(QWidget):
     more_requested = Signal()
     #: The user asked to stop waiting for the search under way.
     stop_requested = Signal()
+    #: The user asked to open these studies, one to a slot.
+    open_requested = Signal(list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -115,6 +130,7 @@ class PacsPage(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         #: The studies in the results, in the order shown.
         self.studies: list[Study] = []
+        self._groups: dict[str, QTreeWidgetItem] = {}
         self._server_name = ""
         self._last_query: StudyQuery | None = None
 
@@ -202,7 +218,7 @@ class PacsPage(QWidget):
         self.dates = QLineEdit()
         today = date.today()
         self.dates.setPlaceholderText(
-            f"Any, or {(today - timedelta(days=21)).isoformat()} – {today.isoformat()}")
+            f"{(today - timedelta(days=21)).isoformat()} – {today.isoformat()}")
         self.dates.setToolTip(DATE_FORMAT_HINT)
         fields = ((self.patient, "Patient name or ID"), (self.accession, "Accession number"),
                   (self.modality, "Modality"), (self.dates, "Study date"))
@@ -241,7 +257,8 @@ class PacsPage(QWidget):
         self.results = QTreeWidget()
         self.results.setObjectName(themes.PACS_RESULTS)
         self.results.setAccessibleName("Studies")
-        self.results.setRootIsDecorated(False)
+        self.results.setRootIsDecorated(True)          # the groups fold
+        self.results.setIndentation(14)
         self.results.setUniformRowHeights(True)
         self.results.setAllColumnsShowFocus(True)
         self.results.setColumnCount(len(COLUMNS))
@@ -263,6 +280,7 @@ class PacsPage(QWidget):
             self.results.headerItem().setTextAlignment(
                 column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.results.currentItemChanged.connect(self._on_current)
+        self.results.itemActivated.connect(self._on_activated)
 
         self.footer = QFrame()
         self.footer.setObjectName(themes.PACS_FOOTER)
@@ -437,6 +455,7 @@ class PacsPage(QWidget):
         """Back to before the first search."""
         self.studies = []
         self.results.clear()
+        self._groups = {}
         self.show_study(None)
         self._say(PROMPT)
 
@@ -465,6 +484,7 @@ class PacsPage(QWidget):
             return
         self.studies = []
         self.results.clear()
+        self._groups = {}
         self.show_study(None)
         self._say(f"Searching {self._server_name}…", "Stop")
 
@@ -493,10 +513,12 @@ class PacsPage(QWidget):
         self._say(f"Could not search. {reason}", "Try again")
 
     def show_studies(self, studies: list[Study], has_more: bool, more: bool = False):
-        """Add *studies* to the results, after those shown if *more*."""
+        """Add *studies* to the results, each under its scan type's group,
+        after those shown if *more*."""
         if not more:
             self.studies = []
             self.results.clear()
+            self._groups = {}
         self.studies.extend(studies)
         mono = _mono()
         for study in studies:
@@ -515,14 +537,90 @@ class PacsPage(QWidget):
                 item.setTextAlignment(
                     column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             item.setToolTip(4, study.description)
-            self.results.addTopLevelItem(item)
+            self._group(scan_type(study)).addChild(item)
+        for group in self._groups.values():
+            self._label_group(group)
         if not self.studies:
             self._say(NO_MATCH)
             return
         self.results_stack.setCurrentIndex(1)
         self._show_footer(has_more)
         if not more:
-            self.results.setCurrentItem(self.results.topLevelItem(0))
+            first = self.results.topLevelItem(0)
+            self.results.setCurrentItem(first.child(0) if first.childCount() else first)
+
+    def _group(self, kind: str) -> QTreeWidgetItem:
+        """The group of studies of scan type *kind*, made the first time."""
+        group = self._groups.get(kind)
+        if group is not None:
+            return group
+        group = QTreeWidgetItem()
+        group.setData(0, GROUP_ROLE, kind)
+        group.setFlags(Qt.ItemFlag.ItemIsEnabled)        # folds; is not selected
+        font = group.font(0)
+        font.setWeight(QFont.Weight.DemiBold)
+        font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 104)
+        group.setFont(0, font)
+        self.results.addTopLevelItem(group)
+        button = QPushButton()
+        button.setObjectName(themes.PACS_GROUP_OPEN)
+        button.setFixedHeight(24)
+        button.clicked.connect(lambda _checked=False, g=group: self.open_requested.emit(
+            self.group_studies(g)[:MAX_OPEN]))
+        holder = QWidget()
+        holder_layout = QHBoxLayout(holder)
+        holder_layout.setContentsMargins(0, 0, 0, 0)
+        holder_layout.addStretch(1)
+        holder_layout.addWidget(button)
+        self.results.setItemWidget(group, OPEN_COLUMN, holder)
+        group.setExpanded(True)
+        self._groups[kind] = group
+        return group
+
+    def _label_group(self, group: QTreeWidgetItem):
+        kind = group.data(0, GROUP_ROLE)
+        n = group.childCount()
+        group.setText(0, f"{kind} · {n} {'study' if n == 1 else 'studies'}")
+        button = self.group_button(kind)
+        if n == 1:
+            button.setText("Open")
+            button.setToolTip(f"Open the {kind} study in slot A")
+        elif n <= MAX_OPEN:
+            button.setText(f"Open {n} in grid")
+            button.setToolTip(f"Open the {n} {kind} studies side by side, one in each slot")
+        else:
+            button.setText(f"Open first {MAX_OPEN} in grid")
+            button.setToolTip(f"Open the first {MAX_OPEN} of the {n} {kind} studies, "
+                              f"one in each slot")
+        button.setAccessibleName(f"{button.text()}: {kind}")
+
+    def group_button(self, kind: str) -> QPushButton:
+        """The Open button of the group of scan type *kind*."""
+        holder = self.results.itemWidget(self._groups[kind], OPEN_COLUMN)
+        return holder.findChild(QPushButton)
+
+    def groups(self) -> list[str]:
+        """The scan types shown, in order."""
+        return [self.results.topLevelItem(i).data(0, GROUP_ROLE)
+                for i in range(self.results.topLevelItemCount())]
+
+    def group_item(self, kind: str) -> QTreeWidgetItem:
+        return self._groups[kind]
+
+    def group_studies(self, group: QTreeWidgetItem) -> list[Study]:
+        return [group.child(i).data(0, STUDY_ROLE) for i in range(group.childCount())]
+
+    def study_items(self) -> list[QTreeWidgetItem]:
+        """Every study's row, group by group."""
+        return [group.child(j)
+                for i in range(self.results.topLevelItemCount())
+                for group in [self.results.topLevelItem(i)]
+                for j in range(group.childCount())]
+
+    def _on_activated(self, item: QTreeWidgetItem, _column: int = 0):
+        study = item.data(0, STUDY_ROLE)
+        if study is not None:
+            self.open_requested.emit([study])
 
     def _found(self) -> str:
         n = len(self.studies)

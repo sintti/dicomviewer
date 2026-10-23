@@ -2,7 +2,8 @@
 
 Answers QIDO-RS study searches from a list of DICOM JSON studies, matching
 patient name and ID, accession number, modality and date, a page at a time
-with ``offset`` and ``limit``. Checks HTTP Basic credentials when it has
+with ``offset`` and ``limit``; lists a study's series and sends a series'
+images by WADO-RS, as multipart DICOM. Checks HTTP Basic credentials when it has
 them, and can be told to fail in the ways a real server does: refuse the
 login, answer with an error, answer something that is not DICOM JSON, answer
 too slowly, or send the client elsewhere.
@@ -13,10 +14,14 @@ from __future__ import annotations
 import base64
 import fnmatch
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
+
+_SERIES = re.compile(r"/dicom-web/studies/([^/]+)/series")
+_RETRIEVE = re.compile(r"/dicom-web/studies/([^/]+)/series/([^/]+)")
 
 #: QIDO-RS keys the fake can match on, and the tags they match.
 _KEYS = {"PatientName": "00100010", "PatientID": "00100020",
@@ -83,6 +88,12 @@ class FakeDicomWeb:
         #: Paths answered with 302 Found, sending the client to the URL given.
         self.redirects: dict[str, str] = {}
         self.requests: list[tuple[str, dict, dict]] = []
+        #: The images WADO-RS sends: study UID -> series UID -> DICOM files' bytes.
+        self.instances: dict[str, dict[str, list[bytes]]] = {}
+        #: Series whose retrieve fails, with the status to answer.
+        self.fail_series: dict[str, int] = {}
+        #: The series retrieved, in order.
+        self.retrieved: list[str] = []
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -108,6 +119,12 @@ class FakeDicomWeb:
                     return self._answer(fake.fail_with, b"", "text/plain")
                 if fake.html is not None:
                     return self._answer(200, fake.html.encode(), "text/html")
+                retrieve = _RETRIEVE.fullmatch(parts.path)
+                if retrieve:
+                    return self._retrieve(*(unquote(g) for g in retrieve.groups()))
+                listing = _SERIES.fullmatch(parts.path)
+                if listing:
+                    return self._series(unquote(listing.group(1)))
                 if parts.path != "/dicom-web/studies":
                     return self._answer(404, b"", "text/plain")
                 if not fake.studies:
@@ -118,6 +135,32 @@ class FakeDicomWeb:
                 found = [s for s in fake.studies if _matches(s, query)]
                 body = json.dumps(found[offset:offset + limit]).encode()
                 self._answer(200, body, "application/dicom+json")
+
+            def _series(self, study_uid):
+                series = fake.instances.get(study_uid)
+                if series is None:
+                    return self._answer(404, b"", "text/plain")
+                body = json.dumps([
+                    {"0020000E": {"vr": "UI", "Value": [uid]},
+                     "00200011": {"vr": "IS", "Value": [number]},
+                     "00201209": {"vr": "IS", "Value": [len(files)]}}
+                    for number, (uid, files) in enumerate(series.items(), start=1)])
+                self._answer(200, body.encode(), "application/dicom+json")
+
+            def _retrieve(self, study_uid, series_uid):
+                if series_uid in fake.fail_series:
+                    return self._answer(fake.fail_series[series_uid], b"", "text/plain")
+                files = fake.instances.get(study_uid, {}).get(series_uid)
+                if files is None:
+                    return self._answer(404, b"", "text/plain")
+                boundary = "fake-boundary-7f3a"
+                body = b"".join(
+                    b"--" + boundary.encode() + b"\r\nContent-Type: application/dicom"
+                    b"\r\n\r\n" + data + b"\r\n" for data in files)
+                body += b"--" + boundary.encode() + b"--\r\n"
+                fake.retrieved.append(series_uid)
+                self._answer(200, body, f'multipart/related; type="application/dicom"; '
+                                        f'boundary={boundary}')
 
             def _answer(self, status, body, kind):
                 self.send_response(status)

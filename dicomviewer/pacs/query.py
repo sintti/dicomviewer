@@ -75,11 +75,14 @@ class StudyQuery:
         """Why this query is too wide to send, or None.
 
         A PACS holds every patient's studies: a search names a patient, an
-        accession number or a date range. A modality alone would still list
-        a large share of them.
+        accession number or a date range with a start. A modality alone, or
+        a range open at its start, would still list a large share of them.
         """
-        if self.patient or self.accession or self.first_day or self.last_day:
+        if self.patient or self.accession or self.first_day:
             return None
+        if self.last_day:
+            return ("Add a start date, a patient or an accession number: a range open "
+                    "at its start would list nearly every study.")
         if self.modality:
             return (f"Add a patient, an accession number or a study date to search "
                     f"for {self.modality} studies.")

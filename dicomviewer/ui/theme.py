@@ -46,6 +46,7 @@ PACS_PICKER = "pacsPicker"
 PACS_FORM = "pacsForm"
 PACS_FIELD_LABEL = "pacsFieldLabel"
 PACS_RESULTS = "pacsResults"
+PACS_GROUP_OPEN = "pacsGroupOpen"      # a scan-type group's Open button
 PACS_FOOTER = "pacsFooter"
 PACS_DETAILS = "pacsDetails"
 PACS_DETAILS_HEAD = "pacsDetailsHead"
@@ -377,6 +378,12 @@ QTreeWidget#{PACS_RESULTS} QHeaderView::section {{
     background: {t['editor-bg']}; color: {t['fg-muted']}; padding: 8px 6px;
     border: none; border-bottom: 1px solid {t['border']};
 }}
+QPushButton#{PACS_GROUP_OPEN} {{
+    background: transparent; color: {t['fg']}; padding: 0 8px; font-size: 12px;
+    border: 1px solid {t['border']}; border-radius: 4px;
+}}
+QPushButton#{PACS_GROUP_OPEN}:hover {{ background: {t['hover']}; }}
+QPushButton#{PACS_GROUP_OPEN}:focus {{ border-color: {t['accent']}; }}
 QFrame#{PACS_FOOTER} {{
     background: {t['editor-bg']}; border: none; border-top: 1px solid {t['border']};
 }}

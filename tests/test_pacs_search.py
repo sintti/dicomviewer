@@ -67,8 +67,8 @@ def _search(qtbot, a, **fields):
 
 
 def _rows(page):
-    return [[page.results.topLevelItem(r).text(c) for c in range(len(COLUMNS))]
-            for r in range(page.results.topLevelItemCount())]
+    """The studies' rows, group by group (SRS-064)."""
+    return [[item.text(c) for c in range(len(COLUMNS))] for item in page.study_items()]
 
 
 def _searches(fake):
@@ -106,8 +106,9 @@ def test_TC_PSRCH_01_form_values_become_qido_parameters():
     assert StudyQuery().patient_keys() == (None,)
     assert StudyQuery().problem() and StudyQuery(modality="CT").problem()
     for enough in (StudyQuery(patient="X"), StudyQuery(accession="A"),
-                   StudyQuery(first_day=day), StudyQuery(last_day=day, modality="CT")):
+                   StudyQuery(first_day=day), StudyQuery(first_day=day, modality="CT")):
         assert enough.problem() is None
+    assert "start date" in StudyQuery(last_day=day).problem()      # nearly unbounded
 
 
 def test_TC_PSRCH_01b_a_result_read_from_dicom_json():
@@ -396,7 +397,7 @@ def test_TC_PSRCH_07_selecting_a_row_shows_the_study(qtbot):
         assert page.detail_fields["Study UID"].textInteractionFlags() & \
             Qt.TextInteractionFlag.TextSelectableByMouse
 
-        page.results.setCurrentItem(page.results.topLevelItem(1))
+        page.results.setCurrentItem(page.study_items()[1])
         assert page.detail_title.text() == "Study without a description"
         assert page.detail_meta.text() == "DOE^JOHN · 2026-10-21 · CT"
 
