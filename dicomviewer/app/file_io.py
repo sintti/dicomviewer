@@ -10,16 +10,21 @@ import tempfile
 from pathlib import Path
 
 import pydicom
-
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QMessageBox, QTreeWidgetItem,
+    QDialog,
+    QFileDialog,
+    QMessageBox,
+    QTreeWidgetItem,
 )
 
 from dicomviewer.app.background import run_in_background
-from dicomviewer.core.values import tag_str, set_element_value
+from dicomviewer.core.values import set_element_value, tag_str
 from dicomviewer.diagnostics import (
-    context_summary, describe_dataset, get_logger, path_for_log,
+    context_summary,
+    describe_dataset,
+    get_logger,
+    path_for_log,
 )
 from dicomviewer.editing import editing_enabled
 from dicomviewer.ui.image_panel import PreparedImage, prepare_image
@@ -66,8 +71,12 @@ class FileIoMixin:
         if path:
             self.load_file(path)
 
-    def load_file(self, path: str) -> str:
-        """Open *path*; return OPENED, FAILED, CANCELLED or DEFERRED."""
+    def load_file(self, path: str, recent: bool = True) -> str:
+        """Open *path*; return OPENED, FAILED, CANCELLED or DEFERRED.
+
+        Not *recent*, it stays off the recent files: a study retrieved from a
+        PACS lives in a temporary folder that is gone when the window closes.
+        """
         path = str(Path(path).resolve())
         if not os.path.isfile(path):
             log.warning("File not found: %s", path_for_log(path))
@@ -137,7 +146,8 @@ class FileIoMixin:
             self.save_as_action.setEnabled(True)
 
         self._show_status()
-        self._add_to_recent(path)
+        if recent:
+            self._add_to_recent(path)
         self._scan_folder(path)
         self._focus_open_file()
         return OPENED

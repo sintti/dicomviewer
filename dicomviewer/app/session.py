@@ -58,6 +58,7 @@ class SessionMixin:
         self._save_session_layout()
         self.file_strip.stop()
         self._watch_clicks(False)
+        self.pacs_retrieved.discard()
         QApplication.instance().quit()
 
     def closeEvent(self, event):
@@ -67,4 +68,5 @@ class SessionMixin:
         self._save_session_layout()
         self.file_strip.stop()
         self._watch_clicks(False)
+        self.pacs_retrieved.discard()       # retrieved studies are not kept
         super().closeEvent(event)

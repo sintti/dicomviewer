@@ -85,4 +85,6 @@ connection kept behind one small interface (`search`, `series_of`,
 `retrieve`) so a DIMSE connection can be added beside it. Nothing stores a
 password outside the credential store, nothing caches patient data on disk,
 and the session timeout is a setting with 15 minutes as its default, each to
-be revisited when section 4 is answered.
+be revisited when section 4 is answered. The viewer opens files, so step 20
+writes a retrieved study to a temporary folder, readable by the user only,
+that is deleted when the window closes (SRS-064): not a cache.
