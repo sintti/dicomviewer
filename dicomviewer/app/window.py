@@ -14,7 +14,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenuBar,
-    QSizePolicy, QStatusBar, QToolBar, QToolButton,
+    QSizePolicy, QStackedWidget, QStatusBar, QToolBar, QToolButton,
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -22,6 +22,7 @@ from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.app.export import ExportMixin
 from dicomviewer.app.file_io import FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
+from dicomviewer.app.pacs import PacsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.diagnostics import get_logger
@@ -41,7 +42,9 @@ from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
+from dicomviewer.pacs.servers import ServerStore
 from dicomviewer.ui.explorer import ExplorerPanel
+from dicomviewer.ui.pacs import PacsPage
 from dicomviewer.ui.tool_rail import ToolRail
 from dicomviewer.version import APP_NAME as _APP_NAME
 
@@ -76,7 +79,7 @@ EXPLORER_SHOWN_SETTING = "explorer_shown"
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    QMainWindow,
+    PacsMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -280,6 +283,19 @@ class DicomViewerApp(
         self.explorer_button.setAccessibleName("Explorer")
         self.explorer_button.clicked.connect(self.set_explorer_shown)
         rail.addWidget(self.explorer_button)
+        # The PACS page in place of the viewer (step 18); pressed again, back.
+        self.pacs_button = QToolButton()
+        self.pacs_button.setObjectName(themes.ACTIVITY_BUTTON)
+        self.pacs_button.setCheckable(True)
+        self.pacs_button.setFixedSize(themes.ACTIVITY_RAIL_WIDTH, 44)
+        self.pacs_button.setIconSize(QSize(22, 22))
+        self.pacs_button.setToolTip("PACS")
+        self.pacs_button.setAccessibleName("PACS")
+        # Reached by Tab, not focused by a click: no focus ring left behind.
+        for button in (self.explorer_button, self.pacs_button):
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.pacs_button.clicked.connect(self.set_pacs_shown)
+        rail.addWidget(self.pacs_button)
         rail.addStretch(1)
         body.addWidget(self.activity_rail)
 
@@ -290,10 +306,20 @@ class DicomViewerApp(
         self.explorer.hide()
         body.addWidget(self.explorer)
 
-        workspace = QVBoxLayout()
+        # The viewer, or the PACS page in its place (step 18).
+        self.viewer_page = QWidget()
+        workspace = QVBoxLayout(self.viewer_page)
         workspace.setContentsMargins(0, 0, 0, 0)
         workspace.setSpacing(0)
-        body.addLayout(workspace, stretch=1)
+        self.pacs_servers = ServerStore(self.settings)
+        self.pacs_page = PacsPage()
+        self.pacs_page.server_chosen.connect(self.choose_pacs_server)
+        self.pacs_page.manage_requested.connect(self.manage_pacs_servers)
+        self.pacs_page.test_requested.connect(self.test_pacs_server)
+        self.workspace = QStackedWidget()
+        self.workspace.addWidget(self.viewer_page)
+        self.workspace.addWidget(self.pacs_page)
+        body.addWidget(self.workspace, stretch=1)
         layout = workspace
 
         # The folder's files as square previews, above the viewer (step 4).
@@ -563,8 +589,13 @@ class DicomViewerApp(
         return not self.explorer.isHidden()
 
     def set_explorer_shown(self, shown: bool, remember: bool = True):
-        """Open or close the explorer, from the activity rail or the title bar."""
+        """Open or close the explorer, from the activity rail or the title bar.
+
+        Opened from the PACS page, it goes back to the viewer with it.
+        """
         shown = bool(shown)
+        if shown and getattr(self, "workspace", None) is not None and self.pacs_shown:
+            self.set_pacs_shown(False)
         self.explorer.setVisible(shown)
         self.explorer_button.setChecked(shown)
         self.explorer_toggle_action.setChecked(shown)
@@ -595,6 +626,12 @@ class DicomViewerApp(
             for mode in (drawn.Mode.Normal, drawn.Mode.Active):
                 drawn.addPixmap(on.pixmap(size), mode, drawn.State.On)
         self.explorer_button.setIcon(drawn)
+        drawn = icon("db", self._theme["rail-fg"], 22)
+        on = icon("db", self._theme["rail-fg-on"], 22)
+        for size in on.availableSizes():
+            for mode in (drawn.Mode.Normal, drawn.Mode.Active):
+                drawn.addPixmap(on.pixmap(size), mode, drawn.State.On)
+        self.pacs_button.setIcon(drawn)
 
     def _restore_explorer(self):
         root = self.settings.value(EXPLORER_ROOT_SETTING, "", type=str)

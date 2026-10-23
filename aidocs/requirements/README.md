@@ -141,6 +141,12 @@ requirements above are: a read-only session builds neither command.
 |---|---|---|
 | [SRS-045](SRS-045-export-document-and-frames.md) | Export the encapsulated document and the displayed frames | Implemented |
 
+### PACS
+
+| ID | Title | Status |
+|---|---|---|
+| [SRS-062](SRS-062-pacs-server-settings.md) | Add a PACS server and test the connection | Implemented |
+
 ### Application behaviour
 
 | ID | Title | Status |
@@ -236,6 +242,9 @@ SRS-060 is step 15, the rail docked left or right and hidden from the
 title bar; it is filed beside SRS-059.
 SRS-061 is step 16, the explorer panel; it is filed under *Folder
 navigation* with the strip it fills.
+SRS-062 is step 18, the PACS servers and their connection test, the first
+under a new *PACS* category; step 17 is a decision record,
+`aidocs/design/PACS_ACCESS.md`, with no requirement of its own.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -51,6 +51,7 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
 | numpy | ≥ 1.24 |
 | pypdfium2 | ≥ 4.30 |
 | cryptography | ≥ 42.0 |
+| keyring | ≥ 25.0 |
 
 Every dependency is permissively licensed or, for Qt, under the GNU LGPL v3,
 so the application itself can be released under a permissive licence (see

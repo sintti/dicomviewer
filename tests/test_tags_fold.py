@@ -59,12 +59,12 @@ def test_TC_FOLD_01_open_rail_hidden(qtbot):
     # At the right edge of the viewer, beside the image: against the tool
     # rail, which has the window's edge since step 14.
     right = rail.mapTo(a, rail.rect().topRight()).x()
-    assert a.tool_rail.x() - right <= 2
+    assert a.tool_rail.mapTo(a, a.tool_rail.rect().topLeft()).x() - right <= 2
     assert rail.accessibleName() == "Open tags"
     # The full height of the viewer, and nothing above it pushed about.
     assert rail.height() == a._splitter.height()
     assert a.title_bar.y() == 0 and a.title_bar.height() == 36
-    assert a.file_strip.y() == a.title_bar.height()
+    assert a.file_strip.mapTo(a, a.file_strip.rect().topLeft()).y() == a.title_bar.height()
 
     qtbot.mouseClick(rail, Qt.MouseButton.LeftButton)
     _settle(qtbot)

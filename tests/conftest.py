@@ -79,6 +79,46 @@ def _delete_windows(monkeypatch):
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+class _MemoryKeyring:
+    """A credential store that lives in the test, never the machine's own."""
+
+    priority = 1
+
+    def __init__(self):
+        self.passwords: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service, user):
+        return self.passwords.get((service, user))
+
+    def set_password(self, service, user, password):
+        self.passwords[(service, user)] = password
+
+    def delete_password(self, service, user):
+        import keyring.errors
+        if self.passwords.pop((service, user), None) is None:
+            raise keyring.errors.PasswordDeleteError(user)
+
+
+@pytest.fixture(autouse=True)
+def memory_keyring(monkeypatch):
+    """Every test's PACS passwords in memory (SRS-062): the suite never reads
+    or writes the real Keychain or Credential Manager."""
+    from keyring.backend import KeyringBackend
+    import keyring
+
+    store = _MemoryKeyring()
+    backend = type("MemoryKeyring", (KeyringBackend,), {
+        "priority": 1,
+        "get_password": lambda self, s, u: store.get_password(s, u),
+        "set_password": lambda self, s, u, p: store.set_password(s, u, p),
+        "delete_password": lambda self, s, u: store.delete_password(s, u),
+    })()
+    previous = keyring.get_keyring()
+    keyring.set_keyring(backend)
+    yield store
+    keyring.set_keyring(previous)
+
+
 @pytest.fixture
 def app_module():
     """The module holding the main window (``dicomviewer.app.window``)."""

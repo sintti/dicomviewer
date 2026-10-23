@@ -39,6 +39,10 @@ EXPLORER = "explorer"
 EXPLORER_HEAD = "explorerHead"
 EXPLORER_LABEL = "explorerLabel"
 EXPLORER_TREE = "explorerTree"
+PACS_PAGE = "pacsPage"
+PACS_HEAD = "pacsHead"
+PACS_TITLE = "pacsTitle"
+PACS_PICKER = "pacsPicker"
 FILE_STRIP = "fileStrip"
 FILE_STRIP_BODY = "fileStripBody"
 FILE_STRIP_COUNTER = "fileStripCounter"   # the strip's n / N
@@ -335,6 +339,17 @@ QTreeWidget#{EXPLORER_TREE}::item:hover {{ background: {t['hover']}; }}
 QTreeWidget#{EXPLORER_TREE}::item:selected {{
     background: {t['selection']}; color: {t['fg-strong']};
 }}
+QWidget#{PACS_PAGE} {{ background: {t['editor-bg']}; }}
+QFrame#{PACS_HEAD} {{
+    background: {t['editor-bg']}; border: none; border-bottom: 1px solid {t['border']};
+}}
+QLabel#{PACS_TITLE} {{ color: {t['fg-strong']}; font-size: 15px; font-weight: 600; }}
+QToolButton#{PACS_PICKER} {{
+    background: {t['field-bg']}; color: {t['fg']}; padding: 0 10px;
+    border: 1px solid {t['border']}; border-radius: 4px;
+}}
+QToolButton#{PACS_PICKER}::menu-indicator {{ image: none; width: 0; }}
+QToolButton#{PACS_PICKER}:hover {{ background: {t['hover']}; }}
 QWidget#slotA, QWidget#slotB, QWidget#slotC, QWidget#slotD {{
     background: {t['chrome-bg']};
 }}

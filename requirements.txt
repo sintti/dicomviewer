@@ -7,3 +7,5 @@ numpy>=1.24.0
 cryptography>=42.0
 # PDF rendering: PDFium, BSD-3-Clause / Apache-2.0
 pypdfium2>=4.30
+# PACS passwords in the operating system's credential store (SRS-062)
+keyring>=25.0
