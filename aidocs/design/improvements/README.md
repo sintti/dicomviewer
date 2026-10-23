@@ -17,7 +17,7 @@ When a design is finished it moves to the end of the ready queue.
 | D3 | 20 Raw element inspector | [D3-raw-element-inspector.md](D3-raw-element-inspector.md) | Designed; needs D1 |
 | D4 | 17b Pixel probe and window presets | [D4-pixel-probe-and-presets.md](D4-pixel-probe-and-presets.md) | Designed; needs R4 |
 | D5 | 9 Tag diff between slots | [D5-tag-diff.md](D5-tag-diff.md) | Designed; needs D1 |
-| D6 | 14 Study and series grouping | | In design |
+| D6 | 14 Study and series grouping | [D6-study-series-grouping.md](D6-study-series-grouping.md) | Designed |
 | D7 | 11 Undo, redo and pending changes | | In design |
 | D8 | 18 Sector layouts, ETDRS first | | In design |
 
