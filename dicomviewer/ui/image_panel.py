@@ -24,7 +24,7 @@ from dicomviewer.compat import (
 )
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.limits import (
-    MAX_DECODED_BYTES, declared_pixel_bytes, pixel_size_refusal,
+    MAX_DECODED_BYTES, declared_pixel_bytes, incomplete_refusal, pixel_size_refusal,
 )
 from dicomviewer.render.pdf import PdfPages, is_encapsulated_pdf
 from dicomviewer.render.pixmap import (
@@ -607,6 +607,11 @@ def prepare_image(ds) -> PreparedImage:
         log.warning("Pixel data not decoded: declared size %d bytes is over "
                     "the %d-byte limit", declared_pixel_bytes(ds),
                     MAX_DECODED_BYTES)
+        return PreparedImage(message=refusal)
+    # A file cut short is never drawn as if it were the whole image.
+    refusal = incomplete_refusal(ds)
+    if refusal:
+        log.warning("Pixel data not decoded: shorter than its header describes")
         return PreparedImage(message=refusal)
     try:
         arr = ds.pixel_array

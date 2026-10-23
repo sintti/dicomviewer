@@ -149,6 +149,7 @@ requirements above are: a read-only session builds neither command.
 | [SRS-063](SRS-063-pacs-study-search.md) | Search a PACS server's studies | Implemented |
 | [SRS-064](SRS-064-pacs-groups-and-open.md) | Group PACS results by scan type and open them into the slots | Implemented |
 | [SRS-065](SRS-065-pacs-series-and-slots.md) | List a PACS study's series by scan type and open them into the slots | Implemented |
+| [SRS-066](SRS-066-pacs-safety.md) | Say where each image came from, never show one cut short, and end the PACS session when idle | Implemented |
 
 ### Application behaviour
 
@@ -253,6 +254,8 @@ SRS-064 is step 20, the results grouped by scan type and opened into the
 slots, filed beside SRS-063.
 SRS-065 is step 21, a study's series listed by scan type and opened into
 the slots, filed beside SRS-064.
+SRS-066 is step 22, safety and errors: each file's source, images cut short,
+and the PACS session's end, filed beside SRS-065.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

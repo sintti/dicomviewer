@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from dicomviewer.app.export import ExportMixin
-from dicomviewer.app.file_io import FileIoMixin
+from dicomviewer.app.file_io import INTENDED_USE_NOTICE, FileIoMixin
 from dicomviewer.app.folder_nav import FolderNavMixin
 from dicomviewer.app.pacs import PacsMixin
 from dicomviewer.app.recent import RecentFilesMixin
@@ -390,6 +390,10 @@ class DicomViewerApp(
         self.status_bar.setFixedHeight(themes.STATUS_BAR_HEIGHT)
         self.status_bar.setSizeGripEnabled(False)
         self.setStatusBar(self.status_bar)
+        # Where the open file came from: a local file, or which PACS.
+        self.source_label = plain_label()
+        self.source_label.setAccessibleName("Source")
+        self.status_bar.addWidget(self.source_label)
         self.status_label = plain_label()
         self.status_bar.addWidget(self.status_label)
         # The modality, read from the file, beside the file it belongs to.
@@ -402,6 +406,9 @@ class DicomViewerApp(
         # no Save?" and "did I just change this file?" are both open questions.
         self.mode_label = QLabel()
         self._show_mode()
+        self.notice_label = plain_label(INTENDED_USE_NOTICE)
+        self.notice_label.hide()
+        self.status_bar.addPermanentWidget(self.notice_label)
         self.status_bar.addPermanentWidget(self.mode_label)
 
         for slot in self.slots:

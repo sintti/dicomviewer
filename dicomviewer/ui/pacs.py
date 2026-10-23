@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QStackedWidget,
     QToolButton,
     QTreeWidget,
@@ -88,6 +89,11 @@ OPEN_COLUMN = 4
 MAX_OPEN = 4
 #: Modalities that hold no images of their own: reports, key images, states.
 NOT_IMAGES = frozenset({"SR", "KO", "PR", "DOC"})
+#: How long, in minutes, the PACS session lasts without activity: 15 by
+#: default, a common hospital setting, until the product owner says
+#: (PACS_ACCESS.md §4.6).
+SESSION_MINUTES_DEFAULT = 15
+SESSION_MINUTES_MIN, SESSION_MINUTES_MAX = 1, 480
 
 
 def scan_type(study: Study) -> str:
@@ -523,6 +529,11 @@ class PacsPage(QWidget):
         self.show_study(None)
         self._say(PROMPT)
 
+    def show_session_ended(self, text: str):
+        """The session ended: what was found is gone, and *text* says why."""
+        self.clear_results()
+        self._say(text, "Search again" if self._last_query is not None else "")
+
     def _say(self, text: str, button: str = ""):
         self.message.setText(text)
         self.message_button.setText(button)
@@ -852,7 +863,8 @@ class PacsServersDialog(QDialog):
     server and a password and returns what it said, or raises with the reason.
     """
 
-    def __init__(self, servers: list[PacsServer], test, parent=None):
+    def __init__(self, servers: list[PacsServer], test, parent=None,
+                 session_minutes: int = SESSION_MINUTES_DEFAULT):
         super().__init__(parent)
         self.setWindowTitle("PACS Servers")
         self.setMinimumWidth(620)
@@ -922,6 +934,21 @@ class PacsServersDialog(QDialog):
         form.addRow("", self.hint)
         form.addRow(result_row)
 
+        # For every server: how long the PACS session lasts untouched.
+        self.session = QSpinBox()
+        self.session.setRange(SESSION_MINUTES_MIN, SESSION_MINUTES_MAX)
+        self.session.setValue(session_minutes)
+        self.session.setSuffix(" min")
+        self.session.setAccessibleName("Minutes without activity before the session ends")
+        session_row = QHBoxLayout()
+        session_row.addWidget(plain_label("End the PACS session after"))
+        session_row.addWidget(self.session)
+        session_row.addWidget(plain_label("without activity"), stretch=1)
+        session_note = plain_label("Retrieved images are then closed and deleted, "
+                                   "and the search results cleared.")
+        session_note.setObjectName(themes.MUTED_TEXT)
+        session_note.setWordWrap(True)
+
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.accepted.connect(self.accept)
@@ -932,6 +959,8 @@ class PacsServersDialog(QDialog):
         body.addWidget(self.form_widget, stretch=1)
         layout = QVBoxLayout(self)
         layout.addLayout(body, stretch=1)
+        layout.addLayout(session_row)
+        layout.addWidget(session_note)
         layout.addWidget(self.buttons)
 
         for server in self.servers:
@@ -942,6 +971,10 @@ class PacsServersDialog(QDialog):
             self.add_server()
 
     # ── The list ─────────────────────────────────────────────────────────────
+
+    @property
+    def session_minutes(self) -> int:
+        return self.session.value()
 
     @property
     def server(self) -> PacsServer | None:

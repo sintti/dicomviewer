@@ -26,18 +26,23 @@ class Document(QObject):
         #: The file's technical identity, for the diagnostics report. Empty
         #: until a file is opened, which a report has to describe too.
         self.context: dict[str, str] = {}
+        #: Where the file came from, as the slot header and status bar say it:
+        #: "Local file", or the PACS server it was retrieved from.
+        self.source = ""
 
-    def open(self, dataset, path: str, context: dict[str, str]):
+    def open(self, dataset, path: str, context: dict[str, str], source: str = ""):
         self.dataset = dataset
         self.path = path
         self.modified = False
         self.context = context
+        self.source = source
 
     def close(self):
         self.dataset = None
         self.path = None
         self.modified = False
         self.context = {}
+        self.source = ""
 
     def mark_edited(self, source=None, element=None):
         self.modified = True

@@ -6,6 +6,8 @@ header declares. A few hundred bytes of crafted header can therefore ask for
 tens of gigabytes, so the declared size is checked first.
 """
 
+from dicomviewer.compat import get_expected_length
+
 #: The most decoded pixel data one file may ask for. Windowing then works on
 #: a float copy of up to four times this (16-bit data rescaled to float64),
 #: so this keeps a large but real series -- about 2,000 frames of 512 x 512
@@ -57,6 +59,30 @@ def pixel_size_refusal(ds) -> str | None:
     return (f"This image declares {shape}, {_gib(size)} decoded — more than "
             f"the {_gib(MAX_DECODED_BYTES)} this viewer decodes. "
             "The tags are shown; the image is not.")
+
+
+def incomplete_refusal(ds) -> str | None:
+    """Why the pixel data is not shown because part of it is missing, or None.
+
+    A file cut short, by a copy or a transfer that stopped, can still be
+    read: its last element just ends early. Uncompressed pixel data shorter
+    than the header describes would draw as part of an image, or fail with
+    a message about the header; this says what is wrong instead. Compressed
+    data is left to its decoder, which fails on a cut-off frame.
+    """
+    try:
+        syntax = ds.file_meta.TransferSyntaxUID
+        if "PixelData" not in ds or syntax.is_compressed:
+            return None
+        expected = get_expected_length(ds, "bytes")
+        held = len(ds.PixelData)
+    except Exception:           # nothing to check against; decoding says why
+        return None
+    if held >= expected:
+        return None
+    return (f"This image is incomplete: the file holds {held:,} bytes of pixel "
+            f"data where its header describes {expected:,}, so part of it is "
+            "missing. The tags are shown; the image is not.")
 
 
 def _gib(size: int) -> str:
