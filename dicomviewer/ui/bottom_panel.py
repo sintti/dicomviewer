@@ -114,8 +114,8 @@ class BottomPanel(QFrame):
         badge.setObjectName(themes.TAB_BADGE)
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         badge.setFixedHeight(14)
-        self.tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, badge)
-        badge.hide()                # after: setTabButton shows it, an empty pill
+        badge.setParent(self.tabs)
+        badge.hide()                # added to the tab once it has a count
         self._badges[key] = badge
         if controls is not None:
             self._controls_row.addWidget(controls)
@@ -143,10 +143,13 @@ class BottomPanel(QFrame):
         """Show *count* after the tab's name; nothing when there is none."""
         badge = self._badges[key]
         badge.setText(str(count) if count else "")
-        badge.setVisible(bool(count))
         badge.adjustSize()
-        # The tab is laid out again for the badge's new width.
+        # A tab keeps room for its button even while it is hidden, so a tab
+        # with no count has no button at all; the tab is laid out again.
         index = self._keys.index(key)
+        self.tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide,
+                               badge if count else None)
+        badge.setVisible(bool(count))
         self.tabs.setTabText(index, self.tabs.tabText(index))
 
     def badge(self, key: str) -> str:

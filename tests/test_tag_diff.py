@@ -429,7 +429,7 @@ def test_TC_DIFF_14_badge_pill_empty_tabs_and_one_file(qtbot, tmp_path):
     tabs = a.bottom_panel.tabs
     for index in range(tabs.count()):
         badge = tabs.tabButton(index, tabs.ButtonPosition.RightSide)
-        assert badge.isHidden()
+        assert badge is None or badge.isHidden()
     _open(a, qtbot, tmp_path, ds_monochrome2(), "one.dcm", 0)
     a.show_differences()
     assert a.diff_view.empty.text() == NOT_TWO

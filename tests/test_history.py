@@ -1,6 +1,6 @@
 """SRS-080 — undo, redo and the Changes tab (design D7).
 
-TC-HIST-01 .. TC-HIST-11. A unit case drives :mod:`dicomviewer.core.history`;
+TC-HIST-01 .. TC-HIST-13. A unit case drives :mod:`dicomviewer.core.history`;
 the window cases edit through the real tags panel (``TagEditDialog`` faked,
 as ``tests/test_edit_integration.py`` does) and the real sector wheels
 (``QInputDialog`` faked), on files written to a temporary folder. The design
@@ -21,6 +21,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from dicomviewer.app import file_io as fileiomod
+from dicomviewer.app.settings_store import CHANGES_TAB
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.core.history import (
     SECTOR_WHEEL, SEQUENCE_EDITOR, TAGS, apply, change_for, edited_paths, path_of,
@@ -393,3 +394,47 @@ def test_TC_HIST_11_active_slot_and_text_fields_keep_their_own_undo(qtbot, tmp_p
     QApplication.processEvents()
     assert box.text() == ""
     assert str(a.slots[1].document.dataset[THICKNESS].value) == "7.5"
+
+
+# ── TC-HIST-12 ───────────────────────────────────────────────────────────────
+
+def test_TC_HIST_12_an_edit_to_the_same_value_is_no_step(qtbot, tmp_path, monkeypatch, qid):
+    """AC-3: a tag or wheel value OK'd as it was is no step and leaves the
+    file unmodified, so undoing later edits still reaches the saved state."""
+    a = _app(qtbot)
+    _open(a, qtbot, tmp_path)
+    _edit(a, monkeypatch, "(0018,0050)", "5.0")
+    assert not a.document.modified and a.document.history.count() == 0
+    assert not a.windowTitle().startswith("•")
+    _edit(a, monkeypatch, "(0018,0050)", "6")
+    _edit(a, monkeypatch, "(0018,0050)", "7")
+    a.undo_edit()
+    a.undo_edit()
+    assert _thickness(a) == "5.0"
+    assert not a.document.modified and not a.windowTitle().startswith("•")
+
+    _open(a, qtbot, tmp_path, ds_topcon("rnfl"), "rnfl.dcm")
+    panel = a._sector_panel
+    qid(f"{panel._rnfl_widget.value(3):.2f}", True)
+    panel._on_rnfl_sector_clicked(3)
+    assert not a.document.modified and a.document.history.count() == 0
+
+
+# ── TC-HIST-13 ───────────────────────────────────────────────────────────────
+
+def test_TC_HIST_13_a_tab_with_no_count_keeps_no_room_for_one(qtbot):
+    """AC-4 (the tab's count): a tab whose count went back to none is as wide
+    as before it had one, with no gap left by the badge."""
+    a = _app(qtbot)
+    panel, tabs = a.bottom_panel, a.bottom_panel.tabs
+    index = panel.keys.index(CHANGES_TAB)
+    panel.set_badge(CHANGES_TAB, 0)
+    QApplication.processEvents()
+    bare = tabs.tabRect(index).width()
+    panel.set_badge(CHANGES_TAB, 12)
+    QApplication.processEvents()
+    assert tabs.tabRect(index).width() > bare and panel.badge(CHANGES_TAB) == "12"
+    panel.set_badge(CHANGES_TAB, 0)
+    QApplication.processEvents()
+    assert tabs.tabRect(index).width() == bare and panel.badge(CHANGES_TAB) == ""
+    assert tabs.tabButton(index, tabs.ButtonPosition.RightSide) is None

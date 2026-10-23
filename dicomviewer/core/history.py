@@ -107,6 +107,11 @@ def change_for(dataset, element, before, origin: str = TAGS, **text) -> Change |
     return Change(path, name, before, after, origin, **shown)
 
 
+def unchanged(element, before) -> bool:
+    """Whether an edit left *element*'s value as it was, *before*."""
+    return _same(before, snapshot(element))
+
+
 def apply(dataset, change: Change, undo: bool):
     """Put *change*'s value before (*undo*) or after back in *dataset*;
     return the element, or None if it is not there."""

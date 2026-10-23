@@ -20,7 +20,9 @@ from PySide6.QtWidgets import (
 )
 
 from dicomviewer.app.background import run_in_background
-from dicomviewer.core.history import SEQUENCE_EDITOR, TAGS, change_for, snapshot, unsaved_text
+from dicomviewer.core.history import (
+    SEQUENCE_EDITOR, TAGS, change_for, snapshot, unchanged, unsaved_text,
+)
 from dicomviewer.core.paths import DICOM, IMAGE_EXTS, PDF_EXTS, file_kind
 from dicomviewer.core.validate import validate
 from dicomviewer.core.values import set_element_value, tag_str
@@ -365,6 +367,8 @@ class FileIoMixin:
         # match it), so re-apply the filter against the refreshed row.
         self.tag_tree.reapply_filter()
 
+        if unchanged(element, before):
+            return                  # the value as it was: no step, not modified
         origin = SEQUENCE_EDITOR if element.VR == "SQ" else TAGS
         self._mark_modified(self.tag_tree, element,
                             change_for(self._dataset, element, before, origin))

@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QMessageBox
 from dicomviewer.app import settings_store as ss
 from dicomviewer.app.file_io import OPENED
 from dicomviewer.core.history import (
-    SECTOR_WHEEL, change_for, edited_paths, location_of,
+    SECTOR_WHEEL, change_for, edited_paths, location_of, unchanged,
 )
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.platform import key_hint
@@ -181,6 +181,8 @@ class HistoryMixin:
             return
         before, label, old, new = last
         slot.sector_panel.last_edit = None
+        if element is not None and unchanged(element, before):
+            return                  # the value as it was: no step, not modified
         change = change_for(slot.document.dataset, element, before, SECTOR_WHEEL,
                             before_text=_sector_text(old), after_text=_sector_text(new),
                             label=label)

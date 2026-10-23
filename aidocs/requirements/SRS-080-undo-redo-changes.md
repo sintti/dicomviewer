@@ -113,12 +113,12 @@ clears the history. It is disabled at the saved state.
 
 ## Traceability
 
-- Verified by `tests/test_history.py`, `TC-HIST-01` … `TC-HIST-11` (and
+- Verified by `tests/test_history.py`, `TC-HIST-01` … `TC-HIST-13` (and
   `TC-HIST-08b`), each citing the criterion it covers. As with the other
   post-Round-3 requirements these IDs are not in
   [`../TEST_CASES.md`](../TEST_CASES.md), which is closed.
 - The steps: `core.history` (`Change`, `change_for`, `apply`, `path_of`,
-  `element_at`, `edited_paths`, `snapshot`, `unsaved_text`), free of Qt.
+  `element_at`, `edited_paths`, `snapshot`, `unchanged`, `unsaved_text`), free of Qt.
 - The document: `app.document.Document` (`history`, `modified`,
   `mark_saved`, `unsaved_steps`, `mark_edited`, `stepped`) and `EditCommand`.
 - The window: `app.history.HistoryMixin` (`undo_edit`, `redo_edit`,
@@ -144,7 +144,10 @@ wheel's edit is a step).
 - "A text field keeps its own undo": the Edit menu's shortcuts are window
   shortcuts, and a focused line edit takes Ctrl+Z first, as Qt has it.
 - An edit whose before and after values are equal (a value typed back as it
-  was) is not a step and does not mark the file modified.
+  was, in the tags panel or on a wheel) is not a step and does not mark the
+  file modified.
+- A bottom-panel tab with no count has no badge at all, so it keeps no room
+  for one (SRS-074).
 - "Clicking the first row undoes everything" holds when the first row is the
   state the file was opened in. After a save, the saved step carries "· saved
   HH:MM" and the first row stays the opened state.
