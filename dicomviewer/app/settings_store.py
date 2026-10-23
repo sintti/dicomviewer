@@ -56,7 +56,8 @@ LAYOUTS = (1, 2, 4, 3)
 #: The bottom panel's tabs, by key; each later design adds its own (D1).
 PROBLEMS_TAB = "problems"
 DIFFERENCES_TAB = "differences"
-PANEL_TABS = (PROBLEMS_TAB, DIFFERENCES_TAB)
+CHANGES_TAB = "changes"
+PANEL_TABS = (PROBLEMS_TAB, DIFFERENCES_TAB, CHANGES_TAB)
 #: What an image opens with: the window the file gives, or its full range;
 #: fitted to the slot, or at actual size (SRS-071).
 WINDOW_FROM_FILE, WINDOW_FULL_RANGE = "file", "full"

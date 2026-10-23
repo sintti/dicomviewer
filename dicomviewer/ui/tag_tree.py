@@ -44,6 +44,11 @@ GROUP_ROLE = Qt.ItemDataRole.UserRole + 3
 #: severity of its findings, and their rules and messages for the tooltip (D1).
 FINDING_ROLE = Qt.ItemDataRole.UserRole + 4
 FINDING_TIP_ROLE = Qt.ItemDataRole.UserRole + 5
+#: Set on an element row whose value differs from the saved file (D7).
+EDITED_ROLE = Qt.ItemDataRole.UserRole + 6
+#: What an edited row says after its name, and its dot's size.
+EDITED_TEXT = " · edited"
+EDITED_DOT = 6
 
 
 #: Row heights: an element's two lines (``ui-small`` over ``tag-value``, 6px
@@ -143,9 +148,29 @@ class TagRowDelegate(QStyledItemDelegate):
                 self._mark(mark, themes.active_theme()[token]).paint(
                     p, QRect(name_rect.left(), name_rect.top() + 1, 14, 14))
                 name_rect.setLeft(name_rect.left() + 18)
-            p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                       QFontMetrics(self.name_font).elidedText(
-                           name, Qt.TextElideMode.ElideRight, name_rect.width()))
+            if index.siblingAtColumn(0).data(EDITED_ROLE):
+                # A dot before the name and "· edited" after it (D7).
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(color("modified-fg"))
+                centre = name_rect.center().y()
+                p.drawEllipse(name_rect.left() + 1, centre - EDITED_DOT // 2,
+                              EDITED_DOT, EDITED_DOT)
+                name_rect.setLeft(name_rect.left() + EDITED_DOT + 6)
+                metrics = QFontMetrics(self.name_font)
+                suffix = metrics.horizontalAdvance(EDITED_TEXT)
+                shown = metrics.elidedText(name, Qt.TextElideMode.ElideRight,
+                                           max(name_rect.width() - suffix, 0))
+                p.setPen(color("fg-strong") if (selected or hovered) else color("fg"))
+                p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                           shown)
+                p.setPen(muted)
+                after = name_rect.adjusted(metrics.horizontalAdvance(shown), 0, 0, 0)
+                p.drawText(after, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                           EDITED_TEXT)
+            else:
+                p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                           QFontMetrics(self.name_font).elidedText(
+                               name, Qt.TextElideMode.ElideRight, name_rect.width()))
 
             brush = index.siblingAtColumn(3).data(Qt.ItemDataRole.ForegroundRole)
             p.setPen(brush.color() if brush is not None else color("fg-strong"))
@@ -280,6 +305,7 @@ class DicomTagTree(QTreeWidget):
         self.row_count = 0
         #: The rows the last set_findings() marked, by validation path.
         self.finding_rows: dict = {}
+        self.edited_rows: dict = {}
         self.setColumnCount(len(self.COLUMNS))
         self.setHeaderLabels(self.COLUMNS)
         self.setObjectName(themes.TAG_TREE)
@@ -343,6 +369,7 @@ class DicomTagTree(QTreeWidget):
             self._reset_matches()
             self.row_count = 0
             self.finding_rows = {}
+            self.edited_rows = {}
             # Top-level elements are listed under their group's heading, made
             # as the first element of each group turns up.
             groups: dict[str, QTreeWidgetItem] = {}
@@ -566,6 +593,24 @@ class DicomTagTree(QTreeWidget):
             item.setData(0, FINDING_TIP_ROLE, f"{tip}\n{line}" if tip else line)
         self.viewport().update()
         self.finding_rows = rows
+        return rows
+
+    def set_edited(self, paths) -> dict:
+        """Mark the rows of *paths*, whose values differ from the saved file
+        (D7); marks from before are cleared. Return the rows, by path."""
+        iterator = QTreeWidgetItemIterator(self)
+        while iterator.value():
+            item = iterator.value()
+            if item.data(0, EDITED_ROLE):
+                item.setData(0, EDITED_ROLE, None)
+                item.setData(2, Qt.ItemDataRole.AccessibleTextRole, None)
+            iterator += 1
+        rows = self.rows_for_paths(set(paths))
+        for item in rows.values():
+            item.setData(0, EDITED_ROLE, True)
+            item.setData(2, Qt.ItemDataRole.AccessibleTextRole, f"{item.text(2)}, edited")
+        self.viewport().update()
+        self.edited_rows = rows
         return rows
 
     def show_row(self, item: QTreeWidgetItem):

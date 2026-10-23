@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from dicomviewer.app.background import run_in_background
+from dicomviewer.core.history import SEQUENCE_EDITOR, TAGS, change_for, snapshot, unsaved_text
 from dicomviewer.core.paths import DICOM, IMAGE_EXTS, PDF_EXTS, file_kind
 from dicomviewer.core.validate import validate
 from dicomviewer.core.values import set_element_value, tag_str
@@ -91,6 +92,9 @@ def _new_file_mode() -> int:
 
 class FileIoMixin:
     """Opening, editing and saving the dataset shown by the window."""
+
+    #: Set while Revert File reads the file again: its edits are not asked about.
+    _reverting = False
 
     def open_file_dialog(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -276,11 +280,12 @@ class FileIoMixin:
         Discard drops the edits there and then, by closing the file -- or, with
         *reload*, by reading it again for a window that goes on showing it.
         """
-        if not self._modified:
+        if not self._modified or self._reverting:
             return True
+        name = os.path.basename(self.current_file or "") or "This file"
         resp = QMessageBox.question(
             self, "Unsaved Changes",
-            "You have unsaved changes to this file.\nSave before switching?",
+            f"{unsaved_text(name, self.document.unsaved_steps)}\nSave before switching?",
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel,
@@ -342,6 +347,7 @@ class FileIoMixin:
             return
 
         new_value = dlg.get_result_value()
+        before = snapshot(element)
         set_element_value(element, new_value)
         # The tag and its VR, never the value: this is the line that says a
         # file was altered, and it has to be safe to send with the rest.
@@ -359,11 +365,14 @@ class FileIoMixin:
         # match it), so re-apply the filter against the refreshed row.
         self.tag_tree.reapply_filter()
 
-        self._mark_modified(self.tag_tree, element)
+        origin = SEQUENCE_EDITOR if element.VR == "SQ" else TAGS
+        self._mark_modified(self.tag_tree, element,
+                            change_for(self._dataset, element, before, origin))
 
-    def _mark_modified(self, source=None, element=None):
-        """Record an edit made by *source* to *element*; every view follows it."""
-        self.document.mark_edited(source, element)
+    def _mark_modified(self, source=None, element=None, change=None):
+        """Record an edit made by *source* to *element*, a step on the
+        history if *change* says what it was; every view follows it."""
+        self.document.mark_edited(source, element, change)
 
     def _on_document_edited(self, source, element):
         """Bring every view but the one that made the edit up to date."""
@@ -509,7 +518,7 @@ class FileIoMixin:
             return
 
         self.current_file = path
-        self._modified = False
+        self.document.mark_saved()          # the history's marker moves here (D7)
         # The report describes the file as it now is, where it now is.
         self._dataset_context = describe_dataset(self._dataset, path)
         log.info("Saved %s (%d top-level elements)",

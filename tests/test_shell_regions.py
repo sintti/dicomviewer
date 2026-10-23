@@ -47,7 +47,7 @@ def test_TC_SHELLR_01_title_bar_holds_menus(qtbot):
     assert bar.mapTo(a, bar.rect().topLeft()).y() == (
         a.centralWidget().mapTo(a, a.centralWidget().rect().topLeft()).y())
     assert [act.text() for act in a.menuBar().actions()] == [
-        "&File", "&View", "&Help"]
+        "&File"] + (["&Edit"] if a.editing_enabled else []) + ["&View", "&Help"]
     if sys.platform != "darwin":
         assert a.menuBar().parent() is not None
         assert bar.isAncestorOf(a.menuBar())

@@ -141,6 +141,7 @@ DARK = Theme("dark", "Dark 2026", {
     "pressed": "rgba(127, 127, 127, 0.28)",
     "error-fg": "#f48771",       # error icon and count (D1), 4.5:1 on chrome and editor
     "warning-fg": "#cca700",     # warning icon and count (D1)
+    "modified-fg": "#e2c08d",    # edited-row dot and Changes markers (D7)
 })
 
 LIGHT = Theme("light", "Quiet Light", {
@@ -170,6 +171,7 @@ LIGHT = Theme("light", "Quiet Light", {
     "pressed": "rgba(127, 127, 127, 0.28)",
     "error-fg": "#a31515",
     "warning-fg": "#7a5800",
+    "modified-fg": "#895503",
 })
 
 THEMES: dict[str, Theme] = {theme.id: theme for theme in (DARK, LIGHT)}
