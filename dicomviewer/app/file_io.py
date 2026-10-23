@@ -48,6 +48,14 @@ def _read_and_prepare(path: str):
     return ds, prepared
 
 
+#: Where a file opened from disk came from, as the slot header and status say.
+LOCAL_SOURCE = "Local file"
+#: Said in the status bar while a file is open. The product owner has not
+#: yet said whether the viewer is for diagnosis (PACS_ACCESS.md §4.5); until
+#: then it says it is not. Empty says nothing.
+INTENDED_USE_NOTICE = "Not for diagnostic use"
+
+
 #: What load_file did, for a caller that needs to know: folder navigation steps
 #: past a file that could not be opened rather than stopping on it.
 OPENED, FAILED, CANCELLED, DEFERRED = "opened", "failed", "cancelled", "deferred"
@@ -119,7 +127,7 @@ class FileIoMixin:
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
         # can be read against it and the Recent Problems dialog can carry it.
-        self.document.open(ds, path, describe_dataset(ds, path))
+        self.document.open(ds, path, describe_dataset(ds, path), self._source_of(path))
         log.info("Opened %s", context_summary(self._dataset_context))
         self._show_title()
 
@@ -145,6 +153,7 @@ class FileIoMixin:
             self.save_action.setEnabled(True)
             self.save_as_action.setEnabled(True)
 
+        self.status_bar.clearMessage()      # a session-ended notice, say
         self._show_status()
         # A retrieved study, opened from the PACS page or stepped to in the
         # strip, is in a folder that goes when the window closes.
@@ -304,12 +313,23 @@ class FileIoMixin:
         self.setWindowTitle(
             f"{mark}{os.path.basename(self.current_file)} — {self.APP_NAME}")
 
+    def _source_of(self, path: str) -> str:
+        """Where *path* came from: a local file, or the PACS it was retrieved from."""
+        if self.pacs_retrieved.holds(path):
+            return f"PACS: {self.pacs_retrieved.source_of(path) or 'unknown server'}"
+        return LOCAL_SOURCE
+
     def _show_status(self):
-        """Describe the open file in the status bar: path, size, top-level tags."""
+        """Describe the open file in the status bar: where it came from, path,
+        size, top-level tags; and that the viewer is not for diagnosis."""
         if not self.current_file or self._dataset is None:
+            self.source_label.setText("")
             self.status_label.setText("")
             self.modality_label.setText("")
+            self.notice_label.hide()
             return
+        self.source_label.setText(self.document.source)
+        self.notice_label.setVisible(bool(INTENDED_USE_NOTICE))
         self.modality_label.setText(_modality(self._dataset))
         file_size = os.path.getsize(self.current_file)
         self.status_label.setText(

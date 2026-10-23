@@ -79,14 +79,15 @@ class SlotHeader(QAbstractButton):
         self.active = False
         self.name = ""
         self.series = ""
+        self.source = ""
         self.setFixedHeight(SLOT_HEADER_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setToolTip(f"Make slot {letter} active")
         self._describe()
 
-    def show_file(self, name: str, series: str):
-        self.name, self.series = name, series
+    def show_file(self, name: str, series: str, source: str = ""):
+        self.name, self.series, self.source = name, series, source
         self._describe()
         self.update()
 
@@ -96,7 +97,8 @@ class SlotHeader(QAbstractButton):
         self.update()
 
     def _describe(self):
-        what = self.name or "empty"
+        what = f"{self.name}, {self.source}" if self.name and self.source else (
+            self.name or "empty")
         self.setAccessibleName(
             f"Slot {self.letter}, {what}{', active' if self.active else ''}")
 
@@ -135,9 +137,19 @@ class SlotHeader(QAbstractButton):
         p.drawText(badge, Qt.AlignmentFlag.AlignCenter, self.letter)
 
         x = badge.right() + 9
-        room = self.width() - x - 8
+        right = self.width() - 8
         font = QFont(self.font())
         font.setPixelSize(12)
+        if self.name and self.source:
+            # Where the file came from, at the right end: local, or which PACS.
+            p.setFont(font)
+            p.setPen(color("fg-muted"))
+            width = min(p.fontMetrics().horizontalAdvance(self.source) + 2, (right - x) // 3)
+            source = p.fontMetrics().elidedText(self.source, Qt.TextElideMode.ElideRight, width)
+            p.drawText(QRect(right - width, 1, width, self.height() - 1),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, source)
+            right -= width + 12
+        room = right - x
         if self.name:
             font.setWeight(QFont.Weight.DemiBold)
             p.setFont(font)
@@ -146,7 +158,7 @@ class SlotHeader(QAbstractButton):
             text = QRect(x, 1, room, self.height() - 1)
             p.drawText(text, Qt.AlignmentFlag.AlignVCenter, name)
             x += p.fontMetrics().horizontalAdvance(name) + 8
-            room = self.width() - x - 8
+            room = right - x
             font.setWeight(QFont.Weight.Normal)
         if self.series or not self.name:
             p.setFont(font)
@@ -254,7 +266,7 @@ class Slot(QWidget):
                 series = str(doc.dataset.get("SeriesDescription", "") or "").strip()
             except Exception:
                 series = ""     # a value lenient reading let through undecoded
-        self.header.show_file(name, series)
+        self.header.show_file(name, series, doc.source)
 
 
 class SlotGrid(KeyPassingScrollArea):

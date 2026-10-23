@@ -87,4 +87,7 @@ password outside the credential store, nothing caches patient data on disk,
 and the session timeout is a setting with 15 minutes as its default, each to
 be revisited when section 4 is answered. The viewer opens files, so step 20
 writes a retrieved study to a temporary folder, readable by the user only,
-that is deleted when the window closes (SRS-064): not a cache.
+that is deleted when the window closes (SRS-064): not a cache. Step 22
+(SRS-066) ends the session after 15 minutes without activity, set in the
+servers dialog, and says "Not for diagnostic use" in the status bar until
+§4.5 is answered.

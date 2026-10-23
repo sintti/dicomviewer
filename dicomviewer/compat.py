@@ -9,12 +9,13 @@ try:                                      # pydicom 3
     from pydicom.pixels import (
         apply_color_lut, apply_modality_lut, convert_color_space,
     )
+    from pydicom.pixels.utils import get_expected_length
     # pydicom 3's pixel backend decodes YBR_FULL/_422 straight to RGB
     # (pixel_array's as_rgb default); converting again would corrupt the colours.
     DECODER_CONVERTS_YBR = True
 except ImportError:                       # pydicom 2
     from pydicom.pixel_data_handlers.util import (
-        apply_color_lut, apply_modality_lut, convert_color_space,
+        apply_color_lut, apply_modality_lut, convert_color_space, get_expected_length,
     )
     DECODER_CONVERTS_YBR = False
 
@@ -36,5 +37,5 @@ def release_decoded_pixels(ds) -> None:
 
 __all__ = [
     "apply_color_lut", "apply_modality_lut", "convert_color_space",
-    "release_decoded_pixels", "DECODER_CONVERTS_YBR",
+    "release_decoded_pixels", "DECODER_CONVERTS_YBR", "get_expected_length",
 ]

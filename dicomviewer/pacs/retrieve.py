@@ -135,8 +135,10 @@ class RetrievedStudies:
         self._folders: dict[str, Path] = {}
         #: The series retrieved whole, by folder: series UID -> files.
         self._series: dict[Path, dict[str, list[str]]] = {}
-        #: What each series is called, by folder and file prefix.
-        self._labels: dict[Path, dict[str, str]] = {}
+        #: Each series' UID and name, by folder and file prefix.
+        self._labels: dict[Path, dict[str, tuple[str, str]]] = {}
+        #: The server each study folder was retrieved from.
+        self._sources: dict[Path, str] = {}
 
     @property
     def root(self) -> Path | None:
@@ -169,12 +171,24 @@ class RetrievedStudies:
         return {uid: files for uid, files in self._series.get(folder, {}).items()
                 if all(os.path.exists(f) for f in files)}
 
-    def keep(self, folder: Path, series: list[Series], files: dict[str, list[str]]):
-        """Record that *files* hold these series, whole."""
+    def taken(self, folder: Path) -> dict[str, str]:
+        """The file prefixes in use in *folder*, and whose series each is."""
+        return {prefix: uid for prefix, (uid, _name) in self._labels.get(folder, {}).items()}
+
+    def keep(self, folder: Path, series: list[Series], files: dict[str, list[str]],
+             source: str = ""):
+        """Record that *files* hold these series, whole, from server *source*."""
         self._series.setdefault(folder, {}).update(files)
         labels = self._labels.setdefault(folder, {})
         for one in series:
-            labels[series_label(one)] = one.label
+            if files.get(one.uid):
+                labels[self.series_key(files[one.uid][0])] = (one.uid, one.label)
+        if source:
+            self._sources[folder] = source
+
+    def source_of(self, path: str) -> str | None:
+        """The server *path* was retrieved from, if it is a retrieved file."""
+        return self._sources.get(Path(path).parent) if self.holds(path) else None
 
     @staticmethod
     def series_key(path: str) -> str:
@@ -183,7 +197,8 @@ class RetrievedStudies:
 
     def series_label_of(self, path: str) -> str | None:
         """What the series *path* belongs to is called, if it was retrieved."""
-        return self._labels.get(Path(path).parent, {}).get(self.series_key(path))
+        found = self._labels.get(Path(path).parent, {}).get(self.series_key(path))
+        return found[1] if found else None
 
     def holds(self, path: str) -> bool:
         """Whether *path* is a retrieved file, in this window's folder."""
@@ -200,21 +215,30 @@ class RetrievedStudies:
         self._folders.clear()
         self._series.clear()
         self._labels.clear()
+        self._sources.clear()
 
 
-def series_label(series: Series) -> str:
+def series_label(series: Series, taken: dict[str, str] | None = None) -> str:
     """The prefix a series' files share: its number, so files sort in
-    series order, or a mark from its UID, after the numbered ones."""
-    if series.number is not None:
-        return f"{series.number:04d}"
-    return f"x{zlib.crc32(series.uid.encode()) & 0xFFFF:04x}"
+    series order, or a mark from its UID, after the numbered ones. A number
+    *taken* by another series of the study (prefix -> UID) gets the mark
+    too, so two series never share a prefix."""
+    mark = f"x{zlib.crc32(series.uid.encode()) & 0xFFFF:04x}"
+    if series.number is None:
+        return mark
+    label = f"{series.number:04d}"
+    if taken and taken.get(label, series.uid) != series.uid:
+        label += mark
+    return label
 
 
 def retrieve(client: DicomWebClient, study_uid: str, folder: Path,
              series: list[Series] | None = None, progress=None, cancelled=None,
-             skip=()) -> dict[str, list[str]]:
+             skip=(), taken: dict[str, str] | None = None) -> dict[str, list[str]]:
     """Write the images of *series* (all the study's, if None) into *folder*,
     except those whose UID is in *skip*; return each series' files, sorted.
+    *taken* is the file prefixes already used in *folder*, and by which
+    series (:func:`series_label`).
 
     Each image goes to disk as it arrives, a chunk at a time, so a series
     of any size needs the memory of one chunk. *progress(done, total)* is
@@ -239,8 +263,10 @@ def retrieve(client: DicomWebClient, study_uid: str, folder: Path,
         if progress:
             progress(done, total)
         files: dict[str, list[str]] = {}
+        taken = dict(taken or {})
         for one in series:
-            label = series_label(one)
+            label = series_label(one, taken)
+            taken[label] = one.uid
             mine: list[str] = []
             position = 0
             for kind, value in client.stream_series(study_uid, one.uid):

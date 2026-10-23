@@ -1,5 +1,6 @@
 """The window's PACS side: the page, the servers, testing them (step 18),
-searching them (step 19), opening studies (step 20) and their series (21).
+searching them (step 19), opening studies (step 20) and their series (21),
+and ending the session after a while without activity (22).
 
 A search runs on a thread of its own while the page stays usable: it says
 the search is under way, and after a few seconds that the server is slow,
@@ -11,8 +12,8 @@ import contextlib
 import os
 import threading
 
-from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QDialog, QMessageBox, QProgressDialog
+from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer, Signal
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QProgressDialog
 
 from dicomviewer.app.background import run_in_background
 from dicomviewer.app.file_io import CANCELLED
@@ -31,9 +32,18 @@ from dicomviewer.pacs.servers import (
     get_password,
     set_password,
 )
-from dicomviewer.ui.pacs import MAX_OPEN, PacsServersDialog
+from dicomviewer.ui.pacs import (
+    MAX_OPEN,
+    SESSION_MINUTES_DEFAULT,
+    SESSION_MINUTES_MAX,
+    SESSION_MINUTES_MIN,
+    PacsServersDialog,
+)
 
 log = get_logger(__name__)
+
+#: Minutes without activity after which the PACS session ends.
+SESSION_SETTING = "pacs/session_minutes"
 
 
 def connect(parent, server, password: str) -> str:
@@ -54,6 +64,22 @@ class _Answers(QObject):
     #: A study's series listed: the listing's number, the study UID, the
     #: series, and the error if it failed.
     series = Signal(int, str, object, object)
+
+
+class _ActivityWatch(QObject):
+    """Tells the window of each click, key and scroll, anywhere in the app."""
+
+    INPUT = frozenset({QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress,
+                       QEvent.Type.Wheel})
+
+    def __init__(self, on_activity, parent):
+        super().__init__(parent)
+        self._on_activity = on_activity
+
+    def eventFilter(self, _watched, event):
+        if event.type() in self.INPUT:
+            self._on_activity()
+        return False
 
 
 class PacsMixin:
@@ -91,6 +117,13 @@ class PacsMixin:
         self.pacs_page.search_requested.connect(self.search_pacs)
         self.pacs_page.more_requested.connect(self.load_more_pacs)
         self.pacs_page.stop_requested.connect(self.stop_pacs_search)
+        # The session: from the first search until a while without activity.
+        self._pacs_idle = QTimer(self)
+        self._pacs_idle.setSingleShot(True)
+        # One timer, minutes long: a coarse one may run 5% short.
+        self._pacs_idle.setTimerType(Qt.TimerType.PreciseTimer)
+        self._pacs_idle.timeout.connect(self._on_pacs_idle)
+        self._pacs_activity = _ActivityWatch(self._pacs_touch, self)
 
     @property
     def pacs_searching(self) -> bool:
@@ -144,9 +177,12 @@ class PacsMixin:
         store = self.pacs_servers
         dialog = PacsServersDialog(
             store.servers(), lambda server, password: self.pacs_connect(dialog, server, password),
-            self)
+            self, session_minutes=self.pacs_session_minutes)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
+        self.settings.setValue(SESSION_SETTING, dialog.session_minutes)
+        if self._pacs_idle.isActive():
+            self._pacs_idle.start(self.pacs_session_minutes * 60_000)
         before = store.current()
         store.save(dialog.servers)
         problems = []
@@ -266,6 +302,7 @@ class PacsMixin:
             return
         # Only the answer waited for moves the search on; a stopped one is
         # dropped above, and its page is asked for again.
+        self._start_pacs_session()
         studies = self._pacs_search.commit(found)
         self.pacs_page.show_studies(studies, self._pacs_search.has_more, more=more)
         self.pacs_page.show_state("Connected")
@@ -376,6 +413,7 @@ class PacsMixin:
             study.uid, "-".join(p for p in (study.date, study.modality) if p) or "study")
             for study, _series in jobs]
         have = [store.have(folder) for folder in folders]
+        taken = [store.taken(folder) for folder in folders]
         n = len(jobs)
         cancelled = threading.Event()
         answers = self._pacs_answers
@@ -421,8 +459,8 @@ class PacsMixin:
         def work():
             results, error, fresh = [], None, []
             try:
-                for index, ((study, series), folder, got) in enumerate(
-                        zip(jobs, folders, have)):
+                for index, ((study, series), folder, got, used) in enumerate(
+                        zip(jobs, folders, have, taken)):
                     def report(done, total, index=index):
                         answers.progress.emit(index, done, total)
                     if series is None:
@@ -431,7 +469,7 @@ class PacsMixin:
                         if not series:
                             raise DicomWebError("The server lists no series in this study.")
                     new = retrieve(client, study.uid, folder, series, report,
-                                   cancelled.is_set, skip=got)
+                                   cancelled.is_set, skip=got, taken=used)
                     fresh.extend(f for files in new.values() for f in files)
                     results.append((series, {**got, **new}))
             except BaseException as e:      # said on the UI thread
@@ -462,8 +500,9 @@ class PacsMixin:
 
         error = outcome.get("error")
         if error is None:
+            self._start_pacs_session()
             for folder, (series, files) in zip(folders, outcome["files"]):
-                store.keep(folder, series, files)
+                store.keep(folder, series, files, source=server.name)
             return [files for _series, files in outcome["files"]]
         if isinstance(error, RetrieveCancelled):
             return None
@@ -475,3 +514,91 @@ class PacsMixin:
         QMessageBox.warning(self, "Could Not Open Study",
                             f"The study could not be retrieved. {reason}")
         return None
+
+    # ── The session ──────────────────────────────────────────────────────────
+
+    @property
+    def pacs_session_minutes(self) -> int:
+        """How long the PACS session lasts without activity (the setting)."""
+        try:
+            minutes = int(self.settings.value(SESSION_SETTING, SESSION_MINUTES_DEFAULT))
+        except (TypeError, ValueError):
+            minutes = SESSION_MINUTES_DEFAULT
+        return min(max(minutes, SESSION_MINUTES_MIN), SESSION_MINUTES_MAX)
+
+    @property
+    def pacs_session_open(self) -> bool:
+        """Whether a PACS session is running: there are results or images."""
+        return self._pacs_idle.isActive()
+
+    def _start_pacs_session(self):
+        """Something came from the PACS: it all goes after a while untouched."""
+        if not self._pacs_idle.isActive():
+            QApplication.instance().installEventFilter(self._pacs_activity)
+        self._pacs_idle.start(self.pacs_session_minutes * 60_000)
+
+    def _pacs_touch(self):
+        if self._pacs_idle.isActive():
+            self._pacs_idle.start()         # from now, as long again
+
+    def _on_pacs_idle(self):
+        if self._pacs_retrieving:           # a long retrieve is not idleness
+            self._pacs_idle.start()
+            return
+        # A dialog left open, an edit or Save As on a retrieved file, say, is
+        # cancelled first, and the session ends once its caller has seen the
+        # cancel: ended under it, the caller would go on to a closed file.
+        if self._cancel_modal_dialogs():
+            QTimer.singleShot(0 if self._no_modal() else 1000, self._on_pacs_idle)
+            return
+        minutes = self.pacs_session_minutes
+        log.info("PACS session ended after %d minutes without activity", minutes)
+        edited = any(slot.document.modified and self.pacs_retrieved.holds(slot.document.path)
+                     for slot in self.slots if slot.document.path)
+        self.end_pacs_session(
+            f"The PACS session ended after {minutes} minute{'s' if minutes != 1 else ''} "
+            "without activity. Its images were closed and deleted"
+            + (", including unsaved changes." if edited else "."))
+
+    @staticmethod
+    def _no_modal() -> bool:
+        modal = QApplication.activeModalWidget()
+        return modal is None or not modal.isVisible()
+
+    def _cancel_modal_dialogs(self) -> bool:
+        """Cancel every modal dialog open; True if there was one."""
+        app = QApplication.instance()
+        found = False
+        for _ in range(16):                 # dialogs opened from dialogs
+            modal = app.activeModalWidget() if app is not None else None
+            if modal is None or not modal.isVisible():
+                break
+            found = True
+            if isinstance(modal, QDialog):
+                modal.reject()
+            else:
+                modal.close()
+            if modal.isVisible():           # one that will not go: leave it be
+                break
+        return found
+
+    def end_pacs_session(self, reason: str = ""):
+        """Close every slot showing a retrieved image, delete what was
+        retrieved and clear the results, unasked: patient data does not stay
+        on screen, or on disk, for whoever comes to the computer next.
+        Local files stay open. *reason* is said on the page and status bar."""
+        self._pacs_idle.stop()
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self._pacs_activity)
+        active = self.active_slot
+        for slot in self.slots:
+            if slot.document.path and self.pacs_retrieved.holds(slot.document.path):
+                self.activate_slot(slot, reveal=False)
+                self._close_file()          # unsaved edits too: it is the rule
+        self.activate_slot(active, reveal=False)
+        self.pacs_retrieved.discard()
+        self._forget_pacs_search()
+        if reason:
+            self.pacs_page.show_session_ended(reason)
+            self.status_bar.showMessage(reason)
