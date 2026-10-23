@@ -142,6 +142,7 @@ requirements above are: a read-only session builds neither command.
 | ID | Title | Status |
 |---|---|---|
 | [SRS-045](SRS-045-export-document-and-frames.md) | Export the encapsulated document and the displayed frames | Implemented |
+| [SRS-070](SRS-070-export-tags-and-sector-values.md) | Export the tags as CSV or DICOM JSON, and the sector values as CSV | Implemented |
 
 ### PACS
 
@@ -271,6 +272,8 @@ SRS-069 is the first item of the improvements backlog
 ([`../IMPROVEMENTS_TRIAGE.md`](../IMPROVEMENTS_TRIAGE.md), R1, feature idea
 21): the SOP class in the header strip, filed beside SRS-040, which it
 amends.
+SRS-070 is R3, feature idea 10's tags and sector values, filed under
+*Export* beside SRS-045, the idea's first half.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -397,11 +397,12 @@ rather than a reading tool.
 
 ## 10. Export and reporting
 
-**Status:** Partly done — [SRS-045](requirements/SRS-045-export-document-and-frames.md)
-covers the PDF and the frames
+**Status:** Done — [SRS-045](requirements/SRS-045-export-document-and-frames.md)
+covers the PDF and the frames, [SRS-070](requirements/SRS-070-export-tags-and-sector-values.md)
+the tags and the sector values
 
-- **Tag tree → CSV/JSON.** Prefer the DICOM JSON Model (PS3.18) for the JSON
-  side; an interoperable format costs no more than an ad-hoc one.
+- ~~**Tag tree → CSV/JSON.**~~ Done, in the DICOM JSON Model (PS3.18) for the
+  JSON side, respecting the tag filter.
 - ~~**Extract the encapsulated PDF to a `.pdf` file.**~~ Done. Byte for byte,
   less the one NUL DICOM pads an odd length with — trimmed by Encapsulated
   Document Length when the file declares it. Offered even when the document
@@ -409,7 +410,7 @@ covers the PDF and the frames
 - ~~**Rendered frame → PNG**, with the current window/level applied.~~ Done,
   for the frame on screen and for every frame into a folder. Full resolution,
   8-bit grayscale kept as grayscale, and pixels only: no text chunks.
-- **Sector values → CSV** for downstream analysis.
+- ~~**Sector values → CSV** for downstream analysis.~~ Done.
 
 What specifying the two settled: an export is not an edit, so it sits outside
 item 2's gate — and its own rule, that the open file is never a target, is
