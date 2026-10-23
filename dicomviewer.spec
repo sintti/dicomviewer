@@ -19,6 +19,9 @@ pydicom_datas,    pydicom_bins,  pydicom_hidden  = collect_all("pydicom")
 # pypdfium2 is the Python binding; pypdfium2_raw carries the PDFium library.
 pdfium_datas,     pdfium_bins,   pdfium_hidden   = collect_all("pypdfium2")
 pdfraw_datas,     pdfraw_bins,   pdfraw_hidden   = collect_all("pypdfium2_raw")
+# keyring finds the platform's credential store through its entry points, so
+# its metadata goes too, with every backend module (SRS-062).
+keyring_datas,    keyring_bins,  keyring_hidden  = collect_all("keyring")
 
 # The licences of everything bundled, written from the versions installed for
 # this build (packaging/third_party_notices.py).
@@ -26,10 +29,10 @@ import runpy
 _notices = runpy.run_path("packaging/third_party_notices.py")["write_notices"](
     "build/THIRD_PARTY_NOTICES.txt")
 
-all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + [
+all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + keyring_datas + [
     ("icon.svg", "."), (str(_notices), "."), ("LICENSE", "."), ("NOTICE", "."),
 ]
-all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins
+all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins   + keyring_bins
 # Hand-maintained additions to what collect_all() finds. Every name here must be
 # importable: tests/test_packaging_spec.py asserts it, so an entry that a
 # dependency release removes fails the suite instead of degrading to a silent
@@ -41,7 +44,7 @@ all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins
 # so PyInstaller reported it as not found on every build. The application does
 # not encode pixel data at all; should it ever need to, the replacements are
 # "pydicom.pixels.encoders" and "pydicom.pixels.encoders.native".
-all_hidden   = pydicom_hidden   + pdfium_hidden + pdfraw_hidden + [
+all_hidden   = pydicom_hidden   + pdfium_hidden + pdfraw_hidden + keyring_hidden + [
     # pydicom pixel-data handlers (loaded dynamically at runtime).
     # Deprecated in pydicom 3 in favour of pydicom.pixels; kept until the app's
     # own import in dicomviewer/compat.py moves, and guarded by the test above.

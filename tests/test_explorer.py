@@ -103,7 +103,7 @@ def test_TC_EXPL_01_opens_from_the_rail_and_the_title_bar(qtbot):
     assert actions.index(a.explorer_toggle_action) + 1 == actions.index(a.tags_toggle_action)
     assert a.explorer_button.accessibleName() == "Explorer" and a.explorer_button.toolTip()
 
-    strip_x = a.file_strip.x()
+    strip_x = a.file_strip.mapTo(a, QPoint(0, 0)).x()
     a.explorer_button.click()
     _settle(qtbot)
     assert a.explorer.isVisible() and a.explorer_toggle_action.isChecked()

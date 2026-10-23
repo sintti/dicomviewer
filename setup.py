@@ -88,7 +88,9 @@ OPTIONS = {
     "argv_emulation": False,   # Must be False for a Qt application
     "plist": PLIST,
     # "dicomviewer" is the application package that main.py launches.
-    "packages": ["dicomviewer", "pydicom", "PySide6", "shiboken6", "pypdfium2", "pypdfium2_raw"],
+    # keyring and its jaraco helpers whole: it loads its backends by name.
+    "packages": ["dicomviewer", "pydicom", "PySide6", "shiboken6", "pypdfium2", "pypdfium2_raw",
+                 "keyring", "jaraco"],
     "iconfile": "icon.icns",
     "optimize": 1,
 }
