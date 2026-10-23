@@ -282,6 +282,7 @@ class Slot(QWidget):
         sectors.setWidgetResizable(True)
         sectors.setWidget(self.sector_panel)
         self.tabs.addTab(sectors, "Sector Analysis")
+        self.tabs.setTabVisible(1, False)    # until a file has sector data (SRS-082)
         self.splitter.addWidget(self.tabs)
 
         self.tag_tree = DicomTagTree(editable=editable)

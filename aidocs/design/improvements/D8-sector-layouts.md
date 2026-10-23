@@ -5,7 +5,10 @@ Sector layouts, ETDRS first (18)**. Thickness maps stay with item 4;
 laterality in the header strip is already done (SRS-040).
 
 > **Decided by Erkka, 2026-10-23:** figures mirror for the left eye (the
-> fundus view, below).
+> fundus view, below). Also decided the same day: Sector Analysis is shown
+> only for Topcon Maestro files with their JSON sector data (SRS-082). The
+> ETDRS grid from a Macular Grid Thickness and Volume Report below was built
+> and then withdrawn; the layout definitions stand.
 
 ## Layout definitions
 

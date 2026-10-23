@@ -1,10 +1,9 @@
 """What the Sector Analysis tab shows: one readout per layout found (D8, SRS-081).
 
-Where values come from is kept apart from how they are drawn. A *source*
-reads a layout's values from the dataset -- Topcon's private payload for
-RNFL-12 and Macula-6, a Macular Grid Thickness and Volume Report for the
-ETDRS grid -- and says whether they can be written back; the figure draws
-whatever readout it is given.
+Where values come from is kept apart from how they are drawn: a source reads
+a layout's values from the dataset, and the figure draws whatever readout it
+is given. The one source is Topcon Maestro's JSON sector payload in its
+private data, for RNFL-12 and Macula-6 (SRS-082).
 
 Pure: no Qt.
 """
@@ -15,19 +14,14 @@ from dataclasses import dataclass
 
 from dicomviewer.core.values import is_na
 from dicomviewer.sectors.detection import SectorData, detect_macula, detect_rnfl
-from dicomviewer.sectors.etdrs import detect_etdrs
-from dicomviewer.sectors.layouts import ETDRS_9, MACULA_6, RNFL_12, Layout, eye_of
+from dicomviewer.sectors.layouts import MACULA_6, RNFL_12, Layout, eye_of
 from dicomviewer.sectors.tags import SECTOR_SEQUENCE
 
-RNFL, MACULA, ETDRS = "rnfl", "macula", "etdrs"
+RNFL, MACULA = "rnfl", "macula"
 
 #: What a file with no sector data is told was looked for.
-LOOKED_FOR = ("No sector data in this file. Looked for RNFL-12 and Macula-6 "
-              "(Topcon private data) and the ETDRS grid (Macular Grid Thickness "
-              "and Volume Report).")
-#: Why an ETDRS value cannot be changed.
-READ_ONLY = "Read-only: values come from a structured report"
-REPORT_SOURCE = "from Macular Grid Thickness and Volume Report"
+LOOKED_FOR = ("No sector data in this file. Sector Analysis shows the RNFL-12 and "
+              "Macula-6 values Topcon Maestro stores as JSON in its private data.")
 
 
 @dataclass(frozen=True)
@@ -50,12 +44,8 @@ class Readout:
     source: str
     #: The caption under the figure (SRS-030, SRS-031); "" for none.
     caption: str = ""
-    #: The Topcon item behind the values, when they can be written back.
+    #: The Topcon item behind the values, where an edit is written back.
     data: SectorData | None = None
-
-    @property
-    def writable(self) -> bool:
-        return self.data is not None
 
 
 def _with_unit(value, unit: str, decimals: int = 0) -> str:
@@ -94,16 +84,8 @@ def topcon_readout(key: str, data: SectorData | None, eye: str) -> Readout | Non
 
 
 def find_readouts(ds) -> list[Readout]:
-    """Every layout *ds* carries values for: RNFL-12, Macula-6, then each
-    eye's ETDRS grid."""
+    """Every layout *ds* carries Topcon sector data for: RNFL-12, then Macula-6."""
     eye = file_eye(ds)
     found = [topcon_readout(RNFL, detect_rnfl(ds), eye),
              topcon_readout(MACULA, detect_macula(ds), eye)]
-    for grid in detect_etdrs(ds):
-        summary = tuple((name, text) for name, text in (
-            ("Centre point thickness", _with_unit(grid.centre_point, "µm")),
-            ("Total volume", _with_unit(grid.total_volume, "mm³", 2))) if text)
-        found.append(Readout(f"{ETDRS}-{grid.eye or 'U'}", ETDRS_9, list(grid.values), None,
-                             "Retinal thickness", "µm", grid.eye or eye, summary,
-                             REPORT_SOURCE))
     return [readout for readout in found if readout is not None]

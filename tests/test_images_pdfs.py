@@ -119,7 +119,7 @@ def test_TC_PLAIN_03_an_image_opens_like_a_scan(qtbot, tmp_path):
     assert np.asarray(panel._raw_frames[0]).shape == (60, 30, 3)
     a._navigate(-2)                                         # back to the scan
     assert a.document.kind == "dicom" and panel.windowable
-    assert a._right_tabs.isTabVisible(1)
+    assert not a._right_tabs.isTabVisible(1)                # no Topcon sector data (SRS-082)
 
 
 def test_TC_PLAIN_03b_transparency_and_failures(qtbot, tmp_path, qmb):

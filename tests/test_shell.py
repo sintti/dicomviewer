@@ -199,17 +199,23 @@ def test_TC_SHELL_12_tab_auto_selection_follows_content_every_load(qtbot, tmp_pa
 # ── TC-SHELL-13 ──────────────────────────────────────────────────────────────
 
 def test_TC_SHELL_13_right_panel_two_tabs_always_present(qtbot, tmp_path):
+    """AC-033-1; AC-033-6 as SRS-082 amends it: Sector Analysis is shown only
+    for a file with Topcon sector data."""
     app = _app(qtbot)
     assert app._right_tabs.count() == 2
     assert app._right_tabs.tabText(0) == "Image"
     assert app._right_tabs.tabText(1) == "Sector Analysis"
+    assert not app._right_tabs.isTabVisible(1)          # no file yet
 
     app.load_file(_save_ds(ds_topcon("rnfl"), tmp_path / "s.dcm"))
+    assert app._right_tabs.isTabVisible(1)
     app._right_tabs.setCurrentIndex(0)
+    app._right_tabs.setCurrentIndex(1)
+    assert app._right_tabs.currentIndex() == 1          # selectable while shown
     app.load_file(_save_ds(ds_min(), tmp_path / "p.dcm"))
     assert app._right_tabs.count() == 2
-    app._right_tabs.setCurrentIndex(1)
-    assert app._right_tabs.currentIndex() == 1
+    assert not app._right_tabs.isTabVisible(1)
+    assert app._right_tabs.currentIndex() == 0
 
 
 # ── TC-SHELL-14 ──────────────────────────────────────────────────────────────

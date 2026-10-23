@@ -1,5 +1,5 @@
 {
-  "_comment": "Sector layouts (design D8, SRS-081). Each figure is drawn from one of these. 'rings': each ring's outer radius as a share of the figure's; 'rings_mm': the same circles' diameters on the retina, when the layout fixes them; 'sectors': how many sectors each ring has (0 an empty ring, 1 an undivided disc); 'start_deg': where the first sector of a divided ring begins, clockwise from 12 o'clock, drawn for a right eye; 'orient': 'fundus' (nasal toward the optic disc for the recorded eye) or 'fixed'. Values are in ring order, inner first, and clockwise within a ring.",
+  "_comment": "Sector layouts (design D8, SRS-081). Each figure is drawn from one of these. 'rings': each ring's outer radius as a share of the figure's; 'rings_mm': the circles' diameters on the retina, for a layout that fixes them; 'sectors': how many sectors each ring has (0 an empty ring, 1 an undivided disc); 'start_deg': where the first sector of a divided ring begins, clockwise from 12 o'clock, drawn for a right eye; 'orient': 'fundus' (nasal toward the optic disc for the recorded eye) or 'fixed'. Values are in ring order, inner first, and clockwise within a ring.",
   "layouts": [
     {
       "id": "rnfl-12",
@@ -36,21 +36,6 @@
       "labels": ["S", "NS", "NI", "I", "TI", "TS"],
       "names": ["Superior", "Nasal superior", "Nasal inferior", "Inferior",
                 "Temporal inferior", "Temporal superior"]
-    },
-    {
-      "id": "etdrs-9",
-      "title": "ETDRS grid",
-      "rings": [0.1667, 0.5, 1.0],
-      "rings_mm": [1, 3, 6],
-      "sectors": [1, 4, 4],
-      "start_deg": 315,
-      "orient": "fundus",
-      "decimals": 0,
-      "value_px": 10,
-      "labels": ["C", "IS", "IN", "II", "IT", "OS", "ON", "OI", "OT"],
-      "names": ["Centre (CST)", "Inner superior", "Inner nasal", "Inner inferior",
-                "Inner temporal", "Outer superior", "Outer nasal", "Outer inferior",
-                "Outer temporal"]
     }
   ]
 }

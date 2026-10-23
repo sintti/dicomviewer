@@ -1,6 +1,6 @@
 """Sector layouts: what a figure looks like, as data (D8, SRS-081).
 
-Each figure -- RNFL-12, Macula-6, the ETDRS grid -- is drawn from a
+Each figure -- RNFL-12 and Macula-6 -- is drawn from a
 definition in ``dicomviewer/data/sectors/layouts.json``, not from a widget
 class of its own. A definition is drawn for a right eye; whether a left eye's
 figure is mirrored is decided once, by :func:`nasal_on_right`.
@@ -127,7 +127,7 @@ def load_layouts(path: Path = LAYOUTS_FILE) -> dict[str, Layout]:
 
 
 LAYOUTS = load_layouts()
-RNFL_12, MACULA_6, ETDRS_9 = LAYOUTS["rnfl-12"], LAYOUTS["macula-6"], LAYOUTS["etdrs-9"]
+RNFL_12, MACULA_6 = LAYOUTS["rnfl-12"], LAYOUTS["macula-6"]
 
 
 # ── Orientation ──────────────────────────────────────────────────────────────
