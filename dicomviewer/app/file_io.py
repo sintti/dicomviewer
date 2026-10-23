@@ -179,8 +179,9 @@ class FileIoMixin:
         has_sector_data = self._fill_panel(
             "sector panel", lambda: self._sector_panel.load_dataset(ds),
             lambda e: self._sector_panel.clear())
-        # Show whichever tab is more useful for this file
-        self._right_tabs.setTabVisible(1, True)
+        # Show whichever tab is more useful for this file; Sector Analysis
+        # only exists for a file with Topcon's sector data (SRS-082).
+        self._show_sector_tab(bool(has_sector_data))
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
         self._update_export_actions()
@@ -219,8 +220,7 @@ class FileIoMixin:
                          lambda e: self.image_panel._show_render_error(
                              f"Cannot show the file:\n{e}"))
         self._sector_panel.clear()
-        self._right_tabs.setCurrentIndex(0)
-        self._right_tabs.setTabVisible(1, False)
+        self._show_sector_tab(False)
         self._update_export_actions()
         for action in (self.save_action, self.save_as_action):
             if action is not None:
@@ -318,7 +318,7 @@ class FileIoMixin:
         self.header_strip.load_dataset(None)
         self.image_panel.clear()
         self._sector_panel.clear()
-        self._right_tabs.setTabVisible(1, True)
+        self._show_sector_tab(False)
         self._update_export_actions()       # nothing left to export
         for action in (self.save_action, self.save_as_action):
             if action is not None:
@@ -378,6 +378,14 @@ class FileIoMixin:
         history if *change* says what it was; every view follows it."""
         self.document.mark_edited(source, element, change)
 
+    def _show_sector_tab(self, shown: bool):
+        """Sector Analysis is a tab only while the file has Topcon Maestro's
+        sector data (SRS-082); without it, the Image tab is the one shown."""
+        tabs = self._right_tabs
+        tabs.setTabVisible(1, shown)
+        if not shown and tabs.currentIndex() == 1:
+            tabs.setCurrentIndex(0)
+
     def _on_document_edited(self, source, element):
         """Bring every view but the one that made the edit up to date."""
         # An edit may have changed one of the summarised elements, and a stale
@@ -396,8 +404,9 @@ class FileIoMixin:
         if source is not self._sector_panel:
             # Detected afresh: the edit may have changed the values, or moved
             # the sector item, so the item a wheel click writes to is found
-            # again rather than remembered.
-            self._sector_panel.reload()
+            # again rather than remembered. An edit can add the sector data
+            # or take it away, and the tab with it.
+            self._show_sector_tab(self._sector_panel.reload())
         # The marks, counts and Problems list follow; the current row is kept.
         self._mark_findings()
 

@@ -2,9 +2,9 @@
 
 Each card (D8, SRS-081) has a header naming the layout, what it measures and
 the eye; the figure; a table of every value with its full name; and a footer
-saying where the values came from. Topcon's RNFL-12 and Macula-6 can be
-edited from the figure or the table; an ETDRS grid from a structured report
-is read-only.
+saying where the values came from. Only Topcon Maestro's JSON sector data is
+shown (SRS-082); its RNFL-12 and Macula-6 values can be edited from the
+figure or the table.
 """
 
 import copy
@@ -20,12 +20,12 @@ from dicomviewer.core.values import NA_VALUE, is_na, parse_sector_value
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.editing import editing_enabled
 from dicomviewer.sectors.detection import SectorData
-from dicomviewer.sectors.layouts import ETDRS_9, LEFT, RIGHT, nasal_on_right
+from dicomviewer.sectors.layouts import LEFT, RIGHT, nasal_on_right
 from dicomviewer.sectors.payload import (
     decode_payload, encode_payload, stored_sector_value,
 )
 from dicomviewer.sectors.readouts import (
-    LOOKED_FOR, MACULA, READ_ONLY, RNFL, Readout, find_readouts,
+    LOOKED_FOR, RNFL, Readout, find_readouts,
 )
 from dicomviewer.sectors.tags import SECTOR_PAYLOAD, SECTOR_SEQUENCE
 from dicomviewer.sectors.widgets import (
@@ -148,7 +148,6 @@ class SectorCard(QFrame):
         self.figure.setAccessibleName(
             f"{layout.title}, {eye[2] if eye else 'eye not recorded'}, "
             f"nasal on the {'right' if right else 'left'}")
-        self.figure.setToolTip("" if readout.writable else READ_ONLY)
         footer = [part for part in (layout.size_text, readout.source) if part]
         self.footer.setText(" · ".join(footer))
         self._show_values()
@@ -168,19 +167,18 @@ class SectorCard(QFrame):
         rows = [(layout.names[i] if i < len(layout.names) else self.figure.sector_label(i),
                  self.figure.value(i)) for i in range(self.figure.N)]
         self.table.setRowCount(len(rows) + len(readout.summary))
-        tip = "" if readout.writable else READ_ONLY
         for row, (name, value) in enumerate(rows):
             text = layout.format(value)
             if text and not is_na(value):
                 text = f"{text} {readout.unit}"
-            self._set_row(row, name, text or "n/a", tip)
+            self._set_row(row, name, text or "n/a")
         for offset, (name, text) in enumerate(readout.summary):
-            self._set_row(len(rows) + offset, name, text, "")
+            self._set_row(len(rows) + offset, name, text)
 
-    def _set_row(self, row: int, name: str, value: str, tip: str):
+    def _set_row(self, row: int, name: str, value: str):
         for column, text in enumerate((name, value)):
             item = QTableWidgetItem(text)
-            item.setToolTip(plain_tooltip(tip or text))
+            item.setToolTip(plain_tooltip(text))
             if column == 1:
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.table.setItem(row, column, item)
@@ -233,7 +231,6 @@ class SectorPanel(QWidget):
         self._rnfl: SectorData | None = None
         #: The cards shown, in order.
         self.cards: list[SectorCard] = []
-        self._report_cards: list[SectorCard] = []
         self._columns = 0
         self._setup_ui()
 
@@ -285,7 +282,7 @@ class SectorPanel(QWidget):
 
     def _place(self, cards: list[SectorCard]):
         """Lay *cards* out, two columns when the panel is wide."""
-        for card in (self._rnfl_card, self._macula_card, *self._report_cards):
+        for card in (self._rnfl_card, self._macula_card):
             self._grid.removeWidget(card)
             card.setVisible(card in cards)
         self.cards = cards
@@ -314,14 +311,6 @@ class SectorPanel(QWidget):
         self._macula_info.setText("")
         self._rnfl_card.clear()
         self._macula_card.clear()
-        for card in self._report_cards:
-            # Still the panel's child, so Qt deletes it, on this thread: a
-            # card and its figure refer to each other, and Python collecting
-            # such a pair may do it on any thread.
-            self._grid.removeWidget(card)
-            card.hide()
-            card.deleteLater()
-        self._report_cards = []
         # What each figure shows and where in the dataset it came from.
         self._macula: SectorData | None = None
         self._rnfl: SectorData | None = None
@@ -344,14 +333,9 @@ class SectorPanel(QWidget):
                 card, widget = self._rnfl_card, self._rnfl_widget
                 widget.set_sector_labels(readout.data.labels)
                 self._rnfl = readout.data
-            elif readout.key == MACULA:
+            else:
                 card, widget = self._macula_card, self._macula_widget
                 self._macula = readout.data
-            else:
-                widget = SectorFigure(ETDRS_9)
-                widget.set_editable(False)
-                card = SectorCard(widget, self)
-                self._report_cards.append(card)
             card.show_readout(readout)
             widget.set_values(readout.values)
             widget.set_total(readout.total)

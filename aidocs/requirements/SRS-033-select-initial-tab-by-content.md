@@ -38,6 +38,10 @@ every open.
 
 ## Notes
 
+[SRS-082](SRS-082-sector-analysis-topcon-only.md) amends AC-033-6: the
+Sector Analysis tab is present only for a file with Topcon Maestro's sector
+data, and hidden otherwise; the Image tab is always there.
+
 SRS-046 once planned a third tab here, Validation. Its findings went to the
 bottom panel instead ([SRS-074](SRS-074-bottom-panel.md), improvements backlog
 R7), so the criteria above stand as written and the automatic choice still
