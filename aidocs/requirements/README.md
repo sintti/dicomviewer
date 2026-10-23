@@ -80,6 +80,7 @@ acceptance criteria are the definition of done.
 | [SRS-052](SRS-052-tags-panel.md) | Show the tags in a grouped panel beside the image | Implemented |
 | [SRS-053](SRS-053-fold-tags-panel.md) | Fold the tags panel to a rail, or hide it | Implemented |
 | [SRS-054](SRS-054-filter-tags-in-panel.md) | Filter the tags from the panel, and keep the filter across files | Implemented |
+| [SRS-078](SRS-078-tag-differences.md) | Show how two slots' files differ, tag by tag | Implemented |
 
 ### Tag editing
 
@@ -298,6 +299,9 @@ which is on hold.
 SRS-077 is R10, feature idea 17b's pixel probe and window presets (design
 D4), filed under *Image viewing* beside SRS-071, the pipeline it reads; it
 amends SRS-026, SRS-027, SRS-048, SRS-059, SRS-071 and SRS-075.
+SRS-078 is R11, feature idea 9's tag differences (design D5), filed under
+*Tag browsing* beside the tags panel whose rows it selects; it amends
+SRS-070, SRS-074 and SRS-075.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

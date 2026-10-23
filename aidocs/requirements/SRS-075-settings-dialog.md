@@ -37,7 +37,7 @@ footer. Esc closes it.
 |---|---|
 | General | Recent files to keep (0 to 20, 10 by default); Clear recent files; Restore window and slot layout on start (on) |
 | Appearance | Theme; Tool rail side |
-| Viewing | Initial window (from the file, or the full pixel range); Image size on open (fit to slot, or actual size); Pixel probe and Window presets…, added by SRS-077 |
+| Viewing | Initial window (from the file, or the full pixel range); Image size on open (fit to slot, or actual size); Pixel probe and Window presets…, added by SRS-077; Tag comparison ignore list…, added by SRS-078 |
 | Editing | Allow editing (File › Enable Editing), locked by `DICOMVIEWER_EDITING` |
 | PACS | Session timeout; Manage servers… |
 | Diagnostics | Log detail (normal or detailed), locked by `DICOMVIEWER_LOG_LEVEL`; Include file paths in the log, locked by `DICOMVIEWER_LOG_PATHS`; Open log folder |
@@ -109,3 +109,6 @@ smallest size is not in the design; 700 × 440 keeps the categories at their
 Amended by [SRS-077](SRS-077-pixel-probe-and-window-presets.md): Viewing
 gains Pixel probe, which applies at once, and Window presets…, which opens
 the table of the user's window presets.
+
+Amended by [SRS-078](SRS-078-tag-differences.md): Viewing gains Tag
+comparison ignore list…, the Differences tab's ignore list.

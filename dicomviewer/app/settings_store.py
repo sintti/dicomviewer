@@ -53,7 +53,8 @@ log = get_logger(__name__)
 LAYOUTS = (1, 2, 4, 3)
 #: The bottom panel's tabs, by key; each later design adds its own (D1).
 PROBLEMS_TAB = "problems"
-PANEL_TABS = (PROBLEMS_TAB,)
+DIFFERENCES_TAB = "differences"
+PANEL_TABS = (PROBLEMS_TAB, DIFFERENCES_TAB)
 #: What an image opens with: the window the file gives, or its full range;
 #: fitted to the slot, or at actual size (SRS-071).
 WINDOW_FROM_FILE, WINDOW_FULL_RANGE = "file", "full"
@@ -160,6 +161,9 @@ WINDOW_PRESETS = Setting("viewing/window_presets", STR, "",
                          label="Window presets (JSON)")
 BUILT_IN_PRESETS = Setting("viewing/built_in_presets", BOOL, True,
                            label="Show built-in CT presets")
+# The tag comparison's ignore list (D5, SRS-078)
+DIFF_IGNORE = Setting("viewing/diff_ignore", STR, "",
+                      label="Tag comparison: ignore list (JSON)")
 # PACS
 PACS_SESSION_MINUTES = Setting(
     "pacs/session_minutes", INT, SESSION_MINUTES_DEFAULT,
@@ -180,7 +184,7 @@ CATALOGUE: tuple[Setting, ...] = (
     EXPLORER_ROOT, EXPLORER_SHOWN, LAYOUT_PRESETS, SPLITTER, TAGS_STATE,
     TAGS_SHOWN, TAGS_WIDTH, PANEL_SHOWN, PANEL_HEIGHT, PANEL_TAB, PROBLEMS_ERRORS,
     PROBLEMS_WARNINGS, RECENT_FILES, RECENT_LIMIT, RESTORE_SESSION, INITIAL_WINDOW,
-    OPEN_SIZE, PIXEL_PROBE, WINDOW_PRESETS, BUILT_IN_PRESETS, PACS_SESSION_MINUTES, PACS_SERVERS, PACS_CURRENT, LOG_DETAIL,
+    OPEN_SIZE, PIXEL_PROBE, WINDOW_PRESETS, BUILT_IN_PRESETS, DIFF_IGNORE, PACS_SESSION_MINUTES, PACS_SERVERS, PACS_CURRENT, LOG_DETAIL,
     LOG_PATHS, TOKEN_KEY,
 )
 #: Kept for the updater (feature idea 5, UPDATER_PLAN step 2c), which adds its

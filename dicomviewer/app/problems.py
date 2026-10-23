@@ -91,6 +91,7 @@ class ProblemsMixin:
         if shown:
             self._clamp_bottom_panel()
             self._size_bottom_panel()
+            self._refresh_differences()     # compared only while it is open
             if focus:
                 self.bottom_panel.focus_page()
         elif focus and was_in_panel:
@@ -214,6 +215,7 @@ class ProblemsMixin:
         slot.refresh_header()
         if slot is self.active_slot:
             self._describe_findings()
+        self._differences_changed()     # either file of the pair (D5)
 
     def _describe_findings(self):
         """The status bar's counts, the Problems tab and the panel's context,

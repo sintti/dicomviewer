@@ -390,7 +390,8 @@ set half-converted.
 
 ## 9. Tag diff between two files
 
-**Status:** Idea
+**Status:** Done — the bottom panel's Differences tab,
+[SRS-078](requirements/SRS-078-tag-differences.md) (design D5)
 
 Two datasets side by side, differing elements highlighted in three states —
 only-in-A, only-in-B, changed. An ignore list for UIDs, timestamps and file meta

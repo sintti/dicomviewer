@@ -65,6 +65,8 @@ class SettingsMixin:
             self._apply_probe_setting()
         elif key in (ss.WINDOW_PRESETS.key, ss.BUILT_IN_PRESETS.key):
             self._apply_window_presets()
+        elif key == ss.DIFF_IGNORE.key:
+            self._refresh_differences()
         elif key == ss.LOG_DETAIL.key:
             diagnostics.set_log_preferences(detailed=value == ss.LOG_DETAILED)
         elif key == ss.LOG_PATHS.key:
@@ -132,6 +134,10 @@ class SettingsMixin:
             Row("window_presets", "Window presets…",
                 "Add, change, reorder or remove your window presets, and hide "
                 "the built-in CT ones.", BUTTON, action=self.manage_window_presets),
+            Row("diff_ignore", "Tag comparison ignore list…",
+                "What the panel's Differences tab leaves out when it compares "
+                "two files: UIDs, dates and times and file meta at first.", BUTTON,
+                action=self.edit_diff_ignore),
         ], scope="Applies to images you open from now on")
         editing = Category("Editing", [
             row("editing", ss.EDITING, "Allow editing",
