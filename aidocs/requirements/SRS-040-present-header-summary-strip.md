@@ -35,18 +35,19 @@ element read and OD/OS confusion is the classic error in ophthalmology. It is
 surfaced as stored: mapping `R` and `L` to OD and OS is a presentation decision
 that belongs with the rest of idea 18, not smuggled in here.
 
-**Deliberately excluded:** SOP class, transfer syntax, frame count and file
-size. The strip answers *whose scan is this, and what made it*; those four are
+**Deliberately excluded:** transfer syntax, frame count and file size. The
+strip answers *whose scan is this, and what made it*; those three are
 encoding facts, they push the fields a reader actually scans off to the right,
 and each is already reachable — file size in the status bar under SRS-016, the
-rest in the tree.
+rest in the tree. SOP class was on this list until SRS-069 brought it back:
+it says what kind of object the file is, not how it is encoded.
 
 ## Acceptance criteria
 
 | # | Criterion |
 |---|---|
-| AC-040-1 | The strip presents exactly seven fields, in the order Patient, ID, Study date, Modality, Laterality, Manufacturer, Model, and presents every one of them for every dataset whether or not the element is present. |
-| AC-040-2 | The fields take their values from Patient's Name `(0010,0010)`, Patient ID `(0010,0020)`, Study Date `(0008,0020)`, Modality `(0008,0060)`, Image Laterality `(0020,0062)` or Laterality `(0020,0060)`, Manufacturer `(0008,0070)` and Manufacturer's Model Name `(0008,1090)` respectively. |
+| AC-040-1 | The strip presents exactly eight fields, in the order Patient, ID, Study date, Modality, SOP class, Laterality, Manufacturer, Model, and presents every one of them for every dataset whether or not the element is present. When the row is too narrow for every field at full width, fields are hidden in the order SRS-069 gives, and Patient, ID, Study date and Modality are never hidden or cut. |
+| AC-040-2 | The fields take their values from Patient's Name `(0010,0010)`, Patient ID `(0010,0020)`, Study Date `(0008,0020)`, Modality `(0008,0060)`, SOP Class UID `(0008,0016)` (shown as SRS-069 says), Image Laterality `(0020,0062)` or Laterality `(0020,0060)`, Manufacturer `(0008,0070)` and Manufacturer's Model Name `(0008,1090)` respectively. |
 | AC-040-3 | An element the dataset does not contain renders as `—`; an element present whose value is empty or whitespace renders as `(empty)`; an element whose value raises on access renders as `<unreadable>` without costing the remaining fields their values. |
 | AC-040-4 | Laterality takes Image Laterality when it carries a value and falls back to Laterality when Image Laterality is absent or empty; `(empty)` is shown only when every candidate element is present and none carries a value. |
 | AC-040-5 | A study date of exactly eight digits is displayed as `YYYY-MM-DD`; DA text of any other shape is displayed as stored. |
@@ -75,8 +76,9 @@ rest in the tree.
 `<unreadable>` reuses the marker `format_value` already shows in the tag tree
 for the same condition, so one file does not describe the same broken element
 two ways. The guard is the SRS-013 contract applied to the strip: one
-undecodable element must not cost the reader the other six fields.
+undecodable element must not cost the reader the other seven fields.
 
 This requirement is feature idea 19 from [`../FEATURE_IDEAS.md`](../FEATURE_IDEAS.md),
-less the four fields named under *Deliberately excluded* above. It carries the
+less the fields named under *Deliberately excluded* above. Feature idea 21
+added SOP class back, in SRS-069. It carries the
 laterality bullet of idea 18, and supplies the before/after view idea 7 needs.

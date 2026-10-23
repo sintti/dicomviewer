@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from pydicom.datadict import tag_for_keyword
 from pydicom.tag import Tag
+from pydicom.uid import UID
 
 from dicomviewer.core.values import tag_str
 
@@ -35,6 +36,7 @@ _FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("ID", ("PatientID",)),
     ("Study date", ("StudyDate",)),
     ("Modality", ("Modality",)),
+    ("SOP class", ("SOPClassUID",)),
     ("Laterality", ("ImageLaterality", "Laterality")),
     ("Manufacturer", ("Manufacturer",)),
     ("Model", ("ManufacturerModelName",)),
@@ -49,6 +51,10 @@ class SummaryField:
     value: str
     #: The element(s) the value came from, named for a tooltip.
     source: str
+    #: The text as stored, when the value shown replaces it rather than
+    #: tidying it: a SOP class UID shown by its registered name. Empty
+    #: otherwise, since the value then already is the stored text.
+    stored: str = ""
 
 
 def _tag(keyword: str) -> Tag:
@@ -71,7 +77,26 @@ def _as_iso_date(text: str) -> str:
     return text
 
 
+# The UID dictionary also names transfer syntaxes, frames of reference and
+# the like; only these kinds of entry name what kind of object a file is.
+_SOP_CLASS_TYPES = frozenset({"SOP Class", "Meta SOP Class"})
+
+
+def _sop_class_name(text: str) -> str:
+    """The registered name of a SOP class UID; any other UID as stored."""
+    try:
+        uid = UID(text)
+        if uid.type not in _SOP_CLASS_TYPES:
+            return text
+        name = uid.name
+    except Exception:                   # noqa: BLE001 - odd UID text
+        return text
+    return name or text
+
+
 def _presented(keyword: str, text: str) -> str:
+    if keyword == "SOPClassUID":
+        return _sop_class_name(text)
     if keyword == "StudyDate":
         return _as_iso_date(text)
     if keyword == "PatientName":
@@ -80,8 +105,12 @@ def _presented(keyword: str, text: str) -> str:
     return text
 
 
-def _field_text(ds, keywords: tuple[str, ...]) -> str:
-    """The text for one field: the first candidate element carrying a value."""
+def _field_text(ds, keywords: tuple[str, ...]) -> tuple[str, str]:
+    """The text for one field, and the stored text it was presented from.
+
+    The first candidate element carrying a value wins. The stored text is
+    returned only when presenting it swapped it for something else.
+    """
     present = False
     for keyword in keywords:
         tag = _tag(keyword)
@@ -92,10 +121,11 @@ def _field_text(ds, keywords: tuple[str, ...]) -> str:
             raw = ds[tag].value
             text = "" if raw is None else str(raw).strip()
         except Exception:               # noqa: BLE001 - any decode failure
-            return UNREADABLE
+            return UNREADABLE, ""
         if text:
-            return _presented(keyword, text)
-    return EMPTY if present else ABSENT
+            shown = _presented(keyword, text)
+            return shown, (text if keyword == "SOPClassUID" and shown != text else "")
+    return (EMPTY if present else ABSENT), ""
 
 
 def header_summary(ds) -> list[SummaryField]:
@@ -104,11 +134,9 @@ def header_summary(ds) -> list[SummaryField]:
     ``None`` yields the same fields with every value absent, which is what the
     strip shows before a file has been opened.
     """
-    return [
-        SummaryField(
-            label=label,
-            value=ABSENT if ds is None else _field_text(ds, keywords),
-            source=_source(keywords),
-        )
-        for label, keywords in _FIELDS
-    ]
+    fields = []
+    for label, keywords in _FIELDS:
+        value, stored = (ABSENT, "") if ds is None else _field_text(ds, keywords)
+        fields.append(SummaryField(label=label, value=value,
+                                   source=_source(keywords), stored=stored))
+    return fields

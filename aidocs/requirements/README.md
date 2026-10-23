@@ -75,6 +75,7 @@ acceptance criteria are the definition of done.
 | [SRS-016](SRS-016-report-file-identity-in-status-bar.md) | Report file identity and size in the status bar | Implemented |
 | [SRS-040](SRS-040-present-header-summary-strip.md) | Present a header summary strip | Implemented |
 | [SRS-041](SRS-041-search-across-the-dataset.md) | Search across the dataset | Implemented |
+| [SRS-069](SRS-069-sop-class-in-header-strip.md) | Show the SOP class in the header strip | Implemented |
 | [SRS-052](SRS-052-tags-panel.md) | Show the tags in a grouped panel beside the image | Implemented |
 | [SRS-053](SRS-053-fold-tags-panel.md) | Fold the tags panel to a rail, or hide it | Implemented |
 | [SRS-054](SRS-054-filter-tags-in-panel.md) | Filter the tags from the panel, and keep the filter across files | Implemented |
@@ -262,6 +263,10 @@ SRS-067 is step 23, layout presets, filed beside the slot layouts
 (SRS-055, SRS-056, SRS-058) under *Application behaviour*.
 SRS-068 is step 24, images and PDFs beside the scans, filed under *Folder
 navigation* with the strip and explorer that list them.
+SRS-069 is the first item of the improvements backlog
+([`../IMPROVEMENTS_TRIAGE.md`](../IMPROVEMENTS_TRIAGE.md), R1, feature idea
+21): the SOP class in the header strip, filed beside SRS-040, which it
+amends.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.
