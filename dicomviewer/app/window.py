@@ -694,6 +694,7 @@ class DicomViewerApp(
         frames = panel.frame_count()
         self.tool_rail.set_applicable(WINDOW, not frames or panel.windowable)
         self.tool_rail.set_applicable(SCROLL, not frames or frames > 1)
+        self.tool_rail.keep_usable()
 
     def _on_tool_command(self, command: str):
         """Rotate, flip, invert or reset the active slot's image."""

@@ -17,7 +17,7 @@ from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.core.paths import DICOM, IMAGE, PDF, file_kind, is_browsable
 from dicomviewer.render.plain import prepare_plain_file, read_image, type_label
 from dicomviewer.render.thumbnail import thumbnail_for_path
-from dicomviewer.ui.image_panel import SCROLL, WINDOW
+from dicomviewer.ui.image_panel import PAN, SCROLL, WINDOW, ZOOM
 from dicomviewer.ui.tool_rail import NOT_HERE
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
@@ -149,6 +149,7 @@ def test_TC_PLAIN_04_a_pdf_opens_page_by_page(qtbot, tmp_path):
     assert a.document.label == "PDF document, 2 pages"
     assert a.tag_tree.topLevelItem(0).text(0) == "A PDF document has no DICOM tags."
     assert not a.export_pdf_action.isEnabled()              # it is already a PDF
+    assert panel._frame_label.text() == "Page 1 / 2"
 
 
 # ── TC-PLAIN-05 ──────────────────────────────────────────────────────────────
@@ -168,6 +169,24 @@ def test_TC_PLAIN_05_the_tool_rail_offers_what_applies(qtbot, tmp_path):
     a.load_file(files["dcm"])
     assert rail[WINDOW].isEnabled() and not rail[SCROLL].isEnabled()
     assert not rail[WINDOW].toolTip().endswith(NOT_HERE)
+
+    # The tool in force is never greyed out: Pan stands in for it, and the
+    # tool chosen comes back once it applies again.
+    rail[WINDOW].trigger()
+    a.load_file(files["png"])
+    assert a.tool_rail.tool == PAN and a.image_panel._tool == PAN
+    a.load_file(files["dcm"])
+    assert a.tool_rail.tool == WINDOW and a.image_panel._tool == WINDOW
+    a.load_file(files["pdf"])
+    rail[SCROLL].trigger()
+    a.load_file(files["dcm"])                               # one frame
+    assert a.tool_rail.tool == PAN and a.image_panel._tool == PAN
+    a.load_file(files["pdf"])
+    assert a.tool_rail.tool == SCROLL
+    rail[ZOOM].trigger()                                    # chosen while it applies
+    a.load_file(files["png"])
+    assert a.tool_rail.tool == ZOOM
+    a.load_file(files["dcm"])
 
     a.set_slot_layout(2)                                    # follows the active slot
     a.activate_slot(a.slots[1])

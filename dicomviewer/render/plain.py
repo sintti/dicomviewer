@@ -93,7 +93,8 @@ def prepare_plain_file(path: str):
         pages = read_pdf(path)
         if not len(pages):
             return PreparedImage(is_color=True, message="PDF contains no renderable pages.")
-        return PreparedImage(frames=pages, is_color=True, is_pdf=True)
+        return PreparedImage(frames=pages, is_color=True, is_pdf=True,
+                             frame_word="Page")
     return PreparedImage(frames=[read_image(path)], is_color=True)
 
 

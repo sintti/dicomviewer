@@ -65,7 +65,7 @@ invert and reset apply to everything.
 |---|---|
 | AC-068-1 | Images and PDFs are listed with DICOM files and previewed in the strip; a PDF by its first page. |
 | AC-068-2 | An image or PDF opens in a slot with no window/level, tags, header, sector analysis or Save; a PDF page by page; the status bar and slot header say what the file is. |
-| AC-068-3 | The tool rail offers window/level only for a greyscale image and scroll only for more than one frame or page. |
+| AC-068-3 | The tool rail offers window/level only for a greyscale image and scroll only for more than one frame or page. A tool that does not apply is never the one in force: Pan stands in for it, and the tool last chosen comes back once it applies again. |
 
 ## Traceability
 
