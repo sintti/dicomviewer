@@ -8,6 +8,7 @@ the server is ``fake_dicomweb.FakeDicomWeb`` on localhost.
 from __future__ import annotations
 
 import socket
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,9 @@ from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox
 from dicomviewer.app import pacs as apppacs
 from dicomviewer.app.window import DicomViewerApp
 from dicomviewer.pacs import servers as servermod
-from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError
+from dicomviewer.pacs.dicomweb import (
+    DicomWebClient, DicomWebError, RedirectRefused, _SameOriginRedirects,
+)
 from dicomviewer.pacs.servers import (
     CREDENTIAL_SERVICE, PacsServer, ServerStore, problem_with,
 )
@@ -73,6 +76,7 @@ def test_TC_PACS_01_rail_button_shows_the_pacs_page(qtbot):
     assert not a.explorer.isVisible() and not a.explorer_button.isChecked()
     assert a.pacs_page.picker.text().startswith("No server")
     assert a.pacs_page.add_button.isVisible()
+    assert not a.pacs_page.test_button.isVisible()      # nothing to test yet
     assert not a.pacs_page.test_button.isEnabled()
 
     a.pacs_button.click()                       # pressed again: the viewer
@@ -274,3 +278,48 @@ def test_TC_PACS_07_no_credential_store_is_said_plainly(qtbot, monkeypatch):
     store = ServerStore(a.settings)
     assert all("pw" != getattr(s, "user") for s in store.servers())
     assert isinstance(store.servers()[0], PacsServer)
+
+
+# ── TC-PACS-08 ───────────────────────────────────────────────────────────────
+
+def _no_proxy(monkeypatch):
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY",
+                 "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_TC_PACS_08_login_not_sent_to_another_origin(monkeypatch):
+    """AC-062-6: a redirect elsewhere is refused before the login travels."""
+    _no_proxy(monkeypatch)
+    with FakeDicomWeb(user="bob", password="right") as fake, FakeDicomWeb() as other:
+        # Within the server: followed, and the login still works there.
+        root = fake.url.replace("/dicom-web", "")
+        fake.redirects["/old/studies"] = f"{fake.url}/studies?limit=1"
+        assert DicomWebClient(f"{root}/old", "bob", "right").test() == "Connected"
+        assert [r[0] for r in fake.requests] == ["/old/studies", "/dicom-web/studies"]
+
+        # Another port, and the same port under another host name: refused.
+        for target in (f"{other.url}/studies?limit=1",
+                       f"{fake.url.replace('127.0.0.1', 'localhost')}/studies"):
+            fake.redirects["/dicom-web/studies"] = target
+            with pytest.raises(DicomWebError) as caught:
+                DicomWebClient(fake.url, "bob", "right").test()
+            assert str(caught.value) == (
+                f"The server sent the request on to {target}. The login is not sent "
+                f"there; if that is the server, use that address instead.")
+        assert other.requests == []
+        assert sum(1 for r in fake.requests if r[0] == "/dicom-web/studies") == 3
+
+    # https down to http on the same host and port: refused too.
+    handler = _SameOriginRedirects()
+    request = urllib.request.Request("https://pacs.example.org/dicom-web/studies",
+                                     headers={"Authorization": "Basic Ym9iOnJpZ2h0"})
+    with pytest.raises(RedirectRefused):
+        handler.redirect_request(request, None, 302, "Found", {},
+                                 "http://pacs.example.org:443/dicom-web/studies")
+    with pytest.raises(RedirectRefused):
+        handler.redirect_request(request, None, 301, "Moved", {},
+                                 "http://pacs.example.org/dicom-web/studies")
+    followed = handler.redirect_request(request, None, 302, "Found", {},
+                                        "https://PACS.example.org:443/dicom-web/v2/studies")
+    assert followed.full_url.endswith("/dicom-web/v2/studies")

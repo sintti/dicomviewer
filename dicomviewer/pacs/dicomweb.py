@@ -15,7 +15,7 @@ import socket
 import ssl
 import urllib.error
 import urllib.request
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from dicomviewer.diagnostics import get_logger
 
@@ -29,6 +29,43 @@ DICOM_JSON = "application/dicom+json"
 
 class DicomWebError(Exception):
     """A request failed; the message says why in words a user can act on."""
+
+
+class RedirectRefused(urllib.error.URLError):
+    """The server sent the request somewhere else; the login must not follow."""
+
+    def __init__(self, target: str):
+        super().__init__(f"redirected to {target}")
+        self.target = target
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, (parts.hostname or "").lower(), port
+
+
+class _SameOriginRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to the same scheme, host and port.
+
+    urllib copies every header, the login among them, to wherever a redirect
+    points; to another host, or from https to http, that hands the password
+    to whoever answers there. Such a redirect is refused, and the user told
+    the address the server pointed to.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _origin(newurl) != _origin(req.full_url):
+            raise RedirectRefused(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    """urllib's usual handlers, proxies and certificate checks included, with
+    redirects kept to the server's own origin."""
+    return urllib.request.build_opener(
+        _SameOriginRedirects(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()))
 
 
 class DicomWebClient:
@@ -55,8 +92,7 @@ class DicomWebClient:
             url += "?" + urlencode(params)
         request = urllib.request.Request(url, headers=self._headers())
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout,
-                                        context=ssl.create_default_context()) as answer:
+            with _opener().open(request, timeout=self.timeout) as answer:
                 if answer.status == 204:
                     return []
                 body = answer.read()
@@ -94,6 +130,9 @@ def describe(error: Exception, timeout: float = TIMEOUT_S) -> str:
         if 500 <= code < 600:
             return f"The server had a problem of its own ({code} {error.reason})."
         return f"The server refused the request ({code} {error.reason})."
+    if isinstance(error, RedirectRefused):
+        return (f"The server sent the request on to {error.target}. The login is not "
+                f"sent there; if that is the server, use that address instead.")
     reason = error.reason if isinstance(error, urllib.error.URLError) else error
     if isinstance(reason, ssl.SSLCertVerificationError):
         return f"The server's certificate could not be verified: {reason.verify_message}."

@@ -3,7 +3,7 @@
 Answers QIDO-RS study searches from a list of DICOM JSON studies, checks HTTP
 Basic credentials when it has them, and can be told to fail in the ways a
 real server does: refuse the login, answer with an error, answer something
-that is not DICOM JSON, or answer too slowly.
+that is not DICOM JSON, answer too slowly, or send the client elsewhere.
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ class FakeDicomWeb:
         #: Answer with this body, as text/html, instead of DICOM JSON.
         self.html: str | None = None
         self.delay_s = 0.0
+        #: Paths answered with 302 Found, sending the client to the URL given.
+        self.redirects: dict[str, str] = {}
         self.requests: list[tuple[str, dict, dict]] = []
         fake = self
 
@@ -39,6 +41,11 @@ class FakeDicomWeb:
                 fake.requests.append((parts.path, parse_qs(parts.query), dict(self.headers)))
                 if fake.delay_s:
                     time.sleep(fake.delay_s)
+                if parts.path in fake.redirects:
+                    self.send_response(302)
+                    self.send_header("Location", fake.redirects[parts.path])
+                    self.send_header("Content-Length", "0")
+                    return self.end_headers()
                 if fake.user:
                     expected = "Basic " + base64.b64encode(
                         f"{fake.user}:{fake.password}".encode()).decode()

@@ -28,7 +28,8 @@ viewer and returns as it was. The page's heading, on `editor-bg` with a
 `border` line under it, says PACS in `ui-title` type, then the server picker
 (`field-bg`, "Name · DICOMweb", a menu of the servers and *Manage servers…*),
 then the last test's result, and a *Test connection* button. With no server
-the page offers *Add a server…*. Search is step 19.
+the page offers *Add a server…*, and *Test connection* is hidden, there
+being nothing to test. Search is step 19.
 
 **The servers dialog.** A list of servers with *Add* and *Remove*, and for
 the one chosen: Name, Address, User name, Password (hidden as typed). What
@@ -47,7 +48,11 @@ act on: 401 (user name or password), 403 (not allowed), 404 (no DICOMweb
 service at this address), 5xx (the server's own problem), an answer that is
 not DICOM JSON (for example a sign-in page), a certificate that cannot be
 verified, a name that cannot be found, nothing answering on the port, no
-answer in time. The system's proxy settings are followed. Standard library
+answer in time. The system's proxy settings are followed. A redirect is
+followed only to the same scheme, host and port: urllib would otherwise send
+the login wherever the server points, to another host or from https down to
+http. Any other redirect is refused, naming the address the server pointed
+to, so the user can enter that address if it is the server. Standard library
 only: no HTTP package is added.
 
 **Passwords.** Kept through `keyring` (macOS Keychain, Windows Credential
@@ -75,10 +80,11 @@ packages.
 | AC-062-3 | The password is kept in the credential store and never in the settings; removing a server removes it; without a store the user is told. |
 | AC-062-4 | The test shows Connected, or Could not connect with a reason a user can act on. |
 | AC-062-5 | The page names the server in use, lets another be picked, and tests it with its kept password. |
+| AC-062-6 | The login is never sent to another origin: a redirect elsewhere is refused and said; one within the server is followed. |
 
 ## Traceability
 
-- Verified by `tests/test_pacs_servers.py`, `TC-PACS-01` … `TC-PACS-07`,
+- Verified by `tests/test_pacs_servers.py`, `TC-PACS-01` … `TC-PACS-08`,
   against `tests/fake_dicomweb.py`; `conftest.memory_keyring` keeps every
   test's passwords in memory.
 - Implemented by `PacsServer`, `ServerStore` and the password functions in

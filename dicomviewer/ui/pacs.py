@@ -112,6 +112,8 @@ class PacsPage(QWidget):
         menu.addAction(manage)
         self.picker.setText(f"{current.name} · {current.kind}  ▾" if current
                             else "No server  ▾")
+        # Nothing to test until a server is chosen.
+        self.test_button.setVisible(current is not None)
         self.test_button.setEnabled(current is not None)
         self.add_button.setVisible(not servers)
         self.empty.setText(

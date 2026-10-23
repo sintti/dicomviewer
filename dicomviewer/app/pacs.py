@@ -44,10 +44,14 @@ class PacsMixin:
             self.set_explorer_shown(False, remember=False)
             self.workspace.setCurrentWidget(self.pacs_page)
             self._show_pacs_servers()
+            # Focus goes to the page, not on to the next rail button, which
+            # would then wear its focus ring as if chosen.
+            self.pacs_page.picker.setFocus()
         else:
             self.workspace.setCurrentWidget(self.viewer_page)
             self.set_explorer_shown(getattr(self, "_explorer_before_pacs", False),
                                     remember=False)
+            self._focus_open_file()
 
     def _show_pacs_servers(self):
         self.pacs_page.show_servers(self.pacs_servers.servers(), self.pacs_servers.current())
