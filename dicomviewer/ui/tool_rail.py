@@ -30,6 +30,8 @@ MOUSE_TOOLS = (
     (PAN, "pan", "Pan", "Drag to move a zoomed image"),
     (SCROLL, "stack", "Scroll", "Drag up or down to step through the frames"),
 )
+#: Added to a tool's hint while it does not apply to the open file.
+NOT_HERE = " (not for this file)"
 #: (command, icon, name, what it does) for each one-off command.
 COMMANDS = (
     ("rotate", "rotate", "Rotate", "Turn the image a quarter turn clockwise"),
@@ -67,11 +69,13 @@ class ToolRail(QWidget):
             action.setCheckable(True)
             action.setToolTip(f"{name}: {hint}")
             action.setData(icon_name)
-            action.triggered.connect(lambda _checked, t=tool: self.tool_chosen.emit(t))
+            action.triggered.connect(lambda _checked, t=tool: self.set_tool(t))
             group.addAction(action)
             self.tool_actions[tool] = action
             layout.addWidget(self._button(action), alignment=Qt.AlignmentFlag.AlignHCenter)
         self.tool_actions[WINDOW].setChecked(True)
+        #: The tool last chosen, pressed again once it applies again.
+        self.chosen = WINDOW
 
         self.separator = QFrame()
         self.separator.setObjectName(themes.TOOL_SEPARATOR)
@@ -98,8 +102,26 @@ class ToolRail(QWidget):
 
     def set_tool(self, tool: str):
         """Press *tool*'s button, as choosing it would, and say so."""
+        self.chosen = tool
+        self._press(tool)
+
+    def _press(self, tool: str):
         self.tool_actions[tool].setChecked(True)
         self.tool_chosen.emit(tool)
+
+    def keep_usable(self):
+        """Press the tool last chosen if it applies to the file, else Pan, so
+        a greyed-out tool is never the one in force."""
+        tool = self.chosen if self.tool_actions[self.chosen].isEnabled() else PAN
+        if tool != self.tool:
+            self._press(tool)
+
+    def set_applicable(self, tool: str, applies: bool):
+        """Offer *tool*, or grey it out where it does nothing for the file."""
+        action = self.tool_actions[tool]
+        action.setEnabled(applies)
+        hint = action.toolTip().removesuffix(NOT_HERE)
+        action.setToolTip(hint if applies else hint + NOT_HERE)
 
     @property
     def side(self) -> str:

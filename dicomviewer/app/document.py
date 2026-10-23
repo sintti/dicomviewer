@@ -29,13 +29,19 @@ class Document(QObject):
         #: Where the file came from, as the slot header and status bar say it:
         #: "Local file", or the PACS server it was retrieved from.
         self.source = ""
+        #: "dicom", or "image" or "pdf" for a file with no dataset (step 24),
+        #: and what such a file is called ("PNG image").
+        self.kind = "dicom"
+        self.label = ""
 
-    def open(self, dataset, path: str, context: dict[str, str], source: str = ""):
+    def open(self, dataset, path: str, context: dict[str, str], source: str = "",
+             kind: str = "dicom", label: str = ""):
         self.dataset = dataset
         self.path = path
         self.modified = False
         self.context = context
         self.source = source
+        self.kind, self.label = kind, label
 
     def close(self):
         self.dataset = None
@@ -43,6 +49,7 @@ class Document(QObject):
         self.modified = False
         self.context = {}
         self.source = ""
+        self.kind, self.label = "dicom", ""
 
     def mark_edited(self, source=None, element=None):
         self.modified = True

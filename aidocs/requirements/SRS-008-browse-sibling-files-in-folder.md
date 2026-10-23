@@ -24,7 +24,7 @@ reviewing a series.
 
 | # | Criterion |
 |---|---|
-| AC-008-1 | Files with a `.dcm` or `.dicom` extension, in any letter case, are included in the list. |
+| AC-008-1 | Files with a `.dcm` or `.dicom` extension, in any letter case, are included in the list; since SRS-068 so are images (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, `.tif`, `.tiff`, `.webp`) and PDFs (`.pdf`). |
 | AC-008-2 | Files with no extension at all are included, because many devices write DICOM without one. |
 | AC-008-3 | Files whose name begins with `.` are excluded. |
 | AC-008-4 | Directories are excluded; only regular files are listed. |

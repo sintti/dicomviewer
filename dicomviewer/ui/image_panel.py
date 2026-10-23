@@ -67,6 +67,7 @@ class DicomImagePanel(QWidget):
         self._raw_frames: list[np.ndarray] = []
         # Appended to "Frame i / n" when a PDF has more pages than are offered.
         self._frames_note = ""
+        self._frame_word = "Frame"
         self._pixmaps: list[QPixmap] = []
         self._current_frame = 0
         self._is_color = False
@@ -199,6 +200,7 @@ class DicomImagePanel(QWidget):
     def clear(self):
         self._raw_frames = []
         self._frames_note = ""
+        self._frame_word = "Frame"
         self._pixmaps = []
         self._current_frame = 0
         self._is_color = False
@@ -216,6 +218,7 @@ class DicomImagePanel(QWidget):
         """Show an image :func:`prepare_image` decoded. UI thread only."""
         self.clear()
         self._is_color = prepared.is_color
+        self._frame_word = prepared.frame_word
         if prepared.message is not None:
             self._image_label.setText(prepared.message)
             return
@@ -252,6 +255,11 @@ class DicomImagePanel(QWidget):
         self._show_frame(0)
 
     # ── Frames as displayed, for export ───────────────────────────────────────
+
+    @property
+    def windowable(self) -> bool:
+        """Whether window/level applies: a greyscale image is shown."""
+        return self.frame_count() > 0 and not self._is_color
 
     def frame_count(self) -> int:
         """How many frames are on offer: zero unless the panel is showing one."""
@@ -312,7 +320,7 @@ class DicomImagePanel(QWidget):
         self._current_frame = max(0, min(index, len(self._pixmaps) - 1))
         n = len(self._pixmaps)
         self._frame_label.setText(
-            f"Frame {self._current_frame + 1} / {n}{self._frames_note}")
+            f"{self._frame_word} {self._current_frame + 1} / {n}{self._frames_note}")
         self._prev_btn.setEnabled(self._current_frame > 0)
         self._next_btn.setEnabled(self._current_frame < n - 1)
         self._update_display()
@@ -580,6 +588,8 @@ class PreparedImage:
     #: Shown in place of an image when it cannot be shown; frames is then empty.
     message: str | None = None
     is_pdf: bool = False
+    #: What the footer calls a frame: "Page" for a PDF opened as a file.
+    frame_word: str = "Frame"
 
 
 def _auto_window_values(frame) -> tuple[float, float]:

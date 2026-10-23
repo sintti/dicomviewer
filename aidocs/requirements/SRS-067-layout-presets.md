@@ -50,7 +50,9 @@ is closed (asking first about unsaved edits), so nothing of another study
 is left beside this one. The status bar names each slot left empty and
 why ("No Perfusion series for slot C in this study: left empty."). If the
 study has none of the preset's types, nothing is opened and the status bar
-says so.
+says so. If a slot's unsaved edits are kept when asked, it and the slots
+after it are left as they were, and the status bar says the preset was
+applied only in part (TC-PLAIN-06).
 
 **Deleting.** *View → Layout → Delete Preset*, or the title bar's menu,
 deletes a preset by name.

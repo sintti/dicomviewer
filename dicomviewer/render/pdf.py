@@ -145,12 +145,15 @@ class PdfPages:
             raise IndexError(index)
         return self.render(index)
 
-    def render(self, index: int) -> np.ndarray:
-        """Draw page *index* (0-based); raises if PDFium cannot."""
+    def render(self, index: int, fit: int | None = None) -> np.ndarray:
+        """Draw page *index* (0-based), its longer side at most *fit* pixels
+        if given; raises if PDFium cannot."""
         with _PDFIUM_LOCK:
             page = self._doc[index]
             try:
                 scale = page_render_scale(*page.get_size())
+                if fit:
+                    scale = min(scale, fit / max(page.get_size()))
                 bitmap = page.render(scale=scale, rev_byteorder=True)   # RGB
                 return np.ascontiguousarray(bitmap.to_numpy()[..., :3]).copy()
             finally:

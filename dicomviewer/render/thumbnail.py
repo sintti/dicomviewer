@@ -12,17 +12,27 @@ import pydicom
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 
+from dicomviewer.core.paths import DICOM, file_kind
 from dicomviewer.render.pixmap import array_to_qimage
+from dicomviewer.render.plain import plain_preview
 from dicomviewer.ui.image_panel import prepare_image
 
 
 def thumbnail_for_path(path: str, size: int, scale: int = 2) -> QImage | None:
-    """The first frame of the DICOM file at *path*, as a *size* square on black.
+    """The first frame of the DICOM file at *path*, as a *size* square on black;
+    for an image, the image, and for a PDF its first page (step 24).
 
     Drawn at ``size * scale`` pixels with that device pixel ratio, so it is
     sharp on a high-density screen. ``None`` when the file cannot be read or
     has no image to show: the strip marks it rather than leave it blank.
     """
+    side = size * scale
+    if file_kind(path) != DICOM:
+        try:
+            image = array_to_qimage(plain_preview(path, side), 0, 1, True)
+        except Exception:
+            return None
+        return _on_black(image, side, scale)
     try:
         ds = pydicom.dcmread(path, force=True)
         prepared = prepare_image(ds)
@@ -35,8 +45,11 @@ def thumbnail_for_path(path: str, size: int, scale: int = 2) -> QImage | None:
         image = array_to_qimage(frame, prepared.wc, prepared.ww, prepared.is_color)
     except Exception:
         return None
+    return _on_black(image, side, scale)
 
-    side = size * scale
+
+def _on_black(image: QImage, side: int, scale: int) -> QImage:
+    """*image* fitted into a *side* square on black."""
     scaled = image.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
                           Qt.TransformationMode.SmoothTransformation)
     square = QImage(side, side, QImage.Format.Format_RGB32)

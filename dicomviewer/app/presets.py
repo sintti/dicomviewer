@@ -149,21 +149,28 @@ class PresetsMixin:
         self.set_pacs_shown(False)
         self.set_slot_layout(preset.count, remember=False)
         targets = self.slots[:preset.count]
+        stopped = None                  # the slot whose unsaved edits were kept
         for slot, path in zip(targets, paths):
             self.activate_slot(slot)
             if path is None:
                 if slot.document.path:
                     if not self._confirm_discard_if_modified():
-                        break       # kept unsaved edits: the rest stay too
+                        stopped = slot  # kept unsaved edits: the rest stay too
+                        break
                     if slot.document.path:
                         self._close_file()
             elif self.load_file(path) == CANCELLED:
+                stopped = slot
                 break
         self.activate_slot(targets[0])
         self._focus_open_file()             # the ring and focus on A's file
         missing = [(slot.letter, kind) for slot, kind, path
                    in zip(targets, preset.kinds, paths) if kind and path is None]
-        if missing:
+        if stopped is not None:
+            self._note(f"Applied the preset “{preset.name}” only in part: slot "
+                       f"{stopped.letter} kept its unsaved changes, and it and the "
+                       "slots after it were left as they were.")
+        elif missing:
             self._note("No " + ", ".join(f"{kind} series for slot {letter}"
                                          for letter, kind in missing)
                        + " in this study: left empty.")

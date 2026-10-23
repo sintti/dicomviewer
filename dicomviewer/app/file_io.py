@@ -5,6 +5,7 @@ widgets and acts as the parent of the modal dialogs it raises, and keeping
 the methods on the window preserves the names the rest of the app calls.
 """
 
+import contextlib
 import os
 import tempfile
 from pathlib import Path
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from dicomviewer.app.background import run_in_background
+from dicomviewer.core.paths import DICOM, IMAGE_EXTS, PDF_EXTS, file_kind
 from dicomviewer.core.values import set_element_value, tag_str
 from dicomviewer.diagnostics import (
     context_summary,
@@ -27,6 +29,7 @@ from dicomviewer.diagnostics import (
     path_for_log,
 )
 from dicomviewer.editing import editing_enabled
+from dicomviewer.render.plain import prepare_plain_file, type_label
 from dicomviewer.ui.image_panel import PreparedImage, prepare_image
 from dicomviewer.ui.tag_edit_dialog import TagEditDialog
 
@@ -39,7 +42,10 @@ def _read_and_prepare(path: str):
     Runs on a worker thread, so it touches no widget. A failure to read
     raises; a failure to decode is returned in place of the image, for the
     image panel's own guard to report, because the tags may still be shown.
+    An image or a PDF (step 24) has no dataset: None in its place.
     """
+    if file_kind(path) != DICOM:
+        return None, prepare_plain_file(path)
     ds = pydicom.dcmread(path, force=True)
     try:
         prepared = prepare_image(ds)
@@ -74,7 +80,9 @@ class FileIoMixin:
     def open_file_dialog(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Open DICOM File", "",
-            "DICOM Files (*.dcm *.DCM *.dicom *.DICOM);;All Files (*)"
+            "DICOM Files (*.dcm *.DCM *.dicom *.DICOM);;"
+            f"Images and PDFs ({' '.join('*' + e for e in sorted(IMAGE_EXTS | PDF_EXTS))});;"
+            "All Files (*)"
         )
         if path:
             self.load_file(path)
@@ -127,6 +135,9 @@ class FileIoMixin:
         # The per-file half of a diagnostics report: what kind of file this is,
         # written how and by what, recorded once here so that a later problem
         # can be read against it and the Recent Problems dialog can carry it.
+        if ds is None:
+            self._open_plain(path, prepared, recent)
+            return OPENED
         self.document.open(ds, path, describe_dataset(ds, path), self._source_of(path))
         log.info("Opened %s", context_summary(self._dataset_context))
         self._show_title()
@@ -146,6 +157,7 @@ class FileIoMixin:
             "sector panel", lambda: self._sector_panel.load_dataset(ds),
             lambda e: self._sector_panel.clear())
         # Show whichever tab is more useful for this file
+        self._right_tabs.setTabVisible(1, True)
         self._right_tabs.setCurrentIndex(1 if has_sector_data else 0)
 
         self._update_export_actions()
@@ -161,7 +173,47 @@ class FileIoMixin:
             self._add_to_recent(path)
         self._scan_folder(path)
         self._focus_open_file()
+        self._show_applicable_tools()
         return OPENED
+
+    def _open_plain(self, path: str, prepared: PreparedImage, recent: bool):
+        """Show an image or a PDF (step 24): in the slot as a scan is, with no
+        tags, header, sector analysis, window/level or Save, none of which it
+        has; the tags panel says so."""
+        label = type_label(path, len(prepared.frames) if prepared.is_pdf else None)
+        context = {"File": path_for_log(path), "Type": label}
+        with contextlib.suppress(OSError):
+            context["Bytes"] = f"{os.path.getsize(path):,}"
+        self.document.open(None, path, context, self._source_of(path),
+                           kind=file_kind(path), label=label)
+        log.info("Opened %s", context_summary(context))
+        self._show_title()
+        self._show_no_tags(f"A {label.split(',')[0]} has no DICOM tags.")
+        self.header_strip.load_dataset(None)
+        self._fill_panel("image panel", lambda: self._show_image(prepared),
+                         lambda e: self.image_panel._show_render_error(
+                             f"Cannot show the file:\n{e}"))
+        self._sector_panel.clear()
+        self._right_tabs.setCurrentIndex(0)
+        self._right_tabs.setTabVisible(1, False)
+        self._update_export_actions()
+        for action in (self.save_action, self.save_as_action):
+            if action is not None:
+                action.setEnabled(False)
+        self.status_bar.clearMessage()
+        self._show_status()
+        if recent and not self.pacs_retrieved.holds(path):
+            self._add_to_recent(path)
+        self._scan_folder(path)
+        self._focus_open_file()
+        self._show_applicable_tools()
+
+    def _show_no_tags(self, text: str):
+        tree = self.tag_tree
+        tree.clear()
+        item = QTreeWidgetItem([text, "", "", ""])
+        item.setForeground(0, tree.palette().mid())
+        tree.invisibleRootItem().addChild(item)
 
     def _show_image(self, prepared: PreparedImage | Exception):
         if isinstance(prepared, Exception):
@@ -237,6 +289,7 @@ class FileIoMixin:
         self.header_strip.load_dataset(None)
         self.image_panel.clear()
         self._sector_panel.clear()
+        self._right_tabs.setTabVisible(1, True)
         self._update_export_actions()       # nothing left to export
         for action in (self.save_action, self.save_as_action):
             if action is not None:
@@ -246,6 +299,7 @@ class FileIoMixin:
         self._folder_index = -1
         self._folder_scan = None
         self._update_nav_state()
+        self._show_applicable_tools()
 
     def _on_edit_requested(self, element, tree_item: QTreeWidgetItem):
         # Belt and braces. In a read-only session the tree does not ask for an
@@ -322,7 +376,7 @@ class FileIoMixin:
     def _show_status(self):
         """Describe the open file in the status bar: where it came from, path,
         size, top-level tags; and that the viewer is not for diagnosis."""
-        if not self.current_file or self._dataset is None:
+        if not self.current_file:
             self.source_label.setText("")
             self.status_label.setText("")
             self.modality_label.setText("")
@@ -330,10 +384,18 @@ class FileIoMixin:
             return
         self.source_label.setText(self.document.source)
         self.notice_label.setVisible(bool(INTENDED_USE_NOTICE))
+        try:
+            file_size = f"{os.path.getsize(self.current_file):,} bytes"
+        except OSError:
+            file_size = "size unknown"
+        if self._dataset is None:               # an image or a PDF
+            self.modality_label.setText("")
+            self.status_label.setText(
+                f"{self.current_file}   |   {file_size}   |   {self.document.label}")
+            return
         self.modality_label.setText(_modality(self._dataset))
-        file_size = os.path.getsize(self.current_file)
         self.status_label.setText(
-            f"{self.current_file}   |   {file_size:,} bytes   |   "
+            f"{self.current_file}   |   {file_size}   |   "
             f"{len(self._dataset)} top-level tags")
 
     def save_file(self):

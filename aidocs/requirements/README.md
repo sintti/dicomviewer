@@ -60,6 +60,7 @@ acceptance criteria are the definition of done.
 | [SRS-051](SRS-051-long-folders-preview-cache.md) | Make previews only in view, keep them, and count n / N on the strip | Implemented |
 | [SRS-057](SRS-057-slot-letters-on-previews.md) | Show on the file strip which file is in which slot | Implemented |
 | [SRS-061](SRS-061-explorer-panel.md) | Browse folders in an explorer panel | Implemented |
+| [SRS-068](SRS-068-images-and-pdfs.md) | Open ordinary images and PDFs beside the scans | Implemented |
 
 ### Tag browsing
 
@@ -259,6 +260,8 @@ SRS-066 is step 22, safety and errors: each file's source, images cut short,
 and the PACS session's end, filed beside SRS-065.
 SRS-067 is step 23, layout presets, filed beside the slot layouts
 (SRS-055, SRS-056, SRS-058) under *Application behaviour*.
+SRS-068 is step 24, images and PDFs beside the scans, filed under *Folder
+navigation* with the strip and explorer that list them.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

@@ -458,9 +458,10 @@ def test_TC_BROW_03_dotfiles_excluded(name):
     assert is_browsable(name) is False
 
 
-@pytest.mark.parametrize("name", ["notes.txt", "preview.png", "archive.zip"])
+@pytest.mark.parametrize("name", ["notes.txt", "report.docx", "archive.zip"])
 def test_TC_BROW_04_unrelated_extensions_excluded(name):
-    """TC-BROW-04 — Unrelated extensions are excluded (AC-008-1 by exclusion)."""
+    """TC-BROW-04 — Unrelated extensions are excluded (AC-008-1 by exclusion).
+    Images and PDFs are listed since SRS-068 (TC-PLAIN-01)."""
     assert is_browsable(name) is False
 
 
