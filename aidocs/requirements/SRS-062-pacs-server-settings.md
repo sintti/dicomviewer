@@ -29,7 +29,7 @@ viewer and returns as it was. The page's heading, on `editor-bg` with a
 (`field-bg`, "Name · DICOMweb", a menu of the servers and *Manage servers…*),
 then the last test's result, and a *Test connection* button. With no server
 the page offers *Add a server…*, and *Test connection* is hidden, there
-being nothing to test. Search is step 19.
+being nothing to test. Search is step 19, SRS-063.
 
 **The servers dialog.** A list of servers with *Add* and *Remove*, and for
 the one chosen: Name, Address, User name, Password (hidden as typed). What

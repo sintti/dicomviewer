@@ -1,39 +1,100 @@
-"""The PACS page and its server settings (redesign step 18).
+"""The PACS page and its server settings (redesign steps 18 and 19).
 
 The activity rail's PACS button puts this page where the viewer was. Its
 heading names the server in use, with a picker to change it or manage the
-list, and says whether the last test connected. The servers dialog adds,
-edits and removes servers and tests one before it is saved: a name, a
-DICOMweb address, a user name and a password, which goes to the system's
-password store rather than the settings. Search arrives in step 19.
+list, and says whether the last test connected. Under it, a search form
+(patient name or ID, accession number, modality, study date), the studies
+found, a page at a time, and the selected study's details beside them. The
+page only shows and asks: the window runs the searches.
+
+The servers dialog adds, edits and removes servers and tests one before it
+is saved: a name, a DICOMweb address, a user name and a password, which goes
+to the system's password store rather than the settings.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, timedelta
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QFont
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QToolButton,
-    QVBoxLayout, QWidget,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QStackedWidget,
+    QToolButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
+from dicomviewer.pacs.query import DATE_FORMAT_HINT, Study, StudyQuery, parse_date_range
 from dicomviewer.pacs.servers import (
-    CredentialError, PacsServer, get_password, normalise_url, problem_with,
+    CredentialError,
+    PacsServer,
+    get_password,
+    normalise_url,
+    problem_with,
 )
+from dicomviewer.platform import monospace_font
 from dicomviewer.ui import theme as themes
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.plain_text import plain_label
 
+#: The study details shown beside the results, in order.
+DETAIL_FIELDS = ("Patient ID", "Birth date", "Sex", "Accession number", "Study date",
+                 "Modalities", "Series", "Images", "Referring physician", "Institution",
+                 "Study UID")
 #: What a test says before it is run, and while it runs.
 NOT_TESTED = "Not tested"
 TESTING = "Testing…"
 
 
+#: The results table's columns: heading, and width (0: takes what is left).
+COLUMNS = (("Patient", 200), ("Patient ID", 120), ("Study date", 110), ("Mod.", 64),
+           ("Description", 0), ("Series", 64), ("Images", 64))
+#: Modalities offered in the search form; the design's, then other common ones.
+MODALITIES = ("CT", "MR", "OPT", "OP", "CR", "DX", "US", "MG", "PT", "NM", "XA")
+#: What the results area says before the first search.
+PROMPT = "Search by patient, accession number, modality or study date."
+NO_MATCH = "No studies match. Try fewer fields or a wider date range."
+STUDY_ROLE = Qt.ItemDataRole.UserRole
+
+
+def _mono() -> QFont:
+    """The fixed-pitch face at the design's 12 px, for IDs, dates and UIDs."""
+    font = monospace_font(12)
+    font.setPixelSize(12)
+    return font
+
+
+def _caption(text: str) -> QLabel:
+    """A small upper-case heading, as the design's "Selected study"."""
+    label = plain_label(text.upper())
+    label.setObjectName(themes.MUTED_TEXT)
+    font = label.font()
+    font.setPixelSize(11)
+    font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 108)
+    label.setFont(font)
+    return label
+
+
 class PacsPage(QWidget):
-    """The PACS page: a heading with the server picker and its state."""
+    """The PACS page: the server heading, the search form, results and details."""
 
     #: The user picked the server with this id from the picker.
     server_chosen = Signal(str)
@@ -41,11 +102,21 @@ class PacsPage(QWidget):
     manage_requested = Signal()
     #: The user asked to test the server in use.
     test_requested = Signal()
+    #: The user asked to search with this StudyQuery.
+    search_requested = Signal(object)
+    #: The user asked for the next page of results.
+    more_requested = Signal()
+    #: The user asked to stop waiting for the search under way.
+    stop_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName(themes.PACS_PAGE)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        #: The studies in the results, in the order shown.
+        self.studies: list[Study] = []
+        self._server_name = ""
+        self._last_query: StudyQuery | None = None
 
         self.head = QFrame()
         self.head.setObjectName(themes.PACS_HEAD)
@@ -72,7 +143,7 @@ class PacsPage(QWidget):
         self.test_button.clicked.connect(self.test_requested)
         head.addWidget(self.test_button)
 
-        # Said in place of the search, which step 19 puts here.
+        # With no server: say what the page is for, and offer to add one.
         self.empty = plain_label()
         self.empty.setObjectName(themes.MUTED_TEXT)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -80,19 +151,214 @@ class PacsPage(QWidget):
         self.add_button = QPushButton("Add a server…")
         self.add_button.setDefault(True)          # filled: the one thing to do
         self.add_button.clicked.connect(self.manage_requested)
-        body = QVBoxLayout()
-        body.addStretch(1)
-        body.addWidget(self.empty)
-        body.addSpacing(12)
-        body.addWidget(self.add_button, alignment=Qt.AlignmentFlag.AlignHCenter)
-        body.addStretch(2)
+        self.no_server = QWidget()
+        no_server = QVBoxLayout(self.no_server)
+        no_server.addStretch(1)
+        no_server.addWidget(self.empty)
+        no_server.addSpacing(12)
+        no_server.addWidget(self.add_button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        no_server.addStretch(2)
+
+        self.browser = QWidget()
+        browser = QHBoxLayout(self.browser)
+        browser.setContentsMargins(0, 0, 0, 0)
+        browser.setSpacing(0)
+        section = QVBoxLayout()
+        section.setContentsMargins(0, 0, 0, 0)
+        section.setSpacing(0)
+        section.addWidget(self._build_form())
+        section.addWidget(self._build_results(), stretch=1)
+        browser.addLayout(section, stretch=1)
+        browser.addWidget(self._build_details())
+
+        self.body = QStackedWidget()
+        self.body.addWidget(self.no_server)
+        self.body.addWidget(self.browser)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.head)
-        layout.addLayout(body, stretch=1)
+        layout.addWidget(self.body, stretch=1)
         self.show_servers([], None)
+
+    # ── Building ─────────────────────────────────────────────────────────────
+
+    def _build_form(self) -> QFrame:
+        form = QFrame()
+        form.setObjectName(themes.PACS_FORM)
+        grid = QGridLayout(form)
+        grid.setContentsMargins(20, 14, 20, 14)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(4)
+        self.patient = QLineEdit()
+        self.patient.setPlaceholderText("SMITH* or an ID")
+        self.accession = QLineEdit()
+        self.accession.setPlaceholderText("Any")
+        self.modality = QComboBox()
+        self.modality.addItem("Any", "")
+        for code in MODALITIES:
+            self.modality.addItem(code, code)
+        self.dates = QLineEdit()
+        today = date.today()
+        self.dates.setPlaceholderText(
+            f"Any, or {(today - timedelta(days=21)).isoformat()} – {today.isoformat()}")
+        self.dates.setToolTip(DATE_FORMAT_HINT)
+        fields = ((self.patient, "Patient name or ID"), (self.accession, "Accession number"),
+                  (self.modality, "Modality"), (self.dates, "Study date"))
+        for column, (field, name) in enumerate(fields):
+            label = plain_label(name)
+            label.setObjectName(themes.PACS_FIELD_LABEL)
+            label.setBuddy(field)
+            field.setAccessibleName(name)
+            field.setFixedHeight(28)
+            grid.addWidget(label, 0, column)
+            grid.addWidget(field, 1, column)
+            grid.setColumnStretch(column, 1)
+            if isinstance(field, QLineEdit):
+                field.returnPressed.connect(self.search)
+        self.search_button = QPushButton("Search")
+        self.search_button.setDefault(True)        # filled, as the design's
+        self.search_button.setFixedHeight(28)
+        self.search_button.clicked.connect(self.search)
+        self.clear_button = QPushButton("Clear")
+        self.clear_button.setFixedHeight(28)
+        self.clear_button.clicked.connect(self.clear)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        buttons.addWidget(self.search_button)
+        buttons.addWidget(self.clear_button)
+        grid.addLayout(buttons, 1, len(fields))
+        # What is wrong with the form, said under it.
+        self.form_problem = plain_label()
+        self.form_problem.setAccessibleName("Problem")
+        self.form_problem.setWordWrap(True)
+        self.form_problem.hide()
+        grid.addWidget(self.form_problem, 2, 0, 1, len(fields) + 1)
+        return form
+
+    def _build_results(self) -> QWidget:
+        self.results = QTreeWidget()
+        self.results.setObjectName(themes.PACS_RESULTS)
+        self.results.setAccessibleName("Studies")
+        self.results.setRootIsDecorated(False)
+        self.results.setUniformRowHeights(True)
+        self.results.setAllColumnsShowFocus(True)
+        self.results.setColumnCount(len(COLUMNS))
+        self.results.setHeaderLabels([name.upper() for name, _ in COLUMNS])
+        header = self.results.header()
+        header.setStretchLastSection(False)
+        header.setSectionsMovable(False)
+        font = header.font()
+        font.setPixelSize(11)
+        font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 106)
+        header.setFont(font)
+        for column, (_name, width) in enumerate(COLUMNS):
+            if width:
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+                self.results.setColumnWidth(column, width)
+            else:
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        for column in (5, 6):
+            self.results.headerItem().setTextAlignment(
+                column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.results.currentItemChanged.connect(self._on_current)
+
+        self.footer = QFrame()
+        self.footer.setObjectName(themes.PACS_FOOTER)
+        footer = QHBoxLayout(self.footer)
+        footer.setContentsMargins(20, 8, 20, 8)
+        self.count = plain_label()
+        self.count.setObjectName(themes.MUTED_TEXT)
+        self.count.setAccessibleName("Studies found")
+        self.count.setWordWrap(True)
+        footer.addWidget(self.count, stretch=1)
+        self.more_button = QPushButton("Load more")
+        self.more_button.clicked.connect(self.more_requested)
+        footer.addWidget(self.more_button)
+
+        table = QWidget()
+        table_layout = QVBoxLayout(table)
+        table_layout.setContentsMargins(0, 0, 0, 0)
+        table_layout.setSpacing(0)
+        table_layout.addWidget(self.results, stretch=1)
+        table_layout.addWidget(self.footer)
+
+        # Said in place of the table: before a search, while one runs, when
+        # nothing matched, when it failed.
+        self.message = plain_label(PROMPT)
+        self.message.setObjectName(themes.MUTED_TEXT)
+        self.message.setAccessibleName("Search state")
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.message.setWordWrap(True)
+        self.message_button = QPushButton()
+        self.message_button.clicked.connect(self._on_message_button)
+        self.message_button.hide()
+        message = QWidget()
+        message_layout = QVBoxLayout(message)
+        message_layout.setContentsMargins(40, 0, 40, 0)
+        message_layout.addStretch(1)
+        message_layout.addWidget(self.message)
+        message_layout.addSpacing(12)
+        message_layout.addWidget(self.message_button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        message_layout.addStretch(2)
+
+        self.results_stack = QStackedWidget()
+        self.results_stack.addWidget(message)
+        self.results_stack.addWidget(table)
+        return self.results_stack
+
+    def _build_details(self) -> QFrame:
+        self.details = QFrame()
+        self.details.setObjectName(themes.PACS_DETAILS)
+        self.details.setAccessibleName("Selected study")
+        self.details.setFixedWidth(320)
+        layout = QVBoxLayout(self.details)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        top = QFrame()
+        top.setObjectName(themes.PACS_DETAILS_HEAD)
+        top_layout = QVBoxLayout(top)
+        top_layout.setContentsMargins(16, 16, 16, 16)
+        top_layout.setSpacing(2)
+        top_layout.addWidget(_caption("Selected study"))
+        top_layout.addSpacing(4)
+        self.detail_title = plain_label()
+        self.detail_title.setObjectName(themes.PACS_DETAIL_TITLE)
+        self.detail_title.setWordWrap(True)
+        top_layout.addWidget(self.detail_title)
+        self.detail_meta = plain_label()
+        self.detail_meta.setObjectName(themes.MUTED_TEXT)
+        self.detail_meta.setWordWrap(True)
+        top_layout.addWidget(self.detail_meta)
+        layout.addWidget(top)
+
+        self.detail_fields: dict[str, QLabel] = {}
+        fields = QWidget()
+        form = QFormLayout(fields)
+        form.setContentsMargins(16, 12, 16, 12)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(6)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        mono = _mono()
+        for name in DETAIL_FIELDS:
+            value = plain_label()
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            value.setAccessibleName(name)
+            if name in ("Patient ID", "Accession number", "Study UID"):
+                value.setFont(mono)
+            label = plain_label(name)
+            label.setObjectName(themes.MUTED_TEXT)
+            form.addRow(label, value)
+            self.detail_fields[name] = value
+        self.detail_body = fields
+        layout.addWidget(fields)
+        layout.addStretch(1)
+        self.show_study(None)
+        return self.details
+
+    # ── Servers ──────────────────────────────────────────────────────────────
 
     def show_servers(self, servers: list[PacsServer], current: PacsServer | None):
         """List *servers* in the picker, with *current* named on it."""
@@ -112,19 +378,197 @@ class PacsPage(QWidget):
         menu.addAction(manage)
         self.picker.setText(f"{current.name} · {current.kind}  ▾" if current
                             else "No server  ▾")
-        # Nothing to test until a server is chosen.
+        self._server_name = current.name if current else ""
+        # Nothing to test, or search, until a server is chosen.
         self.test_button.setVisible(current is not None)
         self.test_button.setEnabled(current is not None)
         self.add_button.setVisible(not servers)
         self.empty.setText(
-            "Search for studies on this server comes next." if current else
+            "Choose a server to search." if servers else
             "Add a PACS server to search its studies. The viewer talks to it "
             "over DICOMweb.")
+        self.body.setCurrentWidget(self.browser if current else self.no_server)
 
     def show_state(self, text: str):
         """Say how the server in use answered: connected, or why not."""
         self.state.setText(f"●  {text}" if text else "")
         self.state.setToolTip(text)
+
+    # ── The search ───────────────────────────────────────────────────────────
+
+    def query(self) -> StudyQuery:
+        """The form as a StudyQuery; raises ValueError for a date it cannot read."""
+        first, last = parse_date_range(self.dates.text())
+        return StudyQuery(patient=self.patient.text().strip(),
+                          accession=self.accession.text().strip(),
+                          modality=self.modality.currentData() or "",
+                          first_day=first, last_day=last)
+
+    def search(self):
+        """Ask for a search with what the form says, or say what is wrong with it."""
+        try:
+            query = self.query()
+        except ValueError as e:
+            self.form_problem.setText(str(e))
+            self.form_problem.show()
+            self.dates.setFocus()
+            return
+        too_wide = query.problem()
+        if too_wide:
+            self.form_problem.setText(too_wide)
+            self.form_problem.show()
+            self.patient.setFocus()
+            return
+        self.form_problem.hide()
+        self._last_query = query
+        self.search_requested.emit(query)
+
+    def clear(self):
+        """Empty the form and the results."""
+        for field in (self.patient, self.accession, self.dates):
+            field.clear()
+        self.modality.setCurrentIndex(0)
+        self.form_problem.hide()
+        self._last_query = None
+        self.clear_results()
+        self.patient.setFocus()
+
+    def clear_results(self):
+        """Back to before the first search."""
+        self.studies = []
+        self.results.clear()
+        self.show_study(None)
+        self._say(PROMPT)
+
+    def _say(self, text: str, button: str = ""):
+        self.message.setText(text)
+        self.message_button.setText(button)
+        self.message_button.setVisible(bool(button))
+        self.results_stack.setCurrentIndex(0)
+
+    def _on_message_button(self):
+        if self.message_button.text() == "Stop":
+            self.stop_requested.emit()
+        elif self._last_query is not None:
+            self.search_requested.emit(self._last_query)
+
+    @property
+    def message_text(self) -> str:
+        """What the results area says, or "" while it shows the table."""
+        return self.message.text() if self.results_stack.currentIndex() == 0 else ""
+
+    def show_searching(self, more: bool = False):
+        """A search, or the next page of one, has been asked for."""
+        if more:
+            self.more_button.setEnabled(False)
+            self.more_button.setText("Loading…")
+            return
+        self.studies = []
+        self.results.clear()
+        self.show_study(None)
+        self._say(f"Searching {self._server_name}…", "Stop")
+
+    def show_slow(self, more: bool = False):
+        """The server is taking a while; say so, and that the user may stop."""
+        name = self._server_name
+        if more:
+            self.count.setText(f"{self._found()} Still waiting for {name}…")
+            return
+        self._say(f"Still waiting for {name}. A wide search can take a while on "
+                  f"a busy server; you can stop and narrow it.", "Stop")
+
+    def show_stopped(self, more: bool = False):
+        if more:
+            self._show_footer(more=True)
+        else:
+            self._say("Search stopped.", "Search again")
+
+    def show_error(self, reason: str, more: bool = False):
+        """The search failed for *reason*."""
+        if more:
+            self._show_footer(more=True)
+            self.count.setText(f"{self._found()} Could not load more. {reason}")
+            self.more_button.setText("Try again")
+            return
+        self._say(f"Could not search. {reason}", "Try again")
+
+    def show_studies(self, studies: list[Study], has_more: bool, more: bool = False):
+        """Add *studies* to the results, after those shown if *more*."""
+        if not more:
+            self.studies = []
+            self.results.clear()
+        self.studies.extend(studies)
+        mono = _mono()
+        for study in studies:
+            item = QTreeWidgetItem([
+                study.patient, study.patient_id, study.date, study.modality,
+                study.description,
+                "" if study.series is None else str(study.series),
+                "" if study.images is None else str(study.images)])
+            item.setData(0, STUDY_ROLE, study)
+            for column in (1, 2):
+                item.setFont(column, mono)
+            bold = item.font(3)
+            bold.setWeight(QFont.Weight.DemiBold)
+            item.setFont(3, bold)
+            for column in (5, 6):
+                item.setTextAlignment(
+                    column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            item.setToolTip(4, study.description)
+            self.results.addTopLevelItem(item)
+        if not self.studies:
+            self._say(NO_MATCH)
+            return
+        self.results_stack.setCurrentIndex(1)
+        self._show_footer(has_more)
+        if not more:
+            self.results.setCurrentItem(self.results.topLevelItem(0))
+
+    def _found(self) -> str:
+        n = len(self.studies)
+        return f"{n} {'study' if n == 1 else 'studies'} found."
+
+    def _show_footer(self, more: bool):
+        self.count.setText(self._found() + (" More on the server." if more else ""))
+        self.more_button.setText("Load more")
+        self.more_button.setEnabled(True)
+        self.more_button.setVisible(more)
+
+    # ── The selected study ───────────────────────────────────────────────────
+
+    def _on_current(self, item, _previous=None):
+        self.show_study(item.data(0, STUDY_ROLE) if item is not None else None)
+
+    @property
+    def selected(self) -> Study | None:
+        item = self.results.currentItem()
+        return item.data(0, STUDY_ROLE) if item is not None else None
+
+    def show_study(self, study: Study | None):
+        """Show *study*'s details beside the results, or say to pick one."""
+        self.detail_body.setVisible(study is not None)
+        if study is None:
+            self.detail_title.setText("")
+            self.detail_meta.setText("Select a study to see its details.")
+            return
+        self.detail_title.setText(study.description or "Study without a description")
+        self.detail_meta.setText(" · ".join(
+            part for part in (study.patient, study.date, study.modality) if part))
+        values = {
+            "Patient ID": study.patient_id,
+            "Birth date": study.birth_date,
+            "Sex": study.sex,
+            "Accession number": study.accession,
+            "Study date": " ".join(p for p in (study.date, study.time) if p),
+            "Modalities": study.modality,
+            "Series": "" if study.series is None else str(study.series),
+            "Images": "" if study.images is None else str(study.images),
+            "Referring physician": study.referring,
+            "Institution": study.institution,
+            "Study UID": study.uid,
+        }
+        for name, label in self.detail_fields.items():
+            label.setText(values.get(name) or "—")
 
 
 class PacsServersDialog(QDialog):

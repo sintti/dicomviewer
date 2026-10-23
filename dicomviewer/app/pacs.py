@@ -1,12 +1,25 @@
-"""The window's PACS side: the page, the servers, and testing them (step 18)."""
+"""The window's PACS side: the page, the servers, testing them (step 18) and
+searching them (step 19).
 
+A search runs on a thread of its own while the page stays usable: it says
+the search is under way, and after a few seconds that the server is slow,
+with a Stop button. A search the user stopped, or replaced with another,
+still finishes on its thread, and its answer is dropped.
+"""
+
+import threading
+
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QDialog, QMessageBox
 
 from dicomviewer.app.background import run_in_background
 from dicomviewer.diagnostics import get_logger
-from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError
+from dicomviewer.pacs.dicomweb import DicomWebClient, DicomWebError, StudySearch
 from dicomviewer.pacs.servers import (
-    CredentialError, delete_password, get_password, set_password,
+    CredentialError,
+    delete_password,
+    get_password,
+    set_password,
 )
 from dicomviewer.ui.pacs import PacsServersDialog
 
@@ -19,11 +32,42 @@ def connect(parent, server, password: str) -> str:
     return run_in_background(parent, f"Connecting to {server.name}…", client.test)
 
 
+class _Answers(QObject):
+    """Carries a search thread's answer back to the UI thread."""
+
+    #: The search's number, the studies found, and the error if it failed.
+    page = Signal(int, object, object)
+
+
 class PacsMixin:
-    """Switching to the PACS page, and the servers it works with."""
+    """Switching to the PACS page, the servers it works with, and searching."""
 
     #: Replaced in tests, which have no server to reach.
     pacs_connect = staticmethod(connect)
+    #: Studies asked for at a time, for each patient key.
+    PACS_PAGE_SIZE = 50
+    #: How long a search runs before the page says the server is slow.
+    PACS_SLOW_AFTER_MS = 2000
+
+    def _init_pacs_search(self):
+        self._pacs_search: StudySearch | None = None
+        self._pacs_number = 0               # the search, or page, waited for
+        self._pacs_more = False             # whether that is a further page
+        self._pacs_waiting = False
+        self._pacs_answers = _Answers(self)
+        self._pacs_answers.page.connect(self._on_pacs_page)
+        self._pacs_slow = QTimer(self)
+        self._pacs_slow.setSingleShot(True)
+        self._pacs_slow.timeout.connect(
+            lambda: self.pacs_page.show_slow(more=self._pacs_more))
+        self.pacs_page.search_requested.connect(self.search_pacs)
+        self.pacs_page.more_requested.connect(self.load_more_pacs)
+        self.pacs_page.stop_requested.connect(self.stop_pacs_search)
+
+    @property
+    def pacs_searching(self) -> bool:
+        """Whether a search, or a further page, is being waited for."""
+        return self._pacs_waiting
 
     @property
     def pacs_shown(self) -> bool:
@@ -45,8 +89,10 @@ class PacsMixin:
             self.workspace.setCurrentWidget(self.pacs_page)
             self._show_pacs_servers()
             # Focus goes to the page, not on to the next rail button, which
-            # would then wear its focus ring as if chosen.
-            self.pacs_page.picker.setFocus()
+            # would then wear its focus ring as if chosen: to the search when
+            # there is a server to search.
+            page = self.pacs_page
+            (page.patient if self.pacs_servers.current() else page.picker).setFocus()
         else:
             self.workspace.setCurrentWidget(self.viewer_page)
             self.set_explorer_shown(getattr(self, "_explorer_before_pacs", False),
@@ -57,9 +103,13 @@ class PacsMixin:
         self.pacs_page.show_servers(self.pacs_servers.servers(), self.pacs_servers.current())
 
     def choose_pacs_server(self, server_id: str):
+        changed = (self.pacs_servers.current() is None
+                   or self.pacs_servers.current().id != server_id)
         self.pacs_servers.set_current(server_id)
         self._show_pacs_servers()
         self.pacs_page.show_state("")
+        if changed:
+            self._forget_pacs_search()
 
     def manage_pacs_servers(self) -> bool:
         """Open the servers dialog; keep what it saved. True if saved."""
@@ -92,6 +142,7 @@ class PacsMixin:
         after = store.current()
         if before is None or after is None or before != after:
             self.pacs_page.show_state("")
+            self._forget_pacs_search()
         return True
 
     def test_pacs_server(self) -> bool:
@@ -106,3 +157,86 @@ class PacsMixin:
             return False
         self.pacs_page.show_state(said)
         return True
+
+    # ── Searching ────────────────────────────────────────────────────────────
+
+    def search_pacs(self, query) -> bool:
+        """Start searching the server in use for *query*. False if it cannot."""
+        server = self.pacs_servers.current()
+        if server is None:
+            return False
+        try:
+            password = get_password(server.id)
+        except CredentialError as e:
+            self.pacs_page.show_error(str(e))
+            return False
+        client = DicomWebClient(server.url, server.user, password)
+        self._pacs_search = StudySearch(client, query, self.PACS_PAGE_SIZE)
+        self._run_pacs_page(more=False)
+        return True
+
+    def load_more_pacs(self) -> bool:
+        """Ask for the next page of the search shown. False if there is none."""
+        search = self._pacs_search
+        if search is None or not search.has_more or self._pacs_waiting:
+            return False
+        self._run_pacs_page(more=True)
+        return True
+
+    def stop_pacs_search(self):
+        """Stop waiting: the answer, when it comes, is dropped."""
+        if not self._pacs_waiting:
+            return
+        self._pacs_number += 1
+        self._pacs_waiting = False
+        self._pacs_slow.stop()
+        self.pacs_page.show_stopped(more=self._pacs_more)
+
+    def _forget_pacs_search(self):
+        """Another server: what was found on the last one goes."""
+        self._pacs_number += 1
+        self._pacs_waiting = False
+        self._pacs_slow.stop()
+        self._pacs_search = None
+        self.pacs_page.clear_results()
+
+    def _run_pacs_page(self, more: bool):
+        self._pacs_number += 1
+        number, search, answers = self._pacs_number, self._pacs_search, self._pacs_answers
+        self._pacs_more = more
+        self._pacs_waiting = True
+        self.pacs_page.show_searching(more=more)
+        self._pacs_slow.start(self.PACS_SLOW_AFTER_MS)
+
+        def work():
+            try:
+                found, error = search.fetch(), None     # changes nothing
+            except Exception as e:      # said on the page, not raised on a thread
+                found, error = None, e
+            try:
+                answers.page.emit(number, found, error)
+            except RuntimeError:        # the window closed while it ran
+                pass
+
+        threading.Thread(target=work, name="PACS search", daemon=True).start()
+
+    def _on_pacs_page(self, number: int, found, error):
+        if number != self._pacs_number:
+            return                      # stopped, or replaced by a newer one
+        self._pacs_waiting = False
+        self._pacs_slow.stop()
+        more = self._pacs_more
+        if error is not None:
+            if isinstance(error, DicomWebError):
+                reason = str(error)
+            else:
+                log.exception("PACS search failed", exc_info=error)
+                reason = f"Something went wrong ({type(error).__name__})."
+            self.pacs_page.show_error(reason, more=more)
+            self.pacs_page.show_state("Search failed")
+            return
+        # Only the answer waited for moves the search on; a stopped one is
+        # dropped above, and its page is asked for again.
+        studies = self._pacs_search.commit(found)
+        self.pacs_page.show_studies(studies, self._pacs_search.has_more, more=more)
+        self.pacs_page.show_state("Connected")
