@@ -138,6 +138,18 @@ def test_TC_TEX_03c_binary_is_described_not_dumped():
     assert by_tag["(7FE0,0010)"][4] == "[Pixel Data: 128 bytes]"
 
 
+def test_TC_TEX_03d_a_person_name_is_one_value():
+    """AC-070-2 — a PN is written whole; several names are joined by \\."""
+    ds = ds_min()
+    ds.PatientName = "Virtanen^Matti"
+    ds.ReferringPhysicianName = "Äyräpää^Ölli"
+    ds.OtherPatientNames = ["Doe^John", "Roe^Jane"]
+    by_tag = {r[1]: r[4] for r in _rows(tags_csv(ds).data)[1:]}
+    assert by_tag["(0010,0010)"] == "Virtanen^Matti"
+    assert by_tag["(0008,0090)"] == "Äyräpää^Ölli"
+    assert by_tag["(0010,1001)"] == "Doe^John\\Roe^Jane"
+
+
 # ── TC-TEX-04 ────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("value, written", [
@@ -146,6 +158,8 @@ def test_TC_TEX_03c_binary_is_described_not_dumped():
     ("@SUM(A1)", "'@SUM(A1)"),
     ("-cmd", "'-cmd"),
     ("-1.5", "-1.5"),
+    ("-1.5\\2\\3", "-1.5\\2\\3"),
+    ("-1.5\\=cmd", "'-1.5\\=cmd"),
     ("Doe^John", "Doe^John"),
 ])
 def test_TC_TEX_04_a_value_a_spreadsheet_would_run_is_written_as_text(

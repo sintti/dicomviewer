@@ -4,7 +4,7 @@ The rules in ``dicomviewer.core.validate``, the runs on load and after an
 edit, the log line and the diagnostics section. The panel is SRS-046's
 AC-046-10 to 14 and comes with the improvements backlog's R7.
 
-TC-VAL-01 .. TC-VAL-14.
+TC-VAL-01 .. TC-VAL-15.
 """
 
 from __future__ import annotations
@@ -576,3 +576,21 @@ def test_TC_VAL_14c_pydicom_sample_files(name, expected):
     found = [f for f in validate(pydicom.dcmread(path, force=True)).findings
              if f.rule.startswith("PIX")]
     assert [f.rule for f in found] == expected
+
+
+# ── TC-VAL-15 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("stored", ["file", "memory"])
+def test_TC_VAL_15_a_person_name_is_checked_as_one_value(tmp_path, lenient, stored):
+    """SRS-046 VAL-LEN — a PN's component groups are measured whole."""
+    ds = _grey()
+    ds.PatientName = "Virtanen^Matti"
+    ds.OtherPatientNames = ["Äyräpää^Ölli", "Doe^John"]
+    read = reread(ds, tmp_path) if stored == "file" else ds
+    assert validate(read).findings == []
+
+    ds = _grey()
+    ds.PatientName = "V" * 70 + "^Matti"
+    read = reread(ds, tmp_path) if stored == "file" else ds
+    result = validate(read)
+    assert [(f.rule, f.location) for f in result.findings] == [("VAL-LEN", "(0010,0010)")]

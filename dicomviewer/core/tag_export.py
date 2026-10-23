@@ -18,6 +18,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pydicom.multival import MultiValue
 from pydicom.tag import Tag
 
 from dicomviewer.core.values import BINARY_VRS, NA_VALUE, format_value, tag_str
@@ -113,10 +114,13 @@ def _cell(text: str) -> str:
 
 
 def _is_negative_number(text: str) -> bool:
+    """Whether *text* is a number, or numbers joined by ``\\``, led by a minus:
+    ``-1.5`` or an Image Position Patient of ``-1.5\\2\\3``."""
     if not text.startswith("-"):
         return False
     try:
-        float(text)
+        for part in text.split("\\"):
+            float(part)
     except ValueError:
         return False
     return True
@@ -132,7 +136,9 @@ def _value_text(element) -> str:
         value = element.value
         if value is None:
             return ""
-        if not isinstance(value, (str, bytes)) and hasattr(value, "__iter__"):
+        # Only a MultiValue holds several values: a PersonName is iterable
+        # too, character by character, and is one value.
+        if isinstance(value, (MultiValue, list, tuple)):
             return "\\".join(str(v) for v in value)
         return str(value)
     except Exception:                   # noqa: BLE001 - SRS-013
