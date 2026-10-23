@@ -79,3 +79,4 @@ note on step 13, SRS-058).
   window's edge.
 - Amended by [SRS-071](SRS-071-voi-lut-and-actual-size.md): from actual size the zoom range takes in the zoom the image is at.
 - Amended by [SRS-074](SRS-074-bottom-panel.md): the rail stands beside the slots and the bottom panel together, reaching the status bar.
+- Amended by [SRS-077](SRS-077-pixel-probe-and-window-presets.md): a right-click on the Window/Level tool, or holding it down, opens the window presets.

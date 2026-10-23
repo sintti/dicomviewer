@@ -44,6 +44,7 @@ from dicomviewer.app.problems import ProblemsMixin
 from dicomviewer.app.recent import RecentFilesMixin
 from dicomviewer.app.session import SessionMixin
 from dicomviewer.app.settings import SettingsMixin
+from dicomviewer.app.viewing import ViewingMixin
 from dicomviewer.app import settings_store
 from dicomviewer.app.slot import SLOT_LETTERS, Slot, SlotGrid
 from dicomviewer.diagnostics import get_logger
@@ -64,7 +65,7 @@ from dicomviewer.ui.header_strip import HeaderSummaryStrip
 from dicomviewer.ui.image_panel import SCROLL, WINDOW
 from dicomviewer.ui.icons import icon
 from dicomviewer.ui.pacs import PacsPage
-from dicomviewer.ui.plain_text import plain_label
+from dicomviewer.ui.plain_text import ElidedLabel, plain_label
 from dicomviewer.ui.problems_dialog import ProblemsDialog
 from dicomviewer.ui.tags_panel import HIDDEN, TAGS_PANEL_MIN_WIDTH
 from dicomviewer.ui.tool_rail import ToolRail
@@ -101,7 +102,7 @@ EXPLORER_SHOWN_SETTING = settings_store.EXPLORER_SHOWN.key
 
 class DicomViewerApp(
     FileIoMixin, ExportMixin, FolderNavMixin, RecentFilesMixin, SessionMixin,
-    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, QMainWindow,
+    PacsMixin, PresetsMixin, ProblemsMixin, SettingsMixin, ViewingMixin, QMainWindow,
 ):
     # Kept as a class attribute because the window and its mixins title
     # themselves from it; the string itself lives with the version constant.
@@ -407,8 +408,10 @@ class DicomViewerApp(
         self.source_label = plain_label()
         self.source_label.setAccessibleName("Source")
         self.status_bar.addWidget(self.source_label)
-        self.status_label = plain_label()
-        self.status_bar.addWidget(self.status_label)
+        # The path and size: what gives way when the bar is short of room,
+        # cut in the middle, so the items at its right keep their width.
+        self.status_label = ElidedLabel()
+        self.status_bar.addWidget(self.status_label, 1)
         # The modality, read from the file, beside the file it belongs to.
         self.modality_label = plain_label()
         self.modality_label.setToolTip("Modality (0008,0060)")
@@ -421,6 +424,8 @@ class DicomViewerApp(
         self._show_mode()
         self.notice_label = plain_label(INTENDED_USE_NOTICE)
         self.notice_label.hide()
+        # The pixel under the pointer, left of the counts (D4).
+        self.status_bar.addPermanentWidget(self._setup_probe_label())
         # The open file's error and warning counts, which open Problems (D1).
         self.status_bar.addPermanentWidget(self.problem_counts)
         self.status_bar.addPermanentWidget(self.notice_label)
@@ -458,6 +463,8 @@ class DicomViewerApp(
         # Its findings' counts: that slot, on Problems (D1).
         slot.header.problems_clicked.connect(self.show_problems)
         slot.tags_panel.restore_filter_requested.connect(self._restore_filter)
+        # The pixel probe and the window presets (D4).
+        self._wire_slot_viewing(slot)
 
     # ── Slots ─────────────────────────────────────────────────────────────────
 
@@ -874,6 +881,8 @@ class DicomViewerApp(
         self.actual_size_action.triggered.connect(
             lambda: self.image_panel.show_actual_size())
         view_menu.addAction(self.actual_size_action)
+        # The pixel probe and the active slot's window presets (D4).
+        self._setup_viewing_menu(view_menu)
 
         view_menu.addSeparator()
         # The title bar's toggles, also here for anyone who looks for them.

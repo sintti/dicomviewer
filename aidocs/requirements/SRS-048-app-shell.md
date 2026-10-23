@@ -56,6 +56,7 @@ as before.
 - Every test of a menu or the toolbar goes through `DicomViewerApp.menuBar()`,
   which returns the title bar's menus on every platform.
 - Amended by [SRS-074](SRS-074-bottom-panel.md): another region, the bottom panel (the design's region 9), sits between the workspace and the status bar; the status bar gains the error and warning counts of [SRS-046](SRS-046-validate-the-open-file.md), before the intended-use notice.
+- Amended by [SRS-077](SRS-077-pixel-probe-and-window-presets.md): the pixel probe stands left of the counts, and the open file's path and size are cut in the middle when the bar is short of room, whole in their tooltip, so the items right of them keep their width.
 
 ## Notes
 

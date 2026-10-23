@@ -61,6 +61,10 @@ class SettingsMixin:
             self._update_recent_menu()
         elif key in (ss.INITIAL_WINDOW.key, ss.OPEN_SIZE.key):
             self._apply_viewing_settings()
+        elif key == ss.PIXEL_PROBE.key:
+            self._apply_probe_setting()
+        elif key in (ss.WINDOW_PRESETS.key, ss.BUILT_IN_PRESETS.key):
+            self._apply_window_presets()
         elif key == ss.LOG_DETAIL.key:
             diagnostics.set_log_preferences(detailed=value == ss.LOG_DETAILED)
         elif key == ss.LOG_PATHS.key:
@@ -75,6 +79,8 @@ class SettingsMixin:
         for slot in slots or self.slots:
             slot.image_panel.full_range_on_open = full
             slot.image_panel.actual_size_on_open = actual
+        self._apply_probe_setting(slots)
+        self._apply_window_presets(slots)
 
     # ── The rows ──────────────────────────────────────────────────────────────
 
@@ -119,6 +125,13 @@ class SettingsMixin:
             row("open_size", ss.OPEN_SIZE, "Image size on open",
                 "Fitted to the slot, or one image pixel to one screen point.", RADIO,
                 choices=((ss.SIZE_FIT, "Fit to slot"), (ss.SIZE_ACTUAL, "Actual size, 1:1"))),
+            row("pixel_probe", ss.PIXEL_PROBE, "Pixel probe",
+                "Show the pixel under the pointer in the status bar: where it "
+                "is, its stored value and the grey it is shown in. The same "
+                "choice as View › Pixel Probe; it applies at once.", CHECK),
+            Row("window_presets", "Window presets…",
+                "Add, change, reorder or remove your window presets, and hide "
+                "the built-in CT ones.", BUTTON, action=self.manage_window_presets),
         ], scope="Applies to images you open from now on")
         editing = Category("Editing", [
             row("editing", ss.EDITING, "Allow editing",

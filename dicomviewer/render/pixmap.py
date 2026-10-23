@@ -182,6 +182,25 @@ def _window_float(arr: np.ndarray, lo: float, scale: np.float32) -> np.ndarray:
     return out.astype(np.uint8)
 
 
+def _window_scale(wc: float, ww: float) -> tuple[float, np.float32]:
+    lo = wc - ww / 2.0
+    hi = wc + ww / 2.0
+    return lo, np.float32(255.0 / max(hi - lo, 1))
+
+
+def window_pixels(arr: np.ndarray, wc: float, ww: float, voi=None) -> np.ndarray:
+    """A few values through the VOI LUT and the window, as
+    :func:`window_to_uint8` maps them, without its table over every code.
+
+    The arithmetic is the table's, value by value, so a value comes out as
+    the same grey it is drawn in: the pixel probe reads it this way (SRS-077).
+    """
+    lo, scale = _window_scale(wc, ww)
+    if voi is not None:
+        arr = voi.apply(arr)
+    return _window_float(arr, lo, scale)
+
+
 def window_to_uint8(arr: np.ndarray, wc: float, ww: float, voi=None) -> np.ndarray:
     """Map a grayscale frame through the window onto 0..255.
 
@@ -194,9 +213,7 @@ def window_to_uint8(arr: np.ndarray, wc: float, ww: float, voi=None) -> np.ndarr
     the same bytes, since each code is windowed by the same float32 arithmetic.
     The VOI LUT is folded into that table, so it costs nothing per pixel.
     """
-    lo = wc - ww / 2.0
-    hi = wc + ww / 2.0
-    scale = np.float32(255.0 / max(hi - lo, 1))
+    lo, scale = _window_scale(wc, ww)
     if arr.dtype.kind in "iu" and arr.dtype.itemsize <= 2:
         unsigned = np.dtype(f"u{arr.dtype.itemsize}")
         codes = np.arange(1 << (8 * arr.dtype.itemsize), dtype=unsigned)

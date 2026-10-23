@@ -10,7 +10,7 @@ widget that displays such text goes through one of these helpers.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import Qt as GuiQt   # where mightBeRichText and convertFromPlainText live
 from PySide6.QtWidgets import QLabel
 
@@ -38,3 +38,41 @@ def plain_tooltip(text: str) -> str:
 def might_be_rich_text(text: str) -> bool:
     """Whether Qt would take *text* for markup, as a label or tooltip does."""
     return GuiQt.mightBeRichText(text)
+
+
+class ElidedLabel(QLabel):
+    """A plain-text label that gives way when its row is short of room: its
+    text is cut in the middle, with "…", and the whole of it is the tooltip.
+    :meth:`text` is the whole text."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self._full = ""
+        self.setText(text)
+
+    def setText(self, text: str):
+        self._full = text
+        self.setToolTip(plain_tooltip(text) if text else "")
+        self._elide()
+        self.updateGeometry()
+
+    def text(self) -> str:
+        return self._full
+
+    def sizeHint(self) -> QSize:
+        margins = self.contentsMargins()
+        width = self.fontMetrics().horizontalAdvance(self._full) + margins.left() + margins.right()
+        return QSize(width, super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        shown = self.fontMetrics().elidedText(
+            self._full, Qt.TextElideMode.ElideMiddle, max(0, self.contentsRect().width()))
+        super().setText(shown)

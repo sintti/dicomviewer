@@ -63,3 +63,4 @@ triggering the AC-027-4 fallback. A value such as `"128.0"` therefore becomes
 - Related: SRS-026 (interactive control), SRS-024 (photometric interpretation).
 - Amended by [SRS-071](SRS-071-voi-lut-and-actual-size.md): with no window, a VOI LUT Sequence gives the default window (its output range), and an enhanced image's window is read from its functional groups.
 - Amended by [SRS-075](SRS-075-settings-dialog.md): with Initial window set to the full pixel range, a greyscale image opens windowed over its first frame's full range, with no VOI LUT, whatever the file gives.
+- Amended by [SRS-077](SRS-077-pixel-probe-and-window-presets.md): opening another file in a slot keeps a user or modality window preset in force when it fits the new file's modality, before the file's own window; every window and VOI LUT the file gives is offered as a preset.

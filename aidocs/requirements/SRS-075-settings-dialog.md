@@ -37,7 +37,7 @@ footer. Esc closes it.
 |---|---|
 | General | Recent files to keep (0 to 20, 10 by default); Clear recent files; Restore window and slot layout on start (on) |
 | Appearance | Theme; Tool rail side |
-| Viewing | Initial window (from the file, or the full pixel range); Image size on open (fit to slot, or actual size) |
+| Viewing | Initial window (from the file, or the full pixel range); Image size on open (fit to slot, or actual size); Pixel probe and Window presets…, added by SRS-077 |
 | Editing | Allow editing (File › Enable Editing), locked by `DICOMVIEWER_EDITING` |
 | PACS | Session timeout; Manage servers… |
 | Diagnostics | Log detail (normal or detailed), locked by `DICOMVIEWER_LOG_LEVEL`; Include file paths in the log, locked by `DICOMVIEWER_LOG_PATHS`; Open log folder |
@@ -56,7 +56,7 @@ choice applies when it is not set."; its stored choice is kept, and neither
 Reset nor Restore defaults touch it.
 
 **Deliberately excluded:** the pixel probe and window presets (D4, which add
-their rows to Viewing); per-machine scope, exported settings files and
+their rows to Viewing: SRS-077); per-machine scope, exported settings files and
 administrator locks, feature idea 1's open decisions.
 
 ## Acceptance criteria
@@ -105,3 +105,7 @@ slot layout; the bottom panel keeps its own state (SRS-074). Restore
 defaults leaves the buttons' actions alone: they are not settings. The
 smallest size is not in the design; 700 × 440 keeps the categories at their
 200px and a row's words, control and Reset side by side.
+
+Amended by [SRS-077](SRS-077-pixel-probe-and-window-presets.md): Viewing
+gains Pixel probe, which applies at once, and Window presets…, which opens
+the table of the user's window presets.

@@ -115,4 +115,5 @@ group; Presentation LUT Sequence and Softcopy Presentation States.
 Amends SRS-026 (the default window of a file with a VOI LUT), SRS-028 (an
 image can be shown at actual size instead of fitted) and SRS-059 (the zoom
 range from actual size). Feature idea 17's pixel probe and named presets are
-D4.
+D4, [SRS-077](SRS-077-pixel-probe-and-window-presets.md), which amends this
+one: every window and VOI LUT the file gives is offered, not only the first.

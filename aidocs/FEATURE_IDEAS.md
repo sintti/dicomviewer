@@ -569,7 +569,8 @@ implementation's tests should use as their first check.
 **Status:** In part — VOI LUT, functional-group VOI and actual size are
 [SRS-071](requirements/SRS-071-voi-lut-and-actual-size.md) (17a); drag to
 window, zoom and pan are [SRS-059](requirements/SRS-059-tool-rail.md); the
-pixel probe and named presets are designed (D4) and in the queue
+pixel probe and named presets are
+[SRS-077](requirements/SRS-077-pixel-probe-and-window-presets.md) (17b)
 
 The known-issues folder already tracks the correctness bugs here (rescale
 slope/intercept, palette colour, MONOCHROME1 inversion, YBR conversion). This

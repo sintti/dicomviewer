@@ -110,6 +110,7 @@ a session may not be one.
 | [SRS-027](SRS-027-derive-default-window-settings.md) | Derive default window settings | Deviation |
 | [SRS-028](SRS-028-fit-image-to-viewport.md) | Fit the displayed image to the viewport | Implemented |
 | [SRS-071](SRS-071-voi-lut-and-actual-size.md) | Show a grayscale image through its VOI LUT, and at actual size | Implemented |
+| [SRS-077](SRS-077-pixel-probe-and-window-presets.md) | Probe the pixel under the pointer, and window by named presets | Implemented |
 | [SRS-059](SRS-059-tool-rail.md) | Reach the image tools from a tool rail | Implemented |
 | [SRS-060](SRS-060-dock-tools-left-or-right.md) | Dock the tool rail left or right, or hide it | Implemented |
 | [SRS-029](SRS-029-render-encapsulated-pdf.md) | Render encapsulated PDF documents | Deviation |
@@ -292,6 +293,11 @@ R7's other half is SRS-046's panel, AC-046-10 to 14.
 SRS-075 is R8, feature idea 1b's settings window (design D2), filed under
 *Application behaviour* beside SRS-072, the store it shows; it amends
 SRS-005, SRS-027, SRS-028, SRS-036 and SRS-042.
+SRS-076 is held for R9, feature idea 20's raw element inspector (design D3),
+which is on hold.
+SRS-077 is R10, feature idea 17b's pixel probe and window presets (design
+D4), filed under *Image viewing* beside SRS-071, the pipeline it reads; it
+amends SRS-026, SRS-027, SRS-048, SRS-059, SRS-071 and SRS-075.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

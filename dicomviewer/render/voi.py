@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from pydicom.dataset import Dataset
+from pydicom.multival import MultiValue
 
 from dicomviewer.diagnostics import get_logger
 from dicomviewer.render.pixmap import window_value
@@ -187,6 +188,76 @@ def _voi_of(holder) -> Voi | None:
     if item is not None and "LUTDescriptor" in item and "LUTData" in item:
         return Voi(lut_item=item)
     return None
+
+
+def _voi_holder(ds):
+    """Where :func:`voi_source` finds *ds*'s VOI: *ds*, a functional group's
+    Frame VOI LUT item, or None when there is none."""
+    if _voi_of(ds) is not None:
+        return ds
+    for item in _functional_groups(ds, "FrameVOILUTSequence"):
+        if _voi_of(item) is not None:
+            return item
+    return None
+
+
+def _numbers(value) -> list[float | None]:
+    """Each value of a multi-valued window attribute, None where unusable."""
+    if value is None:
+        return []
+    values = list(value) if isinstance(value, (MultiValue, list, tuple)) else [value]
+    return [window_value(v) for v in values]
+
+
+def _texts(value) -> list[str]:
+    if value is None:
+        return []
+    values = list(value) if isinstance(value, (MultiValue, list, tuple)) else [value]
+    return [str(v).strip() for v in values]
+
+
+@dataclass(frozen=True)
+class FileWindow:
+    """One VOI a file offers: a window, or a VOI LUT item, with its name.
+
+    *name* is the file's explanation of it, empty when it gives none.
+    """
+
+    name: str
+    wc: float | None = None
+    ww: float | None = None
+    lut_item: object = None
+
+
+def file_windows(ds) -> list[FileWindow]:
+    """Every VOI *ds* offers, in its order: each Window Center and Width pair,
+    then each usable VOI LUT Sequence item.
+
+    Read from where :func:`voi_source` reads, so the first is the one an image
+    opens with. A pair whose width is not a positive number is left out.
+    """
+    holder = _voi_holder(ds)
+    if holder is None:
+        return []
+    found = []
+    try:
+        centres = _numbers(getattr(holder, "WindowCenter", None))
+        widths = _numbers(getattr(holder, "WindowWidth", None))
+        names = _texts(getattr(holder, "WindowCenterWidthExplanation", None))
+    except Exception:                   # noqa: BLE001 - an unreadable window is none
+        centres = widths = names = []
+    for i, (wc, ww) in enumerate(zip(centres, widths)):
+        if wc is not None and ww is not None and ww > 0:
+            found.append(FileWindow(names[i] if i < len(names) else "", wc, ww))
+    try:
+        items = list(getattr(holder, "VOILUTSequence", None) or [])
+    except Exception:                   # noqa: BLE001 - an unreadable sequence is absent
+        items = []
+    for item in items:
+        if "LUTDescriptor" in item and "LUTData" in item:
+            name = str(item.get("LUTExplanation", "") or "").strip()
+            found.append(FileWindow(name, lut_item=item))
+    return found
 
 
 def voi_source(ds) -> Voi:
