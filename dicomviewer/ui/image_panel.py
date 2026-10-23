@@ -29,8 +29,8 @@ from dicomviewer.render.limits import (
 from dicomviewer.render.pdf import PdfPages, is_encapsulated_pdf
 from dicomviewer.render.pixmap import (
     FramePixmaps, apply_rescale, array_to_qimage, colour_to_uint8, palette_to_rgb8,
-    window_value,
 )
+from dicomviewer.render.voi import modality_source, voi_lut, voi_source
 from dicomviewer.ui.plain_text import plain_label
 from dicomviewer.ui.theme import VIEWPORT, VIEWPORT_TEXT
 
@@ -73,11 +73,17 @@ class DicomImagePanel(QWidget):
         self._is_color = False
         self._wc = 128.0
         self._ww = 256.0
+        #: The file's VOI LUT, which the window then applies to; None for a
+        #: file with a window, or with neither.
+        self._voi = None
         #: The window and level the file asked for, which Reset goes back to.
         self._default_wl = (self._wc, self._ww)
         # The view: the mouse tool, and how the frame is turned and scaled.
         self._tool = WINDOW
         self._zoom = 1.0
+        #: Shown at actual size: one image pixel to one screen point, kept as
+        #: the viewport resizes. The zoom is then whatever that takes.
+        self._actual_size = False
         self._rotation = 0          # degrees clockwise, a multiple of 90
         self._flipped = False       # mirrored left to right
         self._inverted = False
@@ -204,6 +210,7 @@ class DicomImagePanel(QWidget):
         self._pixmaps = []
         self._current_frame = 0
         self._is_color = False
+        self._voi = None
         self._reset_view()
         self._image_label.setPixmap(QPixmap())
         self._image_label.setText("No image data")
@@ -235,6 +242,7 @@ class DicomImagePanel(QWidget):
         self._raw_frames = list(prepared.frames)
 
         if not self._is_color:
+            self._voi = prepared.voi
             self._wc, self._ww = prepared.wc, prepared.ww
             self._default_wl = (self._wc, self._ww)
             self._init_wl_controls()
@@ -272,7 +280,8 @@ class DicomImagePanel(QWidget):
     def frame_image(self, index: int) -> QImage:
         """Frame *index* at full resolution, as the display renders it.
 
-        The current window and level applied, MONOCHROME1 inverted, colour
+        The VOI LUT and the current window and level applied, MONOCHROME1
+        inverted, colour
         expanded -- what the reader is looking at, not the stored values, and
         not scaled to the viewport. Rendered afresh from the frame array rather
         than taken from the pixmap cache, so that grayscale stays 8-bit
@@ -281,7 +290,7 @@ class DicomImagePanel(QWidget):
         if not 0 <= index < self.frame_count():
             raise IndexError(index)
         return array_to_qimage(
-            self._raw_frames[index], self._wc, self._ww, self._is_color)
+            self._raw_frames[index], self._wc, self._ww, self._is_color, self._voi)
 
     # ── Window / Level ────────────────────────────────────────────────────────
 
@@ -307,7 +316,7 @@ class DicomImagePanel(QWidget):
 
     def _rebuild_pixmaps(self):
         self._pixmaps = FramePixmaps(
-            self._raw_frames, self._wc, self._ww, self._is_color)
+            self._raw_frames, self._wc, self._ww, self._is_color, self._voi)
         if self._raw_frames:
             # Render the visible frame eagerly so a frame the renderer cannot
             # handle is reported by the caller's guard here, rather than later
@@ -372,11 +381,16 @@ class DicomImagePanel(QWidget):
             self._drawn_size = QSize()
             return pixmap
         fit = min(view.width() / pixmap.width(), view.height() / pixmap.height())
-        scale = fit * self._zoom
+        if self._actual_size:
+            self._zoom = 1.0 / fit
+        scale = 1.0 if self._actual_size else fit * self._zoom
         drawn = QSize(max(1, round(pixmap.width() * scale)),
                       max(1, round(pixmap.height() * scale)))
         self._drawn_size = drawn
-        if drawn.width() <= view.width() and drawn.height() <= view.height():
+        fits = drawn.width() <= view.width() and drawn.height() <= view.height()
+        if fits and self._actual_size:
+            return pixmap                   # as it is: no resampling at 1:1
+        if fits:
             return pixmap.scaled(view * self._zoom, Qt.AspectRatioMode.KeepAspectRatio,
                                  Qt.TransformationMode.SmoothTransformation)
         size = QSize(min(drawn.width(), view.width()), min(drawn.height(), view.height()))
@@ -384,6 +398,9 @@ class DicomImagePanel(QWidget):
         # The viewport's rectangle on the drawn image, and so on the source.
         left = self._centre[0] * drawn.width() - size.width() / 2
         top = self._centre[1] * drawn.height() - size.height() / 2
+        if self._actual_size:
+            # Whole pixels, so that 1:1 copies them rather than blending two.
+            left, top = round(left), round(top)
         source = QRectF(left / scale, top / scale,
                         size.width() / scale, size.height() / scale)
         shown = QPixmap(size)
@@ -447,8 +464,38 @@ class DicomImagePanel(QWidget):
         """The window centre and width on screen."""
         return self._wc, self._ww
 
+    @property
+    def actual_size(self) -> bool:
+        """Whether the image is shown one image pixel to one screen point."""
+        return self._actual_size
+
     def set_zoom(self, zoom: float):
-        self._zoom = min(max(zoom, MIN_ZOOM), MAX_ZOOM)
+        """Zoom to *zoom* times the fitted size, within MIN_ZOOM to MAX_ZOOM.
+
+        From actual size, the range takes in the zoom that is, so that a small
+        image shown below its fitted size, or a large one above 16 times it,
+        zooms on from there rather than jumping into the range.
+        """
+        low, high = min(MIN_ZOOM, self._zoom), max(MAX_ZOOM, self._zoom)
+        self._actual_size = False
+        self._zoom = min(max(zoom, low), high)
+        self._update_display()
+
+    def show_actual_size(self):
+        """Show the image at actual size: one image pixel to one screen point.
+
+        Points, not device pixels: on a high-density screen each image pixel
+        is drawn on the screen's two or three pixels a point, as every other
+        size the viewer shows is.
+        """
+        self._actual_size = True
+        self._update_display()
+
+    def fit_to_window(self):
+        """Fit the whole image in the viewport, the zoom of a file as opened."""
+        self._actual_size = False
+        self._zoom = 1.0
+        self._centre = (0.5, 0.5)
         self._update_display()
 
     def rotate(self):
@@ -477,6 +524,7 @@ class DicomImagePanel(QWidget):
 
     def _reset_view(self):
         self._zoom = 1.0
+        self._actual_size = False
         self._centre = (0.5, 0.5)
         self._rotation = 0
         self._flipped = False
@@ -585,6 +633,9 @@ class PreparedImage:
     is_color: bool = False
     wc: float = 128.0
     ww: float = 256.0
+    #: The VOI LUT the window applies to (:class:`dicomviewer.render.voi.VoiLut`),
+    #: when the file has one and no window.
+    voi: object = None
     #: Shown in place of an image when it cannot be shown; frames is then empty.
     message: str | None = None
     is_pdf: bool = False
@@ -641,9 +692,10 @@ def prepare_image(ds) -> PreparedImage:
     # Modality LUT (Rescale Slope/Intercept) first, per the DICOM pipeline, so
     # every later step -- inversion, windowing, the sliders -- works in the
     # rescaled output units (Hounsfield for CT) the stored window refers to.
+    # An enhanced multi-frame image keeps its rescale in a functional group.
     if not is_color:
         try:
-            arr = apply_rescale(arr, ds)
+            arr = apply_rescale(arr, modality_source(ds))
         except Exception as e:
             # Not a failure the user sees: the image renders in stored
             # values instead. Logged because a wrong window on a CT is
@@ -678,9 +730,18 @@ def prepare_image(ds) -> PreparedImage:
     if is_color and photometric != "PALETTE COLOR":
         arr = colour_to_uint8(arr, ds)
 
+    # The VOI: a window, or a VOI LUT that the window then applies to. Read
+    # before MONOCHROME1's inversion, as the LUT maps the values as they are.
+    voi = lut = None
+    if not is_color:
+        voi = voi_source(ds)
+        if voi.wc is None and voi.lut_item is not None:
+            lut = voi_lut(voi.lut_item, ds, arr)
+
     # Invert MONOCHROME1 so bright = high value. Remember the pivot: the
     # dataset's window is expressed against the stored (un-inverted) values,
-    # so it has to be reflected through the same pivot to stay meaningful.
+    # so it has to be reflected through the same pivot to stay meaningful,
+    # and a VOI LUT looks its values up through it and is inverted after.
     mono1_pivot = None
     if photometric == "MONOCHROME1":
         top = arr.max()
@@ -712,14 +773,18 @@ def prepare_image(ds) -> PreparedImage:
         return PreparedImage(frames=frames, is_color=True)
 
     # ── Window / Level defaults ──
-    wc = window_value(getattr(ds, "WindowCenter", None))
-    ww = window_value(getattr(ds, "WindowWidth", None))
-    if wc is not None and ww is not None:
+    if voi.wc is not None:
+        wc, ww = voi.wc, voi.ww
         if mono1_pivot is not None:
             wc = mono1_pivot - wc
+    elif lut is not None:
+        if mono1_pivot is not None:
+            lut = lut.mirrored(mono1_pivot)
+        # The LUT's whole output, black to white, which is what it asks for.
+        wc, ww = lut.window
     else:
         wc, ww = _auto_window_values(frames[0])
-    return PreparedImage(frames=frames, wc=wc, ww=ww)
+    return PreparedImage(frames=frames, wc=wc, ww=ww, voi=lut)
 
 
 def _prepare_pdf(ds) -> PreparedImage:

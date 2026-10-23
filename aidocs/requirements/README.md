@@ -108,6 +108,7 @@ a session may not be one.
 | [SRS-026](SRS-026-window-centre-and-width-controls.md) | Provide window centre and width controls | Implemented |
 | [SRS-027](SRS-027-derive-default-window-settings.md) | Derive default window settings | Deviation |
 | [SRS-028](SRS-028-fit-image-to-viewport.md) | Fit the displayed image to the viewport | Implemented |
+| [SRS-071](SRS-071-voi-lut-and-actual-size.md) | Show a grayscale image through its VOI LUT, and at actual size | Implemented |
 | [SRS-059](SRS-059-tool-rail.md) | Reach the image tools from a tool rail | Implemented |
 | [SRS-060](SRS-060-dock-tools-left-or-right.md) | Dock the tool rail left or right, or hide it | Implemented |
 | [SRS-029](SRS-029-render-encapsulated-pdf.md) | Render encapsulated PDF documents | Deviation |
@@ -274,6 +275,8 @@ SRS-069 is the first item of the improvements backlog
 amends.
 SRS-070 is R3, feature idea 10's tags and sector values, filed under
 *Export* beside SRS-045, the idea's first half.
+SRS-071 is R4, feature idea 17's VOI LUT and actual size, filed under
+*Image viewing* beside SRS-028, which it amends with SRS-027 and SRS-059.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

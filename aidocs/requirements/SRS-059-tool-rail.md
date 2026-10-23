@@ -77,3 +77,4 @@ note on step 13, SRS-058).
   `activate_slot(reveal=)` in `app/window.py`.
 - Changes SRS-055's AC-055-3: the slot reaches the tool rail, not the
   window's edge.
+- Amended by [SRS-071](SRS-071-voi-lut-and-actual-size.md): from actual size the zoom range takes in the zoom the image is at.

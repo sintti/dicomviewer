@@ -837,6 +837,20 @@ class DicomViewerApp(
         view_menu.addAction(collapse_all)
 
         view_menu.addSeparator()
+        # The active slot's image: fitted, as a file opens, or one image pixel
+        # to one screen point (SRS-071). The shortcuts are the image editors'.
+        self.fit_action = QAction("F&it to Window", self)
+        self.fit_action.setShortcut("Ctrl+0")
+        self.fit_action.triggered.connect(lambda: self.image_panel.fit_to_window())
+        view_menu.addAction(self.fit_action)
+        self.actual_size_action = QAction("&Actual Size", self)
+        self.actual_size_action.setShortcut("Ctrl+1")
+        self.actual_size_action.setToolTip("One image pixel to one screen point")
+        self.actual_size_action.triggered.connect(
+            lambda: self.image_panel.show_actual_size())
+        view_menu.addAction(self.actual_size_action)
+
+        view_menu.addSeparator()
         # The title bar's toggles, also here for anyone who looks for them.
         self.explorer_toggle_action = QAction("&Explorer", self)
         self.explorer_toggle_action.setCheckable(True)

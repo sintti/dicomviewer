@@ -91,11 +91,13 @@ class FramePixmaps:
     Behaves as a read-only sequence of QPixmap so callers can index it directly.
     """
 
-    def __init__(self, frames: list[np.ndarray], wc: float, ww: float, is_color: bool):
+    def __init__(self, frames: list[np.ndarray], wc: float, ww: float, is_color: bool,
+                 voi=None):
         self._frames = frames
         self._wc = wc
         self._ww = ww
         self._is_color = is_color
+        self._voi = voi
         self._cache: OrderedDict[int, QPixmap] = OrderedDict()
         self._bytes = 0
 
@@ -112,7 +114,7 @@ class FramePixmaps:
             self._cache.move_to_end(index)
             return pixmap
         pixmap = array_to_qpixmap(
-            self._frames[index], self._wc, self._ww, self._is_color)
+            self._frames[index], self._wc, self._ww, self._is_color, self._voi)
         self._cache[index] = pixmap
         self._bytes += _pixmap_bytes(pixmap)
         while self._bytes > FRAME_CACHE_BUDGET_BYTES and len(self._cache) > 1:
@@ -180,13 +182,17 @@ def _window_float(arr: np.ndarray, lo: float, scale: np.float32) -> np.ndarray:
     return out.astype(np.uint8)
 
 
-def window_to_uint8(arr: np.ndarray, wc: float, ww: float) -> np.ndarray:
+def window_to_uint8(arr: np.ndarray, wc: float, ww: float, voi=None) -> np.ndarray:
     """Map a grayscale frame through the window onto 0..255.
+
+    With a *voi* (a :class:`dicomviewer.render.voi.VoiLut`) the frame goes
+    through the VOI LUT first, and the window is over the LUT's output.
 
     Integer frames of up to 16 bits go through a lookup table over every value
     their type can hold: windowing 65,536 codes and indexing with them is about
     four times faster on a large frame than windowing every pixel, and gives
     the same bytes, since each code is windowed by the same float32 arithmetic.
+    The VOI LUT is folded into that table, so it costs nothing per pixel.
     """
     lo = wc - ww / 2.0
     hi = wc + ww / 2.0
@@ -194,17 +200,24 @@ def window_to_uint8(arr: np.ndarray, wc: float, ww: float) -> np.ndarray:
     if arr.dtype.kind in "iu" and arr.dtype.itemsize <= 2:
         unsigned = np.dtype(f"u{arr.dtype.itemsize}")
         codes = np.arange(1 << (8 * arr.dtype.itemsize), dtype=unsigned)
-        lut = _window_float(codes.view(arr.dtype), lo, scale)
+        codes = codes.view(arr.dtype)
+        if voi is not None:
+            codes = voi.apply(codes)
+        lut = _window_float(codes, lo, scale)
         return lut[arr.view(unsigned)]
+    if voi is not None:
+        arr = voi.apply(arr)
     return _window_float(arr, lo, scale)
 
 
-def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QPixmap:
+def array_to_qpixmap(arr: np.ndarray, wc: float, ww: float, is_color: bool,
+                     voi=None) -> QPixmap:
     """Convert a numpy frame array to a QPixmap applying window/level for grayscale."""
-    return QPixmap.fromImage(array_to_qimage(arr, wc, ww, is_color))
+    return QPixmap.fromImage(array_to_qimage(arr, wc, ww, is_color, voi))
 
 
-def array_to_qimage(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QImage:
+def array_to_qimage(arr: np.ndarray, wc: float, ww: float, is_color: bool,
+                    voi=None) -> QImage:
     """Convert a numpy frame array to an 8-bit QImage, windowed if grayscale.
 
     The image owns its pixels. Grayscale frames come back as ``Format_Grayscale8``
@@ -219,7 +232,7 @@ def array_to_qimage(arr: np.ndarray, wc: float, ww: float, is_color: bool) -> QI
                 f"colour frame must be (H, W, 3), got shape {arr8.shape}")
         img = QImage(arr8.data, w, h, w * 3, QImage.Format.Format_RGB888)
     else:
-        arr8 = np.ascontiguousarray(window_to_uint8(arr, wc, ww))
+        arr8 = np.ascontiguousarray(window_to_uint8(arr, wc, ww, voi))
         h, w = arr8.shape
         img = QImage(arr8.data, w, h, w, QImage.Format.Format_Grayscale8)
 
