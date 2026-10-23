@@ -24,7 +24,7 @@ from factory import ds_bad_element, ds_min
 
 pytestmark = pytest.mark.usefixtures("qapp", "iso_settings")
 
-EXPECTED_LABELS = ["Patient", "ID", "Study date", "Modality",
+EXPECTED_LABELS = ["Patient", "ID", "Study date", "Modality", "SOP class",
                    "Laterality", "Manufacturer", "Model"]
 
 
@@ -66,7 +66,7 @@ def _force(ds, tag, vr, valid, text):
 
 # ── TC-HDR-01 ────────────────────────────────────────────────────────────────
 
-def test_TC_HDR_01_seven_fields_in_fixed_order():
+def test_TC_HDR_01_eight_fields_in_fixed_order():
     """AC-040-1 — the field set and its order are fixed."""
     assert [f.label for f in header_summary(ds_min())] == EXPECTED_LABELS
 
@@ -74,7 +74,7 @@ def test_TC_HDR_01_seven_fields_in_fixed_order():
 # ── TC-HDR-02 ────────────────────────────────────────────────────────────────
 
 def test_TC_HDR_02_every_field_present_for_a_sparse_dataset():
-    """AC-040-1 — a dataset carrying almost nothing still yields all seven."""
+    """AC-040-1 — a dataset carrying almost nothing still yields all eight."""
     ds = ds_min()
     fields = header_summary(ds)
     assert len(fields) == len(EXPECTED_LABELS)
@@ -99,6 +99,7 @@ def test_TC_HDR_03_values_come_from_the_named_elements():
         "ID": "SYN-042",
         "Study date": "2026-01-01",
         "Modality": "OPT",
+        "SOP class": "Secondary Capture Image Storage",
         "Laterality": "R",
         "Manufacturer": "Topcon",
         "Model": "3D OCT-2000",

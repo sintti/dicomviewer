@@ -29,7 +29,7 @@ header.
 
 | Theme | Items |
 |---|---|
-| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · 21 SOP class in strip · 20 raw inspector · 22 side by side · 9 diff |
+| Understanding a file | ~~15 search~~ · 16 validation · ~~19 header strip~~ · ~~21 SOP class in strip~~ · 20 raw inspector · 22 side by side · 9 diff |
 | Trusting the display | 17 display fundamentals · 18 ophthalmic specifics |
 | Naming the unknown | 3 private dictionaries |
 | Working at scale | 14 study/series browsing · 8 batch · 23 multi-file save · 10 export |
@@ -636,7 +636,7 @@ row (SRS-040). Each item starts with the request, then what it would take.
 
 ### 21. SOP class in the header strip
 
-**Status:** Ready — amends [SRS-040](requirements/SRS-040-present-header-summary-strip.md)
+**Status:** Done — [SRS-069](requirements/SRS-069-sop-class-in-header-strip.md), amending [SRS-040](requirements/SRS-040-present-header-summary-strip.md)
 
 **Request.** Add SOP Class UID to the header strip.
 

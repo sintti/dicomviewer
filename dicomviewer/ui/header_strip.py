@@ -47,7 +47,10 @@ class HeaderSummaryStrip(QFrame):
         """Show the summary of *ds*; ``None`` reads as no file open."""
         for (caption, value), field in zip(self._cells, header_summary(ds)):
             value.setText(_truncated(field.value))
-            tooltip = plain_tooltip(f"{field.source}\n{field.value}")
+            text = f"{field.source}\n{field.value}"
+            if field.stored:
+                text += f"\n{field.stored}"
+            tooltip = plain_tooltip(text)
             caption.setToolTip(tooltip)
             value.setToolTip(tooltip)
 
