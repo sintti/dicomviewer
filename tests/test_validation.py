@@ -4,7 +4,7 @@ The rules in ``dicomviewer.core.validate``, the runs on load and after an
 edit, the log line and the diagnostics section. The panel is SRS-046's
 AC-046-10 to 14 and comes with the improvements backlog's R7.
 
-TC-VAL-01 .. TC-VAL-16.
+TC-VAL-01 .. TC-VAL-14.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from dicomviewer.core.validate import (
     ERROR, FILE, RULE_IDS, RULES, WARNING, location_text, validate,
 )
 from dicomviewer.diagnostics import diagnostics_report
+import factory
 from factory import (
     ds_bad_element, ds_encap_pdf, ds_min, ds_monochrome2, ds_multiframe_gray,
     ds_nested_sq, ds_rgb, ds_topcon,
@@ -530,3 +531,48 @@ def test_TC_VAL_13b_no_findings_is_said_not_left_out(tmp_path):
     lines = validate(reread(_grey(), tmp_path)).report_lines()
     assert lines == [f"No findings from 22 rules (not checked: {validation.NOT_CHECKED})."]
     assert "Validation:\n" + lines[0] in diagnostics_report({}, lines)
+
+
+# ── TC-VAL-14 ────────────────────────────────────────────────────────────────
+
+def test_TC_VAL_14_ybr_full_422_stores_two_values_per_pixel(tmp_path):
+    """SRS-046 PIX-04 — native YBR_FULL_422 at its true length is not short."""
+    ds = conforming(factory.ds_ybr())
+    ds.PhotometricInterpretation = "YBR_FULL_422"
+    ds.BitsAllocated = ds.BitsStored = 8
+    ds.HighBit = 7
+    ds.PixelData = bytes(ds.Rows * ds.Columns * 2)
+    assert validate(reread(ds, tmp_path)).findings == []
+
+    ds.PixelData = bytes(ds.Rows * ds.Columns * 2 - 4)
+    assert rules(validate(reread(ds, tmp_path))) == ["PIX-04"]
+
+
+def test_TC_VAL_14b_pixel_data_cut_short_by_the_end_of_the_file(tmp_path):
+    """SRS-046 PIX-04 — a file that ends early holds less than it declares."""
+    path = write(_grey(), tmp_path / "f.dcm")
+    path.write_bytes(path.read_bytes()[:-62])
+    read = pydicom.dcmread(str(path), force=True)
+    result = validate(read)
+    assert rules(result) == ["PIX-04"]
+    finding = result.findings[0]
+    assert finding.severity == ERROR
+    assert "cut short" in finding.message and "of 128 declared" in finding.message
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("SC_ybr_full_422_uncompressed.dcm", []),
+    ("MR_truncated.dcm", ["PIX-04"]),
+])
+def test_TC_VAL_14c_pydicom_sample_files(name, expected):
+    """SRS-046 PIX-04 — the two pydicom sample files the review used."""
+    from pydicom.data import get_testdata_file
+    try:
+        path = get_testdata_file(name, download=False)
+    except Exception:                               # noqa: BLE001
+        path = None
+    if path is None:
+        pytest.skip(f"{name} is not bundled with this pydicom")
+    found = [f for f in validate(pydicom.dcmread(path, force=True)).findings
+             if f.rule.startswith("PIX")]
+    assert [f.rule for f in found] == expected

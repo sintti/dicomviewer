@@ -101,7 +101,7 @@ tolerated, or the rule's conclusion depends on context the file does not carry.
 | PIX-01 | When Pixel Data (7FE0,0010) is present, Rows, Columns, Bits Allocated, Bits Stored, High Bit, Pixel Representation, Samples per Pixel and Photometric Interpretation are all present. | Error |
 | PIX-02 | The pixel description is self-consistent: Bits Stored ≤ Bits Allocated; High Bit = Bits Stored − 1; Pixel Representation is 0 or 1; Samples per Pixel is 1 for MONOCHROME1/2 and PALETTE COLOR and 3 for RGB and the YBR family; Planar Configuration is present when Samples per Pixel > 1. | Error |
 | PIX-03 | Pixel Data is encapsulated (undefined length) exactly when the transfer syntax is an encapsulated one. | Error |
-| PIX-04 | Under a native transfer syntax, Pixel Data's length is Rows × Columns × Number of Frames (1 if absent) × Samples per Pixel × Bits Allocated ÷ 8 — rounded up to whole bytes for Bits Allocated 1, and up to an even length. Shorter is an error; longer is a warning. | Error / Warning |
+| PIX-04 | Under a native transfer syntax, Pixel Data's length is Rows × Columns × Number of Frames (1 if absent) × Samples per Pixel × Bits Allocated ÷ 8 — rounded up to whole bytes for Bits Allocated 1, and up to an even length. For YBR_FULL_422, which stores two values per pixel, 2 takes the place of Samples per Pixel. Shorter is an error; longer is a warning. Pixel Data whose bytes in the file fall short of its own declared length (a file that ends early) is an error too. | Error / Warning |
 
 Value rules (VAL-*) and length rules apply to each value of a multi-valued
 element independently, and an empty value passes them: emptiness is a

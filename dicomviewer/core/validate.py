@@ -229,6 +229,9 @@ class _Element:
     #: The values as text, or None for a binary or sequence element.
     texts: list[str] | None
     error: Exception | None = None
+    #: Bytes of the value actually in memory, or None when the reader
+    #: deferred it. Short of *length* when the file ends early.
+    present: int | None = None
 
 
 class _Run:
@@ -377,8 +380,9 @@ class _Run:
         deferred = is_raw and raw.value is None and bool(length)
         if is_raw and (deferred or vr_guess in _BINARY_VRS
                        or stored_vr == "UN" and tag.is_private):
+            present = len(raw.value) if isinstance(raw.value, bytes) else None
             return _Element(tag, path, stored_vr, stored_vr or vr_guess or "UN",
-                            None, length, undefined, None)
+                            None, length, undefined, None, present=present)
         elem, error = raw, None
         if is_raw:
             try:
@@ -510,11 +514,22 @@ class _Run:
         self._guarded("PIX-04", _PIXEL_DATA, self._check_pixel_length, pixel)
 
     def _check_pixel_length(self, pixel: _Element):
+        # The bytes in memory when there are any: a file that ends early
+        # declares more than it holds. A deferred value is judged by its
+        # declared length (AC-046-7).
+        if pixel.present is not None and pixel.present < pixel.length:
+            self.add("PIX-04", ERROR, pixel.path,
+                     f"Pixel Data is cut short: {pixel.present:,} of "
+                     f"{pixel.length:,} declared bytes.")
+            return
         ds = _Values(self.ds)
         frames = _int(ds.get("NumberOfFrames") or 1)
         bits = _int(ds.BitsAllocated)
-        samples = (_int(ds.Rows) * _int(ds.Columns) * frames
-                   * _int(ds.SamplesPerPixel))
+        # YBR_FULL_422 keeps two values per pixel: each pair of pixels shares
+        # its Cb and Cr (PS3.3 C.7.6.3.1.2).
+        per_pixel = (2 if str(ds.PhotometricInterpretation).strip() == "YBR_FULL_422"
+                     else _int(ds.SamplesPerPixel))
+        samples = _int(ds.Rows) * _int(ds.Columns) * frames * per_pixel
         expected = (samples * bits + 7) // 8
         expected += expected % 2
         if pixel.length < expected:
