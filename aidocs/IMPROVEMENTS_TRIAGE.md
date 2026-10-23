@@ -35,7 +35,7 @@ In build order.
 | R11 | **9** Tag diff | [D5 brief](design/improvements/D5-tag-diff.md). Needs R7. |
 | R12 | **14** Study and series grouping | [D6 brief](design/improvements/D6-study-series-grouping.md). |
 | R13 | **11** Undo, redo and pending changes | [D7 brief](design/improvements/D7-undo-redo-changes.md). Needs R7. |
-| R14 | **18** Sector layouts | [D8 brief](design/improvements/D8-sector-layouts.md). Eye orientation awaits Erkka; the brief uses the recommended answer. |
+| R14 | **18** Sector layouts | [D8 brief](design/improvements/D8-sector-layouts.md). Eye orientation decided by Erkka: mirror for the left eye. |
 
 ## Needs UX/UI design first
 
@@ -85,6 +85,6 @@ Nothing here starts until the question is answered.
 - **9** Tag diff (R11): SRS-078, the bottom panel's Differences tab.
 - **14** Study and series grouping (R12): SRS-079, the explorer's Studies view. DICOMDIR reading is a later step.
 - **11** Undo, redo and pending changes (R13): SRS-080, the Edit menu and the bottom panel's Changes tab.
-- **18** Sector layouts (R14): SRS-081, layout definitions and the ETDRS grid from a Macular Grid Thickness and Volume Report. Mirroring for the left eye is built as D8 recommends, one switch, while Erkka's answer is open.
+- **18** Sector layouts (R14): SRS-081, layout definitions and the ETDRS grid from a Macular Grid Thickness and Volume Report. Left-eye figures are mirrored, as Erkka decided on 2026-10-23.
 - **22** Two files side by side: the two-slot layout, SRS-056, and four slots, SRS-058.
 - **17** in part: drag to window, zoom, pan and frame scrolling are the tool rail's, SRS-059.

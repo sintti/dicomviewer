@@ -21,8 +21,8 @@ LAYOUTS_FILE = (Path(__file__).resolve().parent.parent / "data" / "sectors"
 
 #: Whether a ``fundus`` figure is mirrored for the left eye, so that nasal
 #: lies toward the optic disc as in a fundus image: on the right for OD, on
-#: the left for OS. The recommended answer to D8's open question; the one
-#: place the choice is made, so it can be turned the other way.
+#: the left for OS, as decided for D8 (2026-10-23); the one place the
+#: choice is made.
 MIRROR_LEFT_EYE = True
 
 #: The innermost of several rings is never drawn smaller than this, in px.

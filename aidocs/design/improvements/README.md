@@ -21,7 +21,7 @@ tokens: `error-fg`, `warning-fg` (D1) and `modified-fg` (D7); they are added to
 | D5 | 9 Tag diff between slots | [D5-tag-diff.md](D5-tag-diff.md) | Designed; needs D1 |
 | D6 | 14 Study and series grouping | [D6-study-series-grouping.md](D6-study-series-grouping.md) | Designed |
 | D7 | 11 Undo, redo and pending changes | [D7-undo-redo-changes.md](D7-undo-redo-changes.md) | Designed; needs D1 |
-| D8 | 18 Sector layouts, ETDRS first | [D8-sector-layouts.md](D8-sector-layouts.md) | Designed; eye orientation pending with Erkka |
+| D8 | 18 Sector layouts, ETDRS first | [D8-sector-layouts.md](D8-sector-layouts.md) | Designed; eye orientation decided (mirror for OS) |
 
 ## Shared decisions
 
