@@ -1,0 +1,64 @@
+DCMTK private tag dictionary (private.dic)
+==========================================
+
+dicomviewer/data/dcmtk/private.dic is DCMTK's dcmdata/data/private.dic,
+unmodified, from https://github.com/DCMTK/dcmtk at commit
+108acdae424d6999b2e398243938d8c563315ecf (SHA-256 of the file:
+d3907ad1c14b2a9bfb434099e0d1775246be63b58f5d06b57c6ec5a53645fe12).
+Its header says "See COPYRIGHT file for details"; the part of DCMTK's
+COPYRIGHT file that applies to it, the licence of the DCMTK package itself,
+is reproduced here in full. (The rest of that file covers DCMTK modules and
+third-party code that this application does not include.)
+
+---------------------------------------------------------------------------
+
+
+COPYRIGHT
+
+Unless otherwise specified, the DCMTK software package has the following
+copyright:
+
+/*
+ *  Copyright (C) 1994-2026, OFFIS e.V.
+ *  All rights reserved.
+ *
+ *  This software and supporting documentation were developed by
+ *
+ *    OFFIS e.V.
+ *    R&D Division Health
+ *    Escherweg 2
+ *    26121 Oldenburg, Germany
+ *
+ *  Redistribution and use in source and binary forms, with or without
+ *  modification, are permitted provided that the following conditions
+ *  are met:
+ *
+ *  - Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *
+ *  - Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ *  - Neither the name of OFFIS nor the names of its contributors may be
+ *    used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ *  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ *  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ *  A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ *  HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ *  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ *  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ *  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ *  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ *  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ *  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ */
+
+Please note that some DCMTK modules, especially those that are not part
+of the free toolkit, are covered by a separate license which can be found
+in the COPYRIGHT file in the corresponding module directory.
+

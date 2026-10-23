@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem, QTreeWidgetItemIterator,
 )
 
+from dicomviewer.core.private_dict import creator_of, private_entry
 from dicomviewer.core.search import search_text
 from dicomviewer.core.tag_groups import GROUPS, group_of
 from dicomviewer.core.values import BINARY_VRS, format_value, tag_str
@@ -143,12 +144,25 @@ class TagRowDelegate(QStyledItemDelegate):
         p.restore()
 
     def helpEvent(self, event, view, option, index):
-        """The whole value on hover, shown as written."""
+        """The whole value on hover, shown as written; over a private
+        element's name, where the name came from."""
         if event.type() == QEvent.Type.ToolTip and _kind(index) == "element":
+            about = index.siblingAtColumn(2).data(Qt.ItemDataRole.ToolTipRole)
+            if index.column() == 2 and about:
+                QToolTip.showText(event.globalPos(), about, view)
+                return True
             value = index.siblingAtColumn(3).data() or ""
             QToolTip.showText(event.globalPos(), plain_tooltip(value), view)
             return True
         return super().helpEvent(event, view, option, index)
+
+
+def _private_tooltip(entry, creator, vr) -> str:
+    """Where a private element's name came from, and what VR it says."""
+    lines = [entry.name, f"Private Creator: {creator}", f"From {entry.source}"]
+    if entry.vr and entry.vr != vr:
+        lines.append(f"The dictionary gives VR {entry.vr}; the file has {vr}.")
+    return "\n".join(lines)
 
 
 def _kind(index) -> str:
@@ -319,9 +333,11 @@ class DicomTagTree(QTreeWidget):
             try:
                 tag = tag_str(element.tag)
                 vr = element.VR
-                desc = element.keyword if element.keyword else element.name
+                private = None if element.keyword else private_entry(dataset, element.tag)
+                desc = element.keyword or (private.name if private else element.name)
                 value = format_value(element)
             except Exception as e:
+                private = None
                 tag = tag_str(element.tag) if hasattr(element, "tag") else "(????,????)"
                 vr = getattr(element, "VR", "??")
                 log.warning("Element %s (VR %s) could not be decoded: %s: %s",
@@ -331,6 +347,9 @@ class DicomTagTree(QTreeWidget):
 
             item = QTreeWidgetItem([tag, vr, desc, value])
             item.setTextAlignment(0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            if private is not None:
+                item.setToolTip(2, plain_tooltip(_private_tooltip(
+                    private, creator_of(dataset, element.tag), vr)))
             # Store the DataElement reference so we can edit it later
             item.setData(0, Qt.ItemDataRole.UserRole, element)
             # ...and the text the Value column does not show.

@@ -31,6 +31,9 @@ _notices = runpy.run_path("packaging/third_party_notices.py")["write_notices"](
 
 all_datas    = pydicom_datas    + pdfium_datas  + pdfraw_datas  + keyring_datas + [
     ("icon.svg", "."), (str(_notices), "."), ("LICENSE", "."), ("NOTICE", "."),
+    # The private tag dictionary and its licence, read from beside the
+    # package's own modules (dicomviewer/core/private_dict.py).
+    ("dicomviewer/data/dcmtk", "dicomviewer/data/dcmtk"),
 ]
 all_binaries = pydicom_bins     + pdfium_bins   + pdfraw_bins   + keyring_bins
 # Hand-maintained additions to what collect_all() finds. Every name here must be

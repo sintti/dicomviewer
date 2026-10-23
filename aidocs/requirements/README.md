@@ -76,6 +76,7 @@ acceptance criteria are the definition of done.
 | [SRS-040](SRS-040-present-header-summary-strip.md) | Present a header summary strip | Implemented |
 | [SRS-041](SRS-041-search-across-the-dataset.md) | Search across the dataset | Implemented |
 | [SRS-069](SRS-069-sop-class-in-header-strip.md) | Show the SOP class in the header strip | Implemented |
+| [SRS-073](SRS-073-private-dictionary.md) | Name private elements from a bundled private dictionary | Implemented |
 | [SRS-052](SRS-052-tags-panel.md) | Show the tags in a grouped panel beside the image | Implemented |
 | [SRS-053](SRS-053-fold-tags-panel.md) | Fold the tags panel to a rail, or hide it | Implemented |
 | [SRS-054](SRS-054-filter-tags-in-panel.md) | Filter the tags from the panel, and keep the filter across files | Implemented |
@@ -280,6 +281,8 @@ SRS-071 is R4, feature idea 17's VOI LUT and actual size, filed under
 *Image viewing* beside SRS-028, which it amends with SRS-027 and SRS-059.
 SRS-072 is R5, feature idea 1's settings store, filed under *Application
 behaviour* beside SRS-036, whose old splitter key it drops.
+SRS-073 is R6, feature idea 3's private dictionary baseline, filed under
+*Tag browsing*; it amends SRS-010 and SRS-070.
 
 SRS-038 carried a deviation until code review finding Q3 was fixed; its history
 section records what it was.

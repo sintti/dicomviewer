@@ -12,6 +12,9 @@ licence file it ships. PySide6 and shiboken6 ship none, so the GNU LGPL v3
 (and the GPL v3 it builds on) are added from packaging/licenses/, with the
 LGPL's statement that Qt may be replaced and where its source is.
 
+After the libraries come the data files the application bundles, each with
+its licence: DCMTK's private tag dictionary (BUNDLED_DATA).
+
 The file opens with the application's own NOTICE (Apache-2.0 asks that it
 travel with every copy); LICENSE and NOTICE are bundled beside it as well.
 """
@@ -144,7 +147,17 @@ def notices_text(requirements: Path = REQUIREMENTS) -> str:
         for path, text in texts:
             parts += ["", f"--- {path} ---", "", text.rstrip()]
         parts.append("")
+    for name, licence in BUNDLED_DATA:
+        parts += [rule, name, "Licence: BSD-3-Clause (OFFIS e.V.)", rule, "",
+                  licence.read_text(encoding="utf-8").rstrip(), ""]
     return "\n".join(parts) + "\n"
+
+
+#: Data files bundled inside the application package, each with its licence.
+BUNDLED_DATA = [
+    ("DCMTK private tag dictionary (private.dic)",
+     REPO_ROOT / "dicomviewer" / "data" / "dcmtk" / "COPYRIGHT"),
+]
 
 
 def write_notices(output, requirements: Path = REQUIREMENTS) -> Path:

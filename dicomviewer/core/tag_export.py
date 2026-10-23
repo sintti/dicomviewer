@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pydicom.multival import MultiValue
 from pydicom.tag import Tag
 
+from dicomviewer.core.private_dict import private_entry
 from dicomviewer.core.values import BINARY_VRS, NA_VALUE, format_value, tag_str
 
 #: The CSV columns of the tag export.
@@ -52,10 +53,12 @@ Keep = Callable[[object], bool] | None
 # ── which elements ────────────────────────────────────────────────────────────
 
 def _kept(ds, keep: Keep, prefix=()):
-    """(path, element, kept items) for each element to write, in document order.
+    """(path, element, kept items, name) for each element to write, in
+    document order.
 
     For a sequence the third item is a list of (index, item dataset, its
-    entries); for any other element it is None.
+    entries); for any other element it is None. The name is the dictionary's,
+    a private element's by its creator (SRS-073).
     """
     entries = []
     for tag in sorted(ds.keys()):
@@ -71,10 +74,18 @@ def _kept(ds, keep: Keep, prefix=()):
                 if inner or keep is None:
                     items.append((index, item, inner))
             if keep is None or keep(element) or items:
-                entries.append((path, element, items))
+                entries.append((path, element, items, _name(ds, element)))
         elif keep is None or keep(element):
-            entries.append((path, element, None))
+            entries.append((path, element, None, _name(ds, element)))
     return entries
+
+
+def _name(ds, element) -> str:
+    if not isinstance(element, _Unreadable) and not getattr(element, "keyword", ""):
+        private = private_entry(ds, element.tag)
+        if private is not None:
+            return private.name
+    return getattr(element, "name", "") or getattr(element, "keyword", "")
 
 
 def _items(element):
@@ -102,7 +113,7 @@ def _location(path) -> str:
 
 def _count(entries) -> int:
     return sum(1 + sum(_count(inner) for _, _, inner in (items or []))
-               for _, _, items in entries)
+               for _, _, items, _ in entries)
 
 
 # ── CSV ───────────────────────────────────────────────────────────────────────
@@ -162,9 +173,8 @@ def tags_csv(ds, keep: Keep = None) -> TagExport:
     rows = []
 
     def add(entries):
-        for path, element, items in entries:
-            rows.append((_location(path), tag_str(element.tag),
-                         getattr(element, "name", "") or getattr(element, "keyword", ""),
+        for path, element, items, name in entries:
+            rows.append((_location(path), tag_str(element.tag), name,
                          element.VR, _value_text(element)))
             for _, _, inner in items or ():
                 add(inner)
@@ -186,7 +196,7 @@ def tags_json(ds, keep: Keep = None) -> TagExport:
     def encode(entries) -> dict:
         nonlocal skipped
         out = {}
-        for _path, element, items in entries:
+        for _path, element, items, _label in entries:
             key = f"{element.tag.group:04X}{element.tag.element:04X}"
             if isinstance(element, _Unreadable):
                 skipped += 1
