@@ -8,7 +8,7 @@ Canvas board: **D4 · Pixel probe and window presets (17b)**.
 **Where.** A status bar item, right of centre and left of the problem counts
 (D1) and "Not for diagnostic use". Mono digits (`tag-value` family) so the
 numbers do not jitter; labels in `fg-muted` on the dark theme, `status-fg` at
-reduced emphasis on Quiet Light's purple bar. Nothing is drawn on the image.
+reduced emphasis on the light theme's status bar. Nothing is drawn on the image.
 
 **When.** While the pointer is over pixel data in any slot, whether that slot
 is active or not, with any tool. Over the black margin, another widget, or with

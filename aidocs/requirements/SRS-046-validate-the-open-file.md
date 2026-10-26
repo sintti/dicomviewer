@@ -180,7 +180,7 @@ of the design:
 
 - **Status bar colours.** The `error-fg` and `warning-fg` tokens pass on
   `chrome-bg` and `editor-bg` in both themes (TC-PROB-11) but not on the
-  light theme's purple status bar (1.3:1 and 1.1:1). The status bar's icons
+  light theme's status bar as first drawn, in purple (1.3:1 and 1.1:1). The status bar's icons
   are therefore drawn in `status-fg`; the icons' shapes and the tooltip's
   words tell errors from warnings there.
 - **No jump.** A finding at `File`, one about a missing element, and one

@@ -88,7 +88,7 @@ every edit (AC-046-15). The current row is kept if its finding still exists.
 
 ## New tokens
 
-| Token | Dark 2026 | Quiet Light | Use |
+| Token | Dark | Light | Use |
 |---|---|---|---|
 | `error-fg` | `#f48771` | `#a31515` | Error icon, and its count. At least 4.5:1 on `chrome-bg` and `editor-bg`. |
 | `warning-fg` | `#cca700` | `#7a5800` | Warning icon, and its count. |

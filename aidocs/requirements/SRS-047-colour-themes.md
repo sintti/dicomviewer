@@ -11,7 +11,7 @@
 ## Requirement
 
 The system shall draw the whole application in one of two colour themes, Dark
-2026 and Quiet Light, taken by name from the design system's colour tokens;
+and Light, taken by name from the design system's colour tokens;
 shall let the user switch between them at any time and remember the choice; and
 shall draw the pixel data on a black surface in either theme.
 
@@ -40,7 +40,7 @@ surroundings, and a light surround makes the same image read darker. The image
 and the sector wheels, which are a figure drawn in light ink, sit on the
 `viewport` token, black in both themes.
 
-**Dark first.** The design system names Dark 2026 as the default.
+**Dark first.** The design system names Dark as the default.
 
 **Deliberately excluded:** following the operating system's light or dark
 setting. The design asks for an explicit choice that is remembered, and a
@@ -51,9 +51,9 @@ added later as a third choice.
 
 | # | Criterion |
 |---|---|
-| AC-047-1 | With no theme remembered, the application starts in Dark 2026. |
-| AC-047-2 | *View → Theme* lists Dark 2026 and Quiet Light as exclusive checkable commands, the one in force checked. Choosing one draws the application in it at once. |
-| AC-047-3 | A toolbar button switches to the other theme. It shows a sun while Dark 2026 is in force and a moon while Quiet Light is, and its text and tooltip name the theme it switches to, so it has an accessible name without showing text. |
+| AC-047-1 | With no theme remembered, the application starts in Dark. |
+| AC-047-2 | *View → Theme* lists Dark and Light as exclusive checkable commands, the one in force checked. Choosing one draws the application in it at once. |
+| AC-047-3 | A toolbar button switches to the other theme. It shows a sun while Dark is in force and a moon while Light is, and its text and tooltip name the theme it switches to, so it has an accessible name without showing text. |
 | AC-047-4 | The choice is remembered and decides the theme of the next session. A remembered value that names no theme is treated as none remembered. |
 | AC-047-5 | Every colour token the style uses has the value the design system gives it, in both themes. |
 | AC-047-6 | The image viewport and the sector analysis panel are drawn on the `viewport` token, black, in both themes; text drawn on them uses `overlay-fg`, a neutral grey. |
@@ -74,9 +74,13 @@ added later as a third choice.
 
 ## Notes
 
-**The values are approximations.** The design system records that its colours
-approximate VS Code's Dark 2026 and Quiet Light by eye, and are to be compared
-with the themes' own files before release. A changed value needs its contrast
+**Names and colours.** The themes began as approximations of VS Code's Dark
+2026 and Quiet Light and carried those names. On 2026-10-26 Erkka had them
+renamed to plain Dark and Light, and the light theme's purples (title bar,
+status bar, accent, buttons, active rail icon) and its green selection replaced
+with neutral greys and a muted steel blue (`#3d6f99`), which fit macOS and the
+other systems better. The stored setting keeps the ids `dark` and `light`, so a
+remembered choice needs no migration. A changed value needs its contrast
 checked again: 4.5:1 for text, 3:1 for control borders and the focus ring.
 
 **Where the toggle lives.** The design puts it in a 36px title bar. Until step

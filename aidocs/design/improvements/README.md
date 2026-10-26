@@ -5,7 +5,7 @@ put in the design queue. Each file is the developer's brief for one item: where
 it sits in the redesigned window, how it behaves, its states, any new tokens,
 and acceptance criteria to start the SRS from. Each has a matching board on the
 [design plan canvas](https://claude.ai/artifact/4TyxJc63oKayq2ivDmBUVT), in the
-row "Improvements — designs D1 to D8", drawn in Dark 2026 with numbered
+row "Improvements — designs D1 to D8", drawn in the dark theme with numbered
 callouts that match the notes beside them.
 
 When a design is finished it moves to the end of the ready queue. New colour

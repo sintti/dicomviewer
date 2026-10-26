@@ -25,7 +25,7 @@ Built with Python, PySide6 (Qt for Python), pydicom, and pypdfium2 (PDFium).
   - In an editing session, click any sector to edit its value; changes are saved back
     to the DICOM tag
 - **Save** — in an editing session, Cmd/Ctrl+S writes edits back to the original file
-- **Themes** — Dark 2026 and Quiet Light, switched from View → Theme or the
+- **Themes** — Dark and Light, switched from View → Theme or the
   toolbar's sun and moon button and remembered; the image stays on black in both
 - **File strip** — the folder's files as a row of square previews above the viewer,
   the open file ringed; click or press Space on one to open it, or step with the

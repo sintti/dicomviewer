@@ -61,7 +61,7 @@ category with no settings yet is not shown.
 | Category | Settings |
 |---|---|
 | General | Recent files to keep (0–20); Clear recent files (button); Restore window and slot layout on start. |
-| Appearance | Theme: Dark 2026 or Quiet Light. Tool rail side: left or right. |
+| Appearance | Theme: Dark or Light. Tool rail side: left or right. |
 | Viewing | Initial window: from the file, or full pixel range. Image size on open: fit to slot, or actual size 1:1 (R4). Pixel probe on/off and Window presets… (both D4). |
 | Editing | Allow editing: the same stored choice as File › Enable Editing. |
 | PACS | Session timeout in minutes (the setting SRS-066 put in the servers dialog; the same stored value); Manage servers… opens the existing servers dialog. |

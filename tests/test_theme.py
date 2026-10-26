@@ -52,13 +52,13 @@ def test_TC_THEME_02_view_menu_switches_exclusively(qtbot):
     """AC-047-2."""
     a = _app(qtbot)
     assert [act.text() for act in a.theme_actions.values()] == [
-        "Dark 2026", "Quiet Light"]
+        "Dark", "Light"]
     a.theme_actions["light"].trigger()
     assert a.theme.id == "light"
     assert a.theme_actions["light"].isChecked()
     assert not a.theme_actions["dark"].isChecked()
     assert QApplication.instance().palette().window().color() == QColor("#f2f2f2")
-    assert "#705697" in QApplication.instance().styleSheet()
+    assert "#3d6f99" in QApplication.instance().styleSheet()
 
 
 # ── TC-THEME-03 ──────────────────────────────────────────────────────────────
@@ -68,12 +68,12 @@ def test_TC_THEME_03_toolbar_toggle(qtbot):
     a = _app(qtbot)
     toggle = a.theme_toggle_action
     assert not toggle.icon().isNull()
-    assert toggle.text() == "Switch to Quiet Light"
-    assert toggle.toolTip() == "Switch to Quiet Light"
+    assert toggle.text() == "Switch to Light"
+    assert toggle.toolTip() == "Switch to Light"
     dark_icon = toggle.icon().pixmap(16, 16).toImage()
     toggle.trigger()
     assert a.theme.id == "light"
-    assert toggle.text() == "Switch to Dark 2026"
+    assert toggle.text() == "Switch to Dark"
     assert toggle.icon().pixmap(16, 16).toImage() != dark_icon   # moon, not sun
     toggle.trigger()
     assert a.theme.id == "dark"
@@ -154,7 +154,7 @@ def test_TC_THEME_08_switch_logged(qtbot, caplog):
     a = _app(qtbot)
     with caplog.at_level(logging.INFO):
         a.set_theme("light")
-    assert any("Theme: Quiet Light" in r.getMessage() for r in caplog.records)
+    assert any("Theme: Light" in r.getMessage() for r in caplog.records)
 
 
 # ── TC-THEME-09 ──────────────────────────────────────────────────────────────
