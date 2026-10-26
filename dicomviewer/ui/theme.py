@@ -1,10 +1,10 @@
-"""The two colour themes, Dark 2026 and Quiet Light, and how they are applied.
+"""The two colour themes, Dark and Light, and how they are applied.
 
 The colours are the design system's tokens (``tokens.json`` in the DICOM
 Viewer design system), copied here by name so that a value checked against
-the design can be found by the same name in the code. They approximate VS
-Code's Dark 2026 and Quiet Light by eye; the design system records that, and a
-changed value needs its contrast checked again (4.5:1 for text, 3:1 for
+the design can be found by the same name in the code. Light is neutral greys
+with a muted steel blue for the accent, to sit with the system's own windows;
+a changed value needs its contrast checked again (4.5:1 for text, 3:1 for
 control borders and the focus ring).
 
 A theme is applied to the whole application at once: a palette, for what Qt
@@ -26,7 +26,7 @@ from PySide6.QtGui import QColor, QPalette
 #: Where the chosen theme is remembered, in the application's settings.
 THEME_SETTING = "theme"
 
-#: Dark 2026 first, as the design system asks.
+#: Dark first, as the design system asks.
 DEFAULT_THEME = "dark"
 
 #: Region sizes from the design system's ``size`` tokens, in pixels.
@@ -120,7 +120,7 @@ class Theme:
 
 # Each token's use is in the design system; the short notes here are only
 # what the style sheet below relies on.
-DARK = Theme("dark", "Dark 2026", {
+DARK = Theme("dark", "Dark", {
     "title-bg": "#191a1b",
     "title-fg": "#bfbfbf",
     "rail-bg": "#191a1b",
@@ -150,27 +150,27 @@ DARK = Theme("dark", "Dark 2026", {
     "modified-fg": "#e2c08d",    # edited-row dot and Changes markers (D7)
 })
 
-LIGHT = Theme("light", "Quiet Light", {
-    "title-bg": "#c4b7d7",
+LIGHT = Theme("light", "Light", {
+    "title-bg": "#e8e8e8",
     "title-fg": "#333333",
-    "rail-bg": "#ededf5",
+    "rail-bg": "#ebebeb",
     "rail-fg": "#6b6b6b",
-    "rail-fg-on": "#705697",
+    "rail-fg-on": "#1f1f1f",
     "chrome-bg": "#f2f2f2",
     "editor-bg": "#f5f5f5",
     "field-bg": "#ffffff",
-    "border": "#d8d8e0",
-    "border-strong": "#8a8a96",
+    "border": "#d8d8d8",
+    "border-strong": "#8a8a8a",
     "fg": "#333333",
     "fg-strong": "#1f1f1f",
     "fg-muted": "#6b6b6b",
     "caption-fg": "#4a4a4a",
-    "selection": "#c4d9b1",
-    "accent": "#705697",
-    "btn-bg": "#705697",
+    "selection": "#d6dde5",
+    "accent": "#3d6f99",
+    "btn-bg": "#3d6f99",
     "btn-fg": "#ffffff",
-    "status-bg": "#705697",
-    "status-fg": "#ffffff",
+    "status-bg": "#e8e8e8",
+    "status-fg": "#333333",
     "viewport": "#000000",
     "overlay-fg": "#d6d6d6",
     "hover": "rgba(127, 127, 127, 0.16)",

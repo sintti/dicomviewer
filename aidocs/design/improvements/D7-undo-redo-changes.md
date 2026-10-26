@@ -82,7 +82,7 @@ discarded and the file is read again from disk. This cannot be undone." and
 
 ## New token
 
-| Token | Dark 2026 | Quiet Light | Use |
+| Token | Dark | Light | Use |
 |---|---|---|---|
 | `modified-fg` | `#e2c08d` | `#895503` | Edited-row dot and the Changes markers. Text alongside always says "edited" or gives the count. |
 
