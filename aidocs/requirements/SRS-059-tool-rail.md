@@ -38,8 +38,13 @@ says, and that slot becomes active as any click in it does (SRS-056).
   image costs no more to draw than a fitted one.
 - *Pan*: moves a zoomed image with the hand, as far as its edges. There are
   no scroll bars.
-- *Scroll*: a frame per 12 px of vertical drag. With any other tool the
-  wheel steps a frame a notch; a trackpad's small steps add up to notches.
+- *Scroll*: a frame per 12 px of drag, down or to the right onwards,
+  whichever way the drag mostly goes. With any other tool the wheel steps a
+  frame a notch; a trackpad's small steps add up to notches. A sideways
+  swipe or a tilted wheel steps the frames with every tool, Zoom included,
+  to the right onwards; Window/Level keeps its drag across
+  for the width, and the frame slider (SRS-025) is the drag through the
+  frames with it.
 
 **The commands.** For the active slot's image: rotate a quarter turn
 clockwise, mirror left to right, invert the greys, and reset (fitted,
@@ -60,7 +65,7 @@ note on step 13, SRS-058).
 |---|---|
 | AC-059-1 | The rail is 44 px wide at the viewer's right edge, as tall as the slot area, with the four mouse tools, a separator and the four commands. |
 | AC-059-2 | One mouse tool is in force at a time, in every slot, shown pressed; Window/Level is in force at first. |
-| AC-059-3 | Dragging on an image changes its window/level, zoom, pan or frame as the tool says; the wheel zooms with Zoom and steps frames otherwise. |
+| AC-059-3 | Dragging on an image changes its window/level, zoom, pan or frame as the tool says; the wheel zooms with Zoom and steps frames otherwise, and scrolled sideways steps frames with every tool. |
 | AC-059-4 | Every button has a tooltip and an accessible name. |
 | AC-059-5 | Rotate, flip, invert and reset change only the active slot's image; reset brings back the image as opened. |
 | AC-059-6 | Opening a file shows it as it is; exports are unchanged by the view. |
@@ -69,8 +74,8 @@ note on step 13, SRS-058).
 
 ## Traceability
 
-- Verified by `tests/test_tool_rail.py`, `TC-TOOL-01` … `TC-TOOL-09`, with `TC-TOOL-01b`, `TC-TOOL-04b`
-  and `TC-TOOL-05b`.
+- Verified by `tests/test_tool_rail.py`, `TC-TOOL-01` … `TC-TOOL-09`, with `TC-TOOL-01b`, `TC-TOOL-04b`,
+  `TC-TOOL-05b` and `TC-TOOL-05c`.
 - Implemented by `ToolRail` in `ui/tool_rail.py`; the tools, `set_tool`,
   `rotate`, `flip`, `invert`, `reset_view` and `eventFilter` in
   `ui/image_panel.py`; and `_on_tool_chosen`, `_on_tool_command` and

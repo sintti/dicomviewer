@@ -412,6 +412,38 @@ def test_TC_IMG_25_prev_next_shows_adjacent_frame(qtbot):
     assert p._frame_label.text() == "Frame 1 / 3"
 
 
+# ── TC-IMG-25b ───────────────────────────────────────────────────────────────
+
+def test_TC_IMG_25b_frame_slider_runs_through_the_frames(qtbot):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    p = _panel(qtbot)
+    p.load_dataset(ds_multiframe_gray(200))
+    slider = p._frame_slider
+    assert (slider.minimum(), slider.maximum(), slider.value()) == (0, 199, 0)
+    assert slider.focusPolicy() == Qt.FocusPolicy.NoFocus
+    slider.setValue(120)                     # dragged across
+    assert p.current_frame() == 120
+    assert p._frame_label.text() == "Frame 121 / 200"
+    p._next_frame()                          # the slider follows the buttons
+    assert slider.value() == 121
+
+    def wheel(dx, dy):
+        pos = QPointF(slider.rect().center())
+        QApplication.sendEvent(slider, QWheelEvent(
+            pos, QPointF(slider.mapToGlobal(pos.toPoint())), QPoint(), QPoint(dx, dy),
+            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False))
+
+    wheel(0, -120)                           # a frame a notch, as on the image
+    assert p.current_frame() == 122
+    wheel(-240, 0)                           # sideways, to the right, too
+    assert p.current_frame() == 124
+    p.load_dataset(ds_multiframe_gray(3))
+    assert (slider.maximum(), slider.value()) == (2, 0)
+
+
 # ── TC-IMG-26 ────────────────────────────────────────────────────────────────
 
 def test_TC_IMG_26_out_of_range_frame_index_clamped(qtbot):

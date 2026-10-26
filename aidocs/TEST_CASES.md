@@ -1393,6 +1393,16 @@ from the label pixmap / scroll-area viewport.
 - Deviation: PASS. Notes: Round 2 — "compare displayed pixmap" made objective as a `toImage()`
   byte-hash comparison; `SmoothTransformation` etc. are not read back off a `QPixmap`.
 
+**TC-IMG-25b — The frame slider runs through the frames**
+- Level Widget · Priority P2 · Traces SRS-025 AC-025-12
+- Fixtures: `ds_multiframe_gray(200)`; then `ds_multiframe_gray(3)`.
+- Steps: 1) `load_dataset(ds)`; 2) read the slider's range, value and focus policy; 3) set it to
+  120; 4) `_next_frame()`; 5) send the slider a wheel notch towards the user, then two to the
+  right; 6) load the 3-frame dataset.
+- Expected: 2) 0 … 199 at 0, no focus; 3) frame 120 shown, `Frame 121 / 200`; 4) the slider at
+  121; 5) frames 122, then 124; 6) 0 … 2 at 0 — AC-025-12.
+- Deviation: PASS.
+
 **TC-IMG-26 — Out-of-range frame index is clamped**
 - Level Widget · Priority P2 · Traces SRS-025 AC-025-10
 - Fixtures: `ds_multiframe_gray(3)`.
@@ -3072,6 +3082,7 @@ row keeps the `xfail` case.
 | AC-025-9 | TC-IMG-25, TC-E2E-04 |
 | AC-025-10 | TC-IMG-26 |
 | AC-025-11 | TC-IMG-27 |
+| AC-025-12 | TC-IMG-25b |
 | *deviation (1 declared, 3-D array)* | TC-IMG-21 (xfail S1) |
 
 ### [SRS-026](requirements/SRS-026-window-centre-and-width-controls.md) — Window/level controls (Implemented)

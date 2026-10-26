@@ -11,13 +11,15 @@
 ## Requirement
 
 The system shall split multi-frame pixel data into individual frames and shall
-provide controls to step to the previous and next frame, showing the current
-position within the series.
+provide controls to step to the previous and next frame, and a slider to run
+through them, showing the current position within the series.
 
 ## Rationale
 
 OCT volumes, cine loops and multi-slice acquisitions carry many frames in one
-file. Without per-frame navigation only the first would ever be seen.
+file. Without per-frame navigation only the first would ever be seen. An OCT
+volume has hundreds of B-scans, too many to click through one at a time, so the
+slider runs through them with one drag.
 
 ## Acceptance criteria
 
@@ -34,6 +36,7 @@ file. Without per-frame navigation only the first would ever be seen.
 | AC-025-9 | Activating previous or next displays the adjacent frame and updates the indicator. |
 | AC-025-10 | A frame index outside the valid range is clamped to the nearest valid frame rather than raising. |
 | AC-025-11 | The first frame is displayed automatically once the dataset is loaded. |
+| AC-025-12 | Between the previous and next controls, a horizontal slider spans the frames: dragging it shows the frame at its position, it follows the frame shown however it was reached, and its wheel steps a frame a notch as the image's does (SRS-059). It takes no keyboard focus, so Left and Right still switch files. |
 
 ## Known deviation
 
@@ -45,5 +48,5 @@ one frame is declared. See SRS-023 and code review finding S1.
 
 ## Traceability
 
-- Implemented by the frame-splitting block of `DicomImagePanel.load_dataset`, and by `_show_frame`, `_prev_frame`, `_next_frame`.
+- Implemented by the frame-splitting block of `DicomImagePanel.load_dataset`, and by `_show_frame`, `_prev_frame`, `_next_frame` and `_frame_slider`.
 - The same frame mechanism carries the pages of an encapsulated PDF, per SRS-029.
