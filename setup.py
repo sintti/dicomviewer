@@ -88,9 +88,13 @@ OPTIONS = {
     "argv_emulation": False,   # Must be False for a Qt application
     "plist": PLIST,
     # "dicomviewer" is the application package that main.py launches.
-    # keyring and its jaraco helpers whole: it loads its backends by name.
+    # keyring whole: it loads its backends by name.
     "packages": ["dicomviewer", "pydicom", "PySide6", "shiboken6", "pypdfium2", "pypdfium2_raw",
-                 "keyring", "jaraco"],
+                 "keyring"],
+    # keyring's jaraco helpers go as modules, not under "packages": jaraco is a
+    # namespace package with no __init__.py, which py2app cannot locate as a
+    # package directory ("ImportError: No module named 'jaraco'").
+    "includes": ["jaraco.classes.properties", "jaraco.context", "jaraco.functools"],
     "iconfile": "icon.icns",
     "optimize": 1,
 }
