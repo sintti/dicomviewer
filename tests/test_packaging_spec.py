@@ -10,16 +10,19 @@ These cases make the list self-checking against the installed dependency
 versions. They assert the spec's *contents*, not a build — producing a bundle
 needs a build machine, and CI's installer workflow does that (Q9, TC-E2E-09).
 
-TC-SPEC-01 .. TC-SPEC-03.
+TC-SPEC-04 does the same for ``setup.py``'s py2app options.
+
+TC-SPEC-01 .. TC-SPEC-04.
 """
 
 from __future__ import annotations
 
 import importlib
+import importlib.util
 
 import pytest
 
-from packaging_meta import spec_hidden_imports
+from packaging_meta import setup_kwargs, spec_hidden_imports
 
 # Names removed from, or deprecated out of, pydicom 3. Neither resolves today:
 # the package is a shim scheduled for removal in v4.0 and the submodule is gone.
@@ -74,3 +77,26 @@ def test_TC_SPEC_03_pydicom_2x_encoder_names_are_gone():
         f"{sorted(listed & PYDICOM_2X_ENCODER_NAMES)}. The pydicom 3 "
         "replacements are pydicom.pixels.encoders[.native]."
     )
+
+
+# ── TC-SPEC-04 ───────────────────────────────────────────────────────────────
+
+def test_TC_SPEC_04_py2app_packages_are_regular_packages(monkeypatch):
+    """Every py2app "packages" entry is a package with an ``__init__.py``.
+
+    py2app finds each entry's directory with the old ``imp.find_module``,
+    which does not see PEP 420 namespace packages: listing ``jaraco`` (keyring's
+    helpers) stopped the macOS build with "No module named 'jaraco'". Such a
+    package's modules belong under "includes", which are checked to import.
+    """
+    options = setup_kwargs(monkeypatch)["options"]["py2app"]
+    for name in options["packages"]:
+        spec = importlib.util.find_spec(name)
+        assert spec is not None, f"setup.py packages: {name!r} is not installed"
+        assert spec.origin and spec.origin.endswith("__init__.py"), (
+            f"setup.py packages: {name!r} has no __init__.py (a namespace "
+            "package?), so py2app cannot collect it; list its modules under "
+            "\"includes\" instead"
+        )
+    for name in options.get("includes", []):
+        importlib.import_module(name)
