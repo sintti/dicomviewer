@@ -49,10 +49,12 @@ WINDOW, ZOOM, PAN, SCROLL = "window", "zoom", "pan", "scroll"
 TOOLS = (WINDOW, ZOOM, PAN, SCROLL)
 #: The zoom range, as a multiple of the fitted size.
 MIN_ZOOM, MAX_ZOOM = 1.0, 16.0
-#: A drag of this many pixels steps one frame with the scroll tool.
+#: A drag of this many pixels, up and down or across, steps one frame with
+#: the scroll tool.
 SCROLL_STEP_PX = 12
 #: The wheel's angle delta for one notch, which steps one frame. A trackpad
-#: sends it in small parts, which add up to steps.
+#: sends it in small parts, which add up to steps, and a sideways swipe or a
+#: tilted wheel steps the frames as a turned wheel does.
 WHEEL_NOTCH = 120
 #: A window/level drag across this many pixels changes the window by its own
 #: width.
@@ -186,17 +188,28 @@ class DicomImagePanel(QWidget):
 
         self._prev_btn = QPushButton("◀  Prev")
         self._prev_btn.setFixedHeight(28)
+        # Dragged across, it runs through the frames: an OCT volume has
+        # hundreds of B-scans, too many to click through one at a time.
+        self._frame_slider = QSlider(Qt.Orientation.Horizontal)
+        self._frame_slider.setAccessibleName("Frame")
+        self._frame_slider.setRange(0, 0)
+        # Focused, it would take Left and Right from file switching.
+        self._frame_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # Its wheel steps the frames as the image's does, not three at a time.
+        self._frame_slider.installEventFilter(self)
         self._frame_label = QLabel("Frame 1 / 1")
         self._frame_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._next_btn = QPushButton("Next  ▶")
         self._next_btn.setFixedHeight(28)
 
         nav.addWidget(self._prev_btn)
-        nav.addWidget(self._frame_label, stretch=1)
+        nav.addWidget(self._frame_slider, stretch=1)
+        nav.addWidget(self._frame_label)
         nav.addWidget(self._next_btn)
 
         self._prev_btn.clicked.connect(self._prev_frame)
         self._next_btn.clicked.connect(self._next_frame)
+        self._frame_slider.valueChanged.connect(self._show_frame)
         root.addWidget(self._nav_widget)
         self._nav_widget.setVisible(False)
 
@@ -572,6 +585,11 @@ class DicomImagePanel(QWidget):
             f"{self._frame_word} {self._current_frame + 1} / {n}{self._frames_note}")
         self._prev_btn.setEnabled(self._current_frame > 0)
         self._next_btn.setEnabled(self._current_frame < n - 1)
+        self._frame_slider.blockSignals(True)
+        self._frame_slider.setRange(0, n - 1)
+        self._frame_slider.setPageStep(max(1, n // 10))
+        self._frame_slider.setValue(self._current_frame)
+        self._frame_slider.blockSignals(False)
         self._update_display()
 
     def _update_display(self):
@@ -794,6 +812,9 @@ class DicomImagePanel(QWidget):
 
     def eventFilter(self, watched, event):
         if watched is not self._scroll.viewport():
+            if watched is self._frame_slider and event.type() == QEvent.Type.Wheel:
+                self._wheel_frames(event)
+                return True
             return False
         kind = event.type()
         if kind == QEvent.Type.MouseMove:
@@ -819,20 +840,26 @@ class DicomImagePanel(QWidget):
             watched.setCursor(_CURSORS[self._tool])
             return True
         if kind == QEvent.Type.Wheel:
-            delta = event.angleDelta().y()
-            if self._tool == ZOOM:
+            angle = event.angleDelta()
+            if self._tool == ZOOM and abs(angle.y()) >= abs(angle.x()):
                 # Zoom follows the wheel smoothly, part notches and all.
-                self.set_zoom(self._zoom * 1.25 ** (delta / WHEEL_NOTCH))
+                self.set_zoom(self._zoom * 1.25 ** (angle.y() / WHEEL_NOTCH))
                 return True
-            # The wheel steps through the frames with every other tool, a
-            # frame a whole notch; away from the user goes back.
-            self._wheel_rest += delta
-            notches = int(self._wheel_rest / WHEEL_NOTCH)   # towards zero
-            if notches:
-                self._wheel_rest -= notches * WHEEL_NOTCH
-                self._show_frame(self._current_frame - notches)
+            self._wheel_frames(event)
             return True
         return False
+
+    def _wheel_frames(self, event):
+        """Step through the frames as *event* turns the wheel, a frame a whole
+        notch: away from the user, or sideways to the left, goes back."""
+        angle = event.angleDelta()
+        # Whichever way it mostly goes: a trackpad swipe is never quite level.
+        delta = angle.y() if abs(angle.y()) >= abs(angle.x()) else angle.x()
+        self._wheel_rest += delta
+        notches = int(self._wheel_rest / WHEEL_NOTCH)   # towards zero
+        if notches:
+            self._wheel_rest -= notches * WHEEL_NOTCH
+            self._show_frame(self._current_frame - notches)
 
     def _drag_by(self, dx: float, dy: float):
         if not self._pixmaps:
@@ -852,7 +879,8 @@ class DicomImagePanel(QWidget):
                                               self._centre[1] - dy / drawn.height()))
                 self._update_display()
         elif self._tool == SCROLL:
-            self._scroll_rest += dy
+            # Down or to the right goes onwards, whichever the drag mostly is.
+            self._scroll_rest += dy if abs(dy) >= abs(dx) else dx
             while abs(self._scroll_rest) >= SCROLL_STEP_PX:
                 step = 1 if self._scroll_rest > 0 else -1
                 self._scroll_rest -= step * SCROLL_STEP_PX

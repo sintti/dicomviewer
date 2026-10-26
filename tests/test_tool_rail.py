@@ -60,11 +60,11 @@ def _drag(panel, dx, dy, steps=4):
           Qt.MouseButton.NoButton)
 
 
-def _wheel(panel, notches, delta=120):
+def _wheel(panel, notches, delta=120, across=0):
     viewport = panel._scroll.viewport()
     pos = QPointF(viewport.rect().center())
     event = QWheelEvent(pos, QPointF(viewport.mapToGlobal(pos.toPoint())), QPoint(),
-                        QPoint(0, round(delta * notches)), Qt.MouseButton.NoButton,
+                        QPoint(round(across), round(delta * notches)), Qt.MouseButton.NoButton,
                         Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
     QApplication.sendEvent(viewport, event)
 
@@ -240,6 +240,33 @@ def test_TC_TOOL_05b_trackpad_steps_a_frame_a_whole_notch(qtbot, tmp_path):
     for _ in range(15):
         _wheel(panel, 1, delta=8)           # zoom follows part notches
     assert panel.zoom == pytest.approx(1.25)
+
+
+# ── TC-TOOL-05c ──────────────────────────────────────────────────────────────
+
+def test_TC_TOOL_05c_sideways_scroll_and_drag_step_frames(qtbot, tmp_path):
+    """AC-059-3: a sideways swipe steps frames with any tool; the scroll tool
+    steps them on a drag across as well as up and down."""
+    a = _app(qtbot)
+    _open(a, qtbot, tmp_path, frames=8)
+    panel = a.image_panel
+    for _ in range(30):
+        _wheel(panel, 0, across=-8)         # scrolled to the right: onwards
+    assert panel.current_frame() == 2
+    _wheel(panel, 0, across=120)            # to the left: back
+    assert panel.current_frame() == 1
+    a.tool_rail.set_tool(panelmod.ZOOM)
+    _wheel(panel, 0, across=-240)           # sideways is frames, not zoom
+    assert panel.current_frame() == 3 and panel.zoom == pytest.approx(1.0)
+    a.tool_rail.set_tool(panelmod.SCROLL)
+    _drag(panel, 2 * panelmod.SCROLL_STEP_PX + 5, 0)
+    assert panel.current_frame() == 5
+    _drag(panel, -100, 0)
+    assert panel.current_frame() == 0       # stops at the first
+    a.tool_rail.set_tool(panelmod.WINDOW)
+    wl = panel.window_level()
+    _drag(panel, 50, 0)                     # still widens the window
+    assert panel.current_frame() == 0 and panel.window_level() != wl
 
 
 # ── TC-TOOL-06 ───────────────────────────────────────────────────────────────
